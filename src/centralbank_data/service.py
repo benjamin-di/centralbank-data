@@ -237,6 +237,23 @@ class CentralBankService:
             self._cache.put_series(stamped, last_modified_header=new_last_mod)
             return _slice_series(stamped, start=start_dt, end=end_dt, last_n=last_n)
         except CentralBankError as exc:
+            if exc.code == ErrorCode.RESPONSE_TOO_LARGE and (
+                start_dt is not None or last_n is not None
+            ):
+                bounded = prov.select_series(
+                    sid.dataset,
+                    sid.key,
+                    start=start_dt,
+                    end=end_dt,
+                    last_n=last_n,
+                )
+                if not bounded:
+                    raise CentralBankError(
+                        ErrorCode.NOT_FOUND,
+                        f"No observations returned for {sid}.",
+                    ) from exc
+                stamped = replace(bounded[0], fetched_at=self._clock().isoformat(), stale=False)
+                return _slice_series(stamped, start=start_dt, end=end_dt, last_n=last_n)
             if (
                 cached_series is not None
                 and not refresh

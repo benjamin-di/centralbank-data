@@ -439,6 +439,12 @@ class CacheStore:
                 "SELECT * FROM catalog_datasets WHERE provider = ? AND dataset_id = ?",
                 (provider, dataset_id),
             ).fetchone()
+            if row is None:
+                row = conn.execute(
+                    "SELECT * FROM catalog_datasets "
+                    "WHERE provider = ? AND UPPER(dataset_id) = UPPER(?) LIMIT 1",
+                    (provider, dataset_id),
+                ).fetchone()
         finally:
             conn.close()
         if row is None:

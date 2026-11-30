@@ -13,7 +13,7 @@ source_url_template = "https://data.bis.org/topics/CBPOL/data"
 
 [sdmx]
 structure_format = "json20"
-dataflow_path = "/structure/dataflow/BIS?detail=allstubs"
+dataflow_path = "/structure/dataflow/BIS"
 dsd_path_template = "/structure/datastructure/{agency}/{structure_id}"
 data_path_template = "/data/dataflow/BIS/{dataset}/1.0/{key}"
 data_format_params = { format = "csv" }

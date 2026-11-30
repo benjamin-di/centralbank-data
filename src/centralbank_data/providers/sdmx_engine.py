@@ -233,6 +233,122 @@ def parse_dsd_xml(
     return dims, max_remaining
 
 
+def _json_en_name(item: dict[str, Any], fallback: str) -> str:
+    names = item.get("names")
+    if isinstance(names, dict):
+        en = names.get("en")
+        if isinstance(en, str) and en.strip():
+            return sanitize_text(en)
+        for v in names.values():
+            if isinstance(v, str) and v.strip():
+                return sanitize_text(v)
+    raw = item.get("name")
+    if isinstance(raw, str) and raw.strip():
+        return sanitize_text(raw)
+    return fallback
+
+
+def parse_dsd_json(
+    json_bytes: bytes,
+    *,
+    code_filter: str | None = None,
+    limit: int = 50,
+    offset: int = 0,
+) -> tuple[list[DimensionInfo], int]:
+    """Parse SDMX-JSON 2.0 DataStructure + referenced Codelists into DimensionInfo list."""
+    try:
+        payload: dict[str, Any] = json.loads(json_bytes.decode("utf-8"))
+    except Exception as exc:
+        raise CentralBankError(
+            ErrorCode.INTERNAL_ERROR,
+            f"Failed to parse SDMX DSD JSON: {exc}",
+        ) from exc
+
+    data = payload.get("data", {})
+    if not isinstance(data, dict):
+        return [], 0
+
+    codelists: dict[str, list[tuple[str, str]]] = {}
+    for cl in data.get("codelists", []):
+        if not isinstance(cl, dict):
+            continue
+        cl_id = str(cl.get("id", "")).strip()
+        if not cl_id:
+            continue
+        items: list[tuple[str, str]] = []
+        for code in cl.get("codes", []):
+            if not isinstance(code, dict):
+                continue
+            cid = str(code.get("id", "")).strip()
+            if cid:
+                items.append((cid, _json_en_name(code, cid)))
+        codelists[cl_id] = items
+
+    concepts: dict[str, str] = {}
+    for cs in data.get("conceptSchemes", []):
+        if not isinstance(cs, dict):
+            continue
+        for c in cs.get("concepts", []):
+            if not isinstance(c, dict):
+                continue
+            cid = str(c.get("id", "")).strip()
+            if cid:
+                concepts[cid] = _json_en_name(c, cid)
+
+    needle = code_filter.lower().strip() if code_filter else None
+    dims: list[DimensionInfo] = []
+    max_remaining = 0
+
+    raw_dsds = data.get("dataStructures", [])
+    if not isinstance(raw_dsds, list) or not raw_dsds:
+        return [], 0
+    dsd0 = raw_dsds[0]
+    comps = dsd0.get("dataStructureComponents", {}) if isinstance(dsd0, dict) else {}
+    dim_list = comps.get("dimensionList", {}) if isinstance(comps, dict) else {}
+    raw_dims = dim_list.get("dimensions", []) if isinstance(dim_list, dict) else []
+
+    for idx, dim in enumerate(raw_dims, start=1):
+        if not isinstance(dim, dict):
+            continue
+        dim_id = str(dim.get("id", "")).strip()
+        if not dim_id:
+            continue
+        pos_raw = dim.get("position")
+        pos = int(pos_raw) if isinstance(pos_raw, int) else idx
+        cl_id = ""
+        local_rep = dim.get("localRepresentation")
+        if isinstance(local_rep, dict):
+            enum_urn = str(local_rep.get("enumeration", ""))
+            if "=" in enum_urn and ":" in enum_urn.split("=", 1)[1]:
+                _, rest = enum_urn.split("=", 1)[1].split(":", 1)
+                cl_id = rest.split("(", 1)[0].strip()
+        concept_urn = str(dim.get("conceptIdentity", ""))
+        concept_id = concept_urn.rsplit(".", 1)[-1].strip() if "." in concept_urn else dim_id
+
+        all_codes = codelists.get(cl_id, [])
+        if needle:
+            filtered = [(c, n) for c, n in all_codes if needle in c.lower() or needle in n.lower()]
+        else:
+            filtered = all_codes
+        total = len(filtered)
+        page = filtered[offset : offset + limit]
+        if offset + limit < total:
+            max_remaining = max(max_remaining, total - (offset + limit))
+        dims.append(
+            DimensionInfo(
+                dimension_id=dim_id,
+                position=pos,
+                name=concepts.get(concept_id, dim_id),
+                codelist_id=cl_id,
+                codes=tuple(page),
+                total_codes=total,
+            )
+        )
+
+    dims.sort(key=lambda d: d.position)
+    return dims, max_remaining
+
+
 def _first_present(row: dict[str, str], candidates: tuple[str, ...]) -> str | None:
     for col in candidates:
         val = row.get(col)
@@ -380,7 +496,7 @@ class SdmxEngine:
             url,
             provider=self._config.key,
             allowed_hosts=self._config.allowed_hosts,
-            headers={"Accept": accept, **self._config.headers},
+            headers={**self._config.headers, "Accept": accept},
         )
         if resp.status_code != 200:
             raise CentralBankError(
@@ -391,6 +507,41 @@ class SdmxEngine:
             return parse_dataflows_json(resp.body, self._config.key)
         return parse_dataflows_xml(resp.body, self._config.key)
 
+    def _resolve_structure_ref(self, dataset_info: DatasetInfo) -> tuple[str, str]:
+        """Lazy-resolve DSD `(structure_id, structure_agency)` when allstubs omitted it."""
+        if dataset_info.structure_id:
+            return (
+                dataset_info.structure_id,
+                dataset_info.structure_agency or dataset_info.agency_id,
+            )
+        base_path = self._config.dataflow_path.split("?", 1)[0].rstrip("/")
+        if not base_path:
+            return "", ""
+        url = (
+            f"{self._config.base_url.rstrip('/')}/{base_path.lstrip('/')}/{dataset_info.dataset_id}"
+        )
+        accept = (
+            "application/json" if self._config.structure_format == "json20" else "application/xml"
+        )
+        resp = self._transport.get(
+            url,
+            provider=self._config.key,
+            allowed_hosts=self._config.allowed_hosts,
+            headers={**self._config.headers, "Accept": accept},
+            params={"references": "none"},
+        )
+        if resp.status_code != 200:
+            return "", ""
+        resolved = (
+            parse_dataflows_json(resp.body, self._config.key)
+            if self._config.structure_format == "json20"
+            else parse_dataflows_xml(resp.body, self._config.key)
+        )
+        for item in resolved:
+            if item.structure_id:
+                return item.structure_id, item.structure_agency or item.agency_id
+        return "", ""
+
     def describe_dataset(
         self,
         dataset_info: DatasetInfo,
@@ -399,34 +550,52 @@ class SdmxEngine:
         limit: int = 50,
         offset: int = 0,
     ) -> tuple[list[DimensionInfo], int]:
-        if not dataset_info.structure_id:
+        struct_id, agency = self._resolve_structure_ref(dataset_info)
+        if not struct_id:
             raise CentralBankError(
                 ErrorCode.NOT_FOUND,
                 f"Dataset {dataset_info.dataset_id!r} has no DSD structure reference.",
             )
-        agency = dataset_info.structure_agency or dataset_info.agency_id
+        agency = agency or dataset_info.agency_id
         path = self._config.dsd_path_template.format(
             agency=agency,
-            structure_id=dataset_info.structure_id,
+            structure_id=struct_id,
         )
         url = f"{self._config.base_url.rstrip('/')}/{path.lstrip('/')}"
-        resp = self._transport.get(
-            url,
-            provider=self._config.key,
-            allowed_hosts=self._config.allowed_hosts,
-            headers={"Accept": "application/xml", **self._config.headers},
-            params={"references": "children"},
+        accept = (
+            "application/json" if self._config.structure_format == "json20" else "application/xml"
         )
+        headers = {**self._config.headers, "Accept": accept}
+        try:
+            resp = self._transport.get(
+                url,
+                provider=self._config.key,
+                allowed_hosts=self._config.allowed_hosts,
+                headers=headers,
+                params={"references": "children"},
+            )
+        except CentralBankError as exc:
+            if exc.code != ErrorCode.RESPONSE_TOO_LARGE:
+                raise
+            resp = self._transport.get(
+                url,
+                provider=self._config.key,
+                allowed_hosts=self._config.allowed_hosts,
+                headers=headers,
+                params={"references": "none"},
+            )
         if resp.status_code == 404:
             raise CentralBankError(
                 ErrorCode.NOT_FOUND,
-                f"DSD {dataset_info.structure_id!r} not found for {self._config.key!r}.",
+                f"DSD {struct_id!r} not found for {self._config.key!r}.",
             )
         if resp.status_code != 200:
             raise CentralBankError(
                 ErrorCode.PROVIDER_UNAVAILABLE,
                 f"DSD fetch for {self._config.key!r} returned HTTP {resp.status_code}.",
             )
+        if self._config.structure_format == "json20":
+            return parse_dsd_json(resp.body, code_filter=code_filter, limit=limit, offset=offset)
         return parse_dsd_xml(resp.body, code_filter=code_filter, limit=limit, offset=offset)
 
     def _handle_data_status(self, status_code: int, target: str) -> None:
@@ -530,11 +699,17 @@ class SdmxEngine:
         last_mod = resp.headers.get("last-modified")
         fetched_at = datetime.datetime.now(datetime.UTC).isoformat()
         source_url = self._config.source_url_template.format(dataset=dataset, key=key_pattern)
+        is_exact_key = (
+            "*" not in key_pattern
+            and ".." not in key_pattern
+            and not key_pattern.startswith(".")
+            and not key_pattern.endswith(".")
+        )
         return parse_sdmx_csv(
             resp.text(),
             config=self._config,
             dataset=dataset,
-            expected_key=None,
+            expected_key=key_pattern if is_exact_key else None,
             source_url=source_url,
             last_updated=last_mod,
             fetched_at=fetched_at,
