@@ -11,7 +11,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from centralbank_data.errors import CentralBankError, ErrorCode
-from centralbank_data.models import DatasetInfo, Observation, SearchHit, SeriesData
+from centralbank_data.models import DatasetInfo, DimensionInfo, Observation, SearchHit, SeriesData
 
 CACHE_SCHEMA_VERSION = 1
 CATALOG_TTL_SECONDS = 7 * 24 * 3600  # 7 days
@@ -89,6 +89,18 @@ class CacheStore:
             current_ver = int(ver_row[0]) if ver_row else 0
             if current_ver != CACHE_SCHEMA_VERSION:
                 self._rebuild_schema(conn)
+            # Additive non-destructive table for cached dataset DSD schemas (preserves synced catalogs)
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS dataset_schemas (
+                    provider TEXT NOT NULL,
+                    dataset_id TEXT NOT NULL,
+                    schema_json TEXT NOT NULL,
+                    fetched_at TEXT NOT NULL,
+                    PRIMARY KEY (provider, dataset_id)
+                )
+                """
+            )
         except sqlite3.DatabaseError as exc:
             conn.close()
             # Corrupt or incompatible cache file — drop and rebuild cleanly
@@ -459,6 +471,80 @@ class CacheStore:
             structure_agency=str(row["structure_agency"]),
             description=str(row["description"]),
         )
+
+    def get_dataset_schema(self, provider: str, dataset_id: str) -> list[DimensionInfo] | None:
+        """Return cached full unfiltered dimensions if fresh within CATALOG_TTL_SECONDS."""
+        conn = self._connect()
+        try:
+            row = conn.execute(
+                "SELECT schema_json, fetched_at FROM dataset_schemas "
+                "WHERE provider = ? AND dataset_id = ?",
+                (provider, dataset_id),
+            ).fetchone()
+        finally:
+            conn.close()
+        if row is None:
+            return None
+        age = (
+            self._clock() - datetime.datetime.fromisoformat(str(row["fetched_at"]))
+        ).total_seconds()
+        if age > CATALOG_TTL_SECONDS:
+            return None
+        raw_dims = json.loads(str(row["schema_json"]))
+        return [
+            DimensionInfo(
+                dimension_id=str(d["dimension_id"]),
+                position=int(d["position"]),
+                name=str(d["name"]),
+                codelist_id=str(d["codelist_id"]),
+                codes=tuple((str(c[0]), str(c[1])) for c in d["codes"]),
+                total_codes=int(d["total_codes"]),
+            )
+            for d in raw_dims
+        ]
+
+    def put_dataset_schema(
+        self,
+        provider: str,
+        dataset_id: str,
+        dimensions: list[DimensionInfo],
+    ) -> None:
+        """Persist full unfiltered dataset dimensions in SQLite (7-day TTL)."""
+        payload = json.dumps(
+            [
+                {
+                    "dimension_id": d.dimension_id,
+                    "position": d.position,
+                    "name": d.name,
+                    "codelist_id": d.codelist_id,
+                    "codes": [[c, lbl] for c, lbl in d.codes],
+                    "total_codes": d.total_codes,
+                }
+                for d in dimensions
+            ],
+            separators=(",", ":"),
+        )
+        now_iso = self._clock().isoformat()
+        conn = self._connect()
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            conn.execute(
+                """
+                INSERT INTO dataset_schemas (provider, dataset_id, schema_json, fetched_at)
+                VALUES (?, ?, ?, ?)
+                ON CONFLICT(provider, dataset_id) DO UPDATE SET
+                    schema_json = excluded.schema_json,
+                    fetched_at = excluded.fetched_at
+                """,
+                (provider, dataset_id, payload, now_iso),
+            )
+            conn.execute("COMMIT")
+        except Exception:
+            if conn.in_transaction:
+                conn.execute("ROLLBACK")
+            raise
+        finally:
+            conn.close()
 
     def search_fts(
         self,

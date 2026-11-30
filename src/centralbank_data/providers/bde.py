@@ -6,6 +6,9 @@ import csv
 import datetime
 import io
 import re
+import threading
+import time
+from collections import OrderedDict
 from typing import Any
 
 from centralbank_data.errors import CentralBankError, ErrorCode
@@ -174,6 +177,10 @@ def parse_bde_csv_series(
     )
 
 
+_MAX_TABLE_CACHE = 4
+_TABLE_CACHE_TTL_SECONDS = 60.0
+
+
 class BdeProvider:
     """Banco de España BIEST CSV provider (ISO-8859-15 tables + catalogo_ti.csv)."""
 
@@ -181,6 +188,62 @@ class BdeProvider:
         self._config = config
         self._transport = transport
         self._seed_by_id = {f"{s.dataset.lower()}:{s.key.upper()}": s for s in config.seed_series}
+        self._table_meta_lock = threading.Lock()
+        self._table_locks: dict[str, threading.Lock] = {}
+        self._table_cache: OrderedDict[str, tuple[float, bytes, str | None]] = OrderedDict()
+
+    def _get_table_lock(self, ds_lower: str) -> threading.Lock:
+        with self._table_meta_lock:
+            lock = self._table_locks.get(ds_lower)
+            if lock is None:
+                lock = threading.Lock()
+                self._table_locks[ds_lower] = lock
+            return lock
+
+    def _fetch_table_bytes(
+        self,
+        ds_lower: str,
+        *,
+        if_modified_since: str | None = None,
+    ) -> tuple[bytes | None, str | None]:
+        """Coalesce concurrent fetches of the same BdE CSV table (60s TTL, max 4 tables)."""
+        lock = self._get_table_lock(ds_lower)
+        with lock:
+            now = time.monotonic()
+            with self._table_meta_lock:
+                cached = self._table_cache.get(ds_lower)
+                if cached is not None and (now - cached[0]) <= _TABLE_CACHE_TTL_SECONDS:
+                    self._table_cache.move_to_end(ds_lower)
+                    return cached[1], cached[2]
+
+            url = f"{self._config.base_url.rstrip('/')}/{ds_lower}.csv"
+            headers: dict[str, Any] = {"Accept": "text/csv"}
+            if if_modified_since:
+                headers["If-Modified-Since"] = if_modified_since
+
+            resp = self._transport.get(
+                url,
+                provider=self._config.key,
+                allowed_hosts=self._config.allowed_hosts,
+                headers=headers,
+                allow_redirects=False,
+            )
+            if resp.status_code == 304:
+                return None, resp.headers.get("last-modified", if_modified_since)
+            if resp.status_code in (302, 404):
+                raise CentralBankError(ErrorCode.NOT_FOUND, f"BdE table not found: {ds_lower!r}.")
+            if resp.status_code != 200:
+                raise CentralBankError(
+                    ErrorCode.PROVIDER_UNAVAILABLE,
+                    f"BdE table {ds_lower}.csv returned HTTP {resp.status_code}.",
+                )
+            last_mod = resp.headers.get("last-modified")
+            with self._table_meta_lock:
+                self._table_cache[ds_lower] = (time.monotonic(), resp.body, last_mod)
+                self._table_cache.move_to_end(ds_lower)
+                while len(self._table_cache) > _MAX_TABLE_CACHE:
+                    self._table_cache.popitem(last=False)
+            return resp.body, last_mod
 
     @property
     def config(self) -> ProviderConfig:
@@ -315,36 +378,15 @@ class BdeProvider:
                 ErrorCode.INVALID_ARGUMENT,
                 f"Invalid BdE table name {series_id.dataset!r} (expected e.g. 'ti_1_3').",
             )
-        url = f"{self._config.base_url.rstrip('/')}/{ds_lower}.csv"
-        headers: dict[str, Any] = {"Accept": "text/csv"}
-        if if_modified_since:
-            headers["If-Modified-Since"] = if_modified_since
-
-        resp = self._transport.get(
-            url,
-            provider=self._config.key,
-            allowed_hosts=self._config.allowed_hosts,
-            headers=headers,
-            allow_redirects=False,
-        )
-        if resp.status_code == 304:
-            return None, resp.headers.get("last-modified", if_modified_since)
-        if resp.status_code in (302, 404):
-            raise CentralBankError(
-                ErrorCode.NOT_FOUND, f"BdE table not found: {series_id.dataset!r}."
-            )
-        if resp.status_code != 200:
-            raise CentralBankError(
-                ErrorCode.PROVIDER_UNAVAILABLE,
-                f"BdE table {ds_lower}.csv returned HTTP {resp.status_code}.",
-            )
+        raw_body, last_mod = self._fetch_table_bytes(ds_lower, if_modified_since=if_modified_since)
+        if raw_body is None:
+            return None, last_mod
 
         seed = self._seed_by_id.get(f"{ds_lower}:{series_id.key.upper()}")
-        last_mod = resp.headers.get("last-modified")
         fetched_at = datetime.datetime.now(datetime.UTC).isoformat()
         source_url = self._config.source_url_template.format(dataset=ds_lower, key=series_id.key)
         series = parse_bde_csv_series(
-            resp.body,
+            raw_body,
             series_id=series_id,
             curated_title=seed.title if seed else None,
             source_url=source_url,

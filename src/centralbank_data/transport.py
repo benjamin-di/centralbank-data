@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -13,7 +14,7 @@ from centralbank_data.errors import CentralBankError, ErrorCode
 
 MAX_RESPONSE_BYTES = 16 * 1024 * 1024  # 16 MiB decoded streaming cap
 MAX_REDIRECT_HOPS = 5
-DEFAULT_USER_AGENT = "centralbank-data/0.3.1 (+https://github.com/benjamin-di/centralbank-data)"
+DEFAULT_USER_AGENT = "centralbank-data/0.5.0 (+https://github.com/benjamin-di/centralbank-data)"
 
 
 @dataclass(frozen=True, slots=True)
@@ -64,6 +65,7 @@ class Transport:
             follow_redirects=False,
             headers={"User-Agent": DEFAULT_USER_AGENT},
         )
+        self._lock = threading.Lock()
         self._last_request_at: dict[str, float] = {}
         self._breakers: dict[str, _BreakerState] = {}
 
@@ -73,13 +75,14 @@ class Transport:
 
     def breaker_status(self, provider: str) -> tuple[bool, int | None]:
         """Return `(is_open, retry_after_seconds)` for a provider's in-memory breaker."""
-        state = self._breakers.get(provider)
-        if state is None:
+        with self._lock:
+            state = self._breakers.get(provider)
+            if state is None:
+                return False, None
+            now = self._clock()
+            if state.open_until > now:
+                return True, max(1, int(state.open_until - now))
             return False, None
-        now = self._clock()
-        if state.open_until > now:
-            return True, max(1, int(state.open_until - now))
-        return False, None
 
     def _validate_url(self, url: str, allowed_hosts: frozenset[str]) -> str:
         parsed = urlparse(url)
@@ -99,25 +102,31 @@ class Transport:
     def _pace(self, host: str) -> None:
         if self._min_interval <= 0:
             return
-        now = self._clock()
-        last = self._last_request_at.get(host)
-        if last is not None:
-            remaining = self._min_interval - (now - last)
-            if remaining > 0:
-                self._sleep(remaining)
-        self._last_request_at[host] = self._clock()
+        with self._lock:
+            now = self._clock()
+            last = self._last_request_at.get(host)
+            if last is None:
+                self._last_request_at[host] = now
+                return
+            next_slot = max(now, last + self._min_interval)
+            self._last_request_at[host] = next_slot
+            remaining = next_slot - now
+        if remaining > 0:
+            self._sleep(remaining)
 
     def _record_success(self, provider: str) -> None:
-        self._breakers.pop(provider, None)
+        with self._lock:
+            self._breakers.pop(provider, None)
 
     def _record_failure(self, provider: str, retry_after: int | None = None) -> int:
-        state = self._breakers.setdefault(provider, _BreakerState())
-        state.consecutive_failures += 1
-        now = self._clock()
-        cooldown = float(retry_after) if retry_after is not None else self._breaker_cooldown
-        if retry_after is not None or state.consecutive_failures >= self._breaker_threshold:
-            state.open_until = now + min(cooldown, 600.0)
-        return max(1, int(cooldown))
+        with self._lock:
+            state = self._breakers.setdefault(provider, _BreakerState())
+            state.consecutive_failures += 1
+            now = self._clock()
+            cooldown = float(retry_after) if retry_after is not None else self._breaker_cooldown
+            if retry_after is not None or state.consecutive_failures >= self._breaker_threshold:
+                state.open_until = now + min(cooldown, 600.0)
+            return max(1, int(cooldown))
 
     def get(
         self,

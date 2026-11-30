@@ -58,3 +58,43 @@ title = "BIS Central Bank Policy Rate — Switzerland"
 frequency = "D"
 unit = "Per cent per year"
 max_age_days = 14
+
+[[seed_series]]
+dataset = "WS_CBPOL"
+key = "D.PL"
+title = "BIS Central Bank Policy Rate — Poland (NBP)"
+frequency = "D"
+unit = "Per cent per year"
+max_age_days = 14
+
+[[seed_series]]
+dataset = "WS_CBPOL"
+key = "D.CZ"
+title = "BIS Central Bank Policy Rate — Czech Republic (CNB)"
+frequency = "D"
+unit = "Per cent per year"
+max_age_days = 14
+
+[[seed_series]]
+dataset = "WS_CBPOL"
+key = "D.HU"
+title = "BIS Central Bank Policy Rate — Hungary (MNB)"
+frequency = "D"
+unit = "Per cent per year"
+max_age_days = 14
+
+[[seed_series]]
+dataset = "WS_CBPOL"
+key = "D.RO"
+title = "BIS Central Bank Policy Rate — Romania (BNR)"
+frequency = "D"
+unit = "Per cent per year"
+max_age_days = 14
+
+[[seed_series]]
+dataset = "WS_CBPOL"
+key = "D.IS"
+title = "BIS Central Bank Policy Rate — Iceland (Central Bank of Iceland)"
+frequency = "D"
+unit = "Per cent per year"
+max_age_days = 14

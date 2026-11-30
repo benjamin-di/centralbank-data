@@ -346,3 +346,115 @@ title = "Greece household mortgage lending rate (new business)"
 frequency = "M"
 unit = "PCPA"
 max_age_days = 75
+
+[[seed_series]]
+dataset = "IRS"
+key = "M.FR.L.L40.CI.0000.EUR.N.Z"
+title = "France 10-year long-term government bond yield (ECB IRS monthly)"
+frequency = "M"
+unit = "PCPA"
+max_age_days = 75
+
+[[seed_series]]
+dataset = "IRS"
+key = "M.NL.L.L40.CI.0000.EUR.N.Z"
+title = "Netherlands 10-year long-term government bond yield (ECB IRS monthly)"
+frequency = "M"
+unit = "PCPA"
+max_age_days = 75
+
+[[seed_series]]
+dataset = "IRS"
+key = "M.AT.L.L40.CI.0000.EUR.N.Z"
+title = "Austria 10-year long-term government bond yield (ECB IRS monthly)"
+frequency = "M"
+unit = "PCPA"
+max_age_days = 75
+
+[[seed_series]]
+dataset = "IRS"
+key = "M.PL.L.L40.CI.0000.PLN.N.Z"
+title = "Poland 10-year long-term government bond yield (ECB IRS monthly)"
+frequency = "M"
+unit = "PCPA"
+max_age_days = 75
+
+[[seed_series]]
+dataset = "IRS"
+key = "M.CZ.L.L40.CI.0000.CZK.N.Z"
+title = "Czech Republic 10-year long-term government bond yield (ECB IRS monthly)"
+frequency = "M"
+unit = "PCPA"
+max_age_days = 75
+
+[[seed_series]]
+dataset = "IRS"
+key = "M.HU.L.L40.CI.0000.HUF.N.Z"
+title = "Hungary 10-year long-term government bond yield (ECB IRS monthly)"
+frequency = "M"
+unit = "PCPA"
+max_age_days = 75
+
+[[seed_series]]
+dataset = "HICP"
+key = "M.NL.N.000000.4D0.ANR"
+title = "Netherlands HICP headline inflation (annual rate of change)"
+frequency = "M"
+unit = "PCCH"
+max_age_days = 75
+
+[[seed_series]]
+dataset = "HICP"
+key = "M.AT.N.000000.4D0.ANR"
+title = "Austria HICP headline inflation (annual rate of change)"
+frequency = "M"
+unit = "PCCH"
+max_age_days = 75
+
+[[seed_series]]
+dataset = "HICP"
+key = "M.PL.N.000000.4D0.ANR"
+title = "Poland HICP headline inflation (annual rate of change)"
+frequency = "M"
+unit = "PCCH"
+max_age_days = 75
+
+[[seed_series]]
+dataset = "HICP"
+key = "M.CZ.N.000000.4D0.ANR"
+title = "Czech Republic HICP headline inflation (annual rate of change)"
+frequency = "M"
+unit = "PCCH"
+max_age_days = 75
+
+[[seed_series]]
+dataset = "HICP"
+key = "M.HU.N.000000.4D0.ANR"
+title = "Hungary HICP headline inflation (annual rate of change)"
+frequency = "M"
+unit = "PCCH"
+max_age_days = 75
+
+[[seed_series]]
+dataset = "MIR"
+key = "M.FR.B.A2C.AM.R.A.2250.EUR.N"
+title = "France household mortgage lending rate (new business)"
+frequency = "M"
+unit = "PCPA"
+max_age_days = 75
+
+[[seed_series]]
+dataset = "MIR"
+key = "M.NL.B.A2C.AM.R.A.2250.EUR.N"
+title = "Netherlands household mortgage lending rate (new business)"
+frequency = "M"
+unit = "PCPA"
+max_age_days = 75
+
+[[seed_series]]
+dataset = "MIR"
+key = "M.AT.B.A2C.AM.R.A.2250.EUR.N"
+title = "Austria household mortgage lending rate (new business)"
+frequency = "M"
+unit = "PCPA"
+max_age_days = 75

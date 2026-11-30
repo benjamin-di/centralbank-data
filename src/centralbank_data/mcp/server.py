@@ -10,6 +10,7 @@ import os
 import sys
 import time
 from collections.abc import Awaitable, Callable, MutableMapping
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
@@ -318,12 +319,7 @@ def create_mcp_server(
         total_cap = CONCISE_ROW_CAP if response_format == "concise" else DETAILED_ROW_CAP
         per_series_cap = max(1, total_cap // len(series_ids))
 
-        results: list[SeriesResultItem] = []
-        ok_count = 0
-        total_returned = 0
-        last_err: CentralBankError | None = None
-
-        for raw_id in series_ids:
+        def _fetch_one(raw_id: str) -> tuple[SeriesResultItem, CentralBankError | None]:
             try:
                 series = svc.get_series(
                     raw_id,
@@ -349,7 +345,7 @@ def create_mcp_server(
                     if truncated
                     else None
                 )
-                results.append(
+                return (
                     SeriesResultItem(
                         series_id=series.series_id,
                         ok=True,
@@ -367,19 +363,36 @@ def create_mcp_server(
                         truncation_hint=hint,
                         attributes=series.attributes if response_format == "detailed" else None,
                         observations=obs_models,
-                    )
+                    ),
+                    None,
                 )
-                ok_count += 1
-                total_returned += len(obs_models)
             except CentralBankError as exc:
-                last_err = exc
-                results.append(
+                return (
                     SeriesResultItem(
                         series_id=raw_id,
                         ok=False,
                         error=exc.to_envelope()["error"],
-                    )
+                    ),
+                    exc,
                 )
+
+        if len(series_ids) == 1:
+            pairs = [_fetch_one(series_ids[0])]
+        else:
+            with ThreadPoolExecutor(max_workers=min(6, len(series_ids))) as pool:
+                pairs = list(pool.map(_fetch_one, series_ids))
+
+        results: list[SeriesResultItem] = []
+        ok_count = 0
+        total_returned = 0
+        last_err: CentralBankError | None = None
+        for item, err in pairs:
+            results.append(item)
+            if err is None:
+                ok_count += 1
+                total_returned += item.returned
+            else:
+                last_err = err
 
         if ok_count == 0 and last_err is not None:
             _log_call("cb_get_series", last_err.code.value, (time.monotonic() - t0) * 1000)
@@ -424,6 +437,15 @@ def create_mcp_server(
             str | None,
             Field(description="Optional ISO alignment date YYYY-MM-DD (step/forward-fill)."),
         ] = None,
+        compare_to: Annotated[
+            str | None,
+            Field(
+                description=(
+                    "Optional prior ISO date YYYY-MM-DD to compute change (as_of - compare_to) "
+                    "in one call."
+                )
+            ),
+        ] = None,
         refresh: Annotated[
             bool,
             Field(description="Bypass cache TTL and revalidate upstream."),
@@ -436,6 +458,7 @@ def create_mcp_server(
                 indicator,
                 providers=providers,
                 as_of=as_of,
+                compare_to=compare_to,
                 refresh=refresh,
             )
             entry_items = [
@@ -447,6 +470,9 @@ def create_mcp_server(
                     notes=e.notes,
                     as_of_period=e.as_of_period,
                     as_of_value=e.as_of_value,
+                    compare_to_period=e.compare_to_period,
+                    compare_to_value=e.compare_to_value,
+                    change=e.change,
                     latest_period=e.latest_period,
                     latest_value=e.latest_value,
                     stale=e.stale,
@@ -460,14 +486,23 @@ def create_mcp_server(
                 unit=cmp.unit,
                 description=cmp.description,
                 as_of=cmp.as_of,
+                compare_to=cmp.compare_to,
                 step_fill=cmp.step_fill,
                 entries=entry_items,
             )
-            lines = [f"{cmp.name} ({cmp.indicator}, unit={cmp.unit}, as_of={cmp.as_of}):"]
+            header = f"{cmp.name} ({cmp.indicator}, unit={cmp.unit}, as_of={cmp.as_of}"
+            if cmp.compare_to:
+                header += f", compare_to={cmp.compare_to}"
+            lines = [f"{header}):"]
             for e in entry_items:
                 if e.ok:
+                    delta_part = ""
+                    if e.compare_to_value is not None and e.change is not None:
+                        delta_part = (
+                            f", Δ={e.change:+.4g} vs {e.compare_to_value} on {e.compare_to_period}"
+                        )
                     lines.append(
-                        f"- {e.provider}: {e.as_of_value} (as of {e.as_of_period}; "
+                        f"- {e.provider}: {e.as_of_value} (as of {e.as_of_period}{delta_part}; "
                         f"latest {e.latest_value} on {e.latest_period})"
                     )
                 else:

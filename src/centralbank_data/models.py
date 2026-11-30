@@ -298,6 +298,9 @@ class IndicatorComparisonEntry:
     notes: str = ""
     as_of_period: str | None = None
     as_of_value: float | None = None
+    compare_to_period: str | None = None
+    compare_to_value: float | None = None
+    change: float | None = None
     latest_period: str | None = None
     latest_value: float | None = None
     stale: bool | None = None
@@ -315,3 +318,4 @@ class IndicatorComparison:
     as_of: str
     step_fill: bool
     entries: tuple[IndicatorComparisonEntry, ...]
+    compare_to: str | None = None
