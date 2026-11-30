@@ -1,0 +1,36 @@
+# Banco de Portugal (BPstat) documented /data/v1 JSON-stat 2.0 provider definition
+# Live-verified 2026-11-30 against https://bpstat.bportugal.pt/
+
+[provider]
+key = "bdp"
+name = "Banco de Portugal"
+protocol = "bpstat-jsonstat"
+base_url = "https://bpstat.bportugal.pt"
+allowed_hosts = ["bpstat.bportugal.pt"]
+lazy_catalog = false
+canary_series_id = "bdp:26:12099459"
+source_url_template = "https://bpstat.bportugal.pt/serie/{key}"
+
+[[seed_series]]
+dataset = "26"
+key = "12099454"
+title = "Portugal 2-year Treasury Bond Yield (daily)"
+frequency = "D"
+unit = "PCPA"
+max_age_days = 14
+
+[[seed_series]]
+dataset = "26"
+key = "12099457"
+title = "Portugal 5-year Treasury Bond Yield (daily)"
+frequency = "D"
+unit = "PCPA"
+max_age_days = 14
+
+[[seed_series]]
+dataset = "26"
+key = "12099459"
+title = "Portugal 10-year Treasury Bond Yield (daily)"
+frequency = "D"
+unit = "PCPA"
+max_age_days = 14

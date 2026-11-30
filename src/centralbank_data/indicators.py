@@ -89,6 +89,12 @@ CANONICAL_INDICATORS: dict[str, IndicatorDef] = {
             IndicatorMember(
                 "nb", "nb:GOVT_GENERIC_RATES:B.10Y.GBON", "PCPA", "Norway 10Y government bond"
             ),
+            IndicatorMember(
+                "bdp", "bdp:26:12099459", "PCPA", "Portugal 10Y Treasury bond yield (daily)"
+            ),
+            IndicatorMember(
+                "bde", "bde:ti_1_3:D_G0B1F0ZP", "PCPA", "Spain 10Y government bond yield (daily)"
+            ),
         ),
     ),
     "cpi_yoy": IndicatorDef(

@@ -223,7 +223,7 @@ def test_e2e_stdio_mcp_real_subprocess(tmp_path: Path) -> None:
             r_prov = await client.call_tool("cb_list_providers", {})
             assert not r_prov.is_error
             providers = [p["provider"] for p in r_prov.structured_content["providers"]]
-            assert len(providers) == 10
+            assert len(providers) == 12
             assert {"ecb", "boe", "snb", "riksbank", "nationalbanken"}.issubset(providers)
 
             r_search = await client.call_tool("cb_search_series", {"query": "SARON"})
@@ -234,7 +234,7 @@ def test_e2e_stdio_mcp_real_subprocess(tmp_path: Path) -> None:
 
             r_status = await client.call_tool("cb_status", {"check": False})
             assert not r_status.is_error
-            assert len(r_status.structured_content["providers"]) == 10
+            assert len(r_status.structured_content["providers"]) == 12
             assert all(p["breaker_open"] is False for p in r_status.structured_content["providers"])
 
     asyncio.run(run_stdio())
@@ -255,7 +255,7 @@ def test_e2e_cli_real_subprocess_and_cross_process_cache(tmp_path: Path) -> None
     assert p1.returncode == 0, p1.stderr
     assert p1.stderr == ""
     prov_payload: list[dict[str, Any]] = json.loads(p1.stdout)
-    assert len(prov_payload) == 10
+    assert len(prov_payload) == 12
 
     # 2. search FTS5 across seeded catalog -> exit 0, empty stderr
     p2 = subprocess.run(

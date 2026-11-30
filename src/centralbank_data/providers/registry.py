@@ -9,6 +9,8 @@ from typing import Any
 
 from centralbank_data.errors import CentralBankError, ErrorCode
 from centralbank_data.providers.base import Provider, ProviderConfig, SeedSeriesDef
+from centralbank_data.providers.bde import BdeProvider
+from centralbank_data.providers.bdp import BdpProvider
 from centralbank_data.providers.boe import BoeProvider
 from centralbank_data.providers.ecb import EcbProvider
 from centralbank_data.providers.nationalbanken import NationalbankenProvider
@@ -20,6 +22,8 @@ ProviderFactory = Callable[[ProviderConfig, Transport], Provider]
 
 PROVIDER_FACTORIES: dict[str, ProviderFactory] = {
     "bbk": EcbProvider,
+    "bde": BdeProvider,
+    "bdp": BdpProvider,
     "bis": EcbProvider,
     "boe": BoeProvider,
     "ecb": EcbProvider,

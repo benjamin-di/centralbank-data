@@ -17,6 +17,8 @@ def test_sdk_list_providers(tmp_path: Path) -> None:
     provs = svc.list_providers()
     assert {p.provider for p in provs} == {
         "bbk",
+        "bde",
+        "bdp",
         "bis",
         "boe",
         "ecb",
@@ -28,7 +30,7 @@ def test_sdk_list_providers(tmp_path: Path) -> None:
         "snb",
     }
     ecb = next(p for p in provs if p.provider == "ecb")
-    assert ecb.seed_series == 28
+    assert ecb.seed_series == 30
 
 
 @pytest.mark.surface("sdk:CentralBankService.sync_catalog")

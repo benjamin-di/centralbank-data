@@ -258,3 +258,19 @@ title = "Euro Area non-financial corporation loan rate (new business)"
 frequency = "M"
 unit = "PCPA"
 max_age_days = 75
+
+[[seed_series]]
+dataset = "IRS"
+key = "M.PT.L.L40.CI.0000.EUR.N.Z"
+title = "Portugal 10-year long-term government bond yield (ECB IRS monthly)"
+frequency = "M"
+unit = "PCPA"
+max_age_days = 75
+
+[[seed_series]]
+dataset = "IRS"
+key = "M.ES.L.L40.CI.0000.EUR.N.Z"
+title = "Spain 10-year long-term government bond yield (ECB IRS monthly)"
+frequency = "M"
+unit = "PCPA"
+max_age_days = 75
