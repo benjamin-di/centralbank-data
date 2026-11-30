@@ -13,7 +13,7 @@ from centralbank_data.errors import CentralBankError, ErrorCode
 
 MAX_RESPONSE_BYTES = 16 * 1024 * 1024  # 16 MiB decoded streaming cap
 MAX_REDIRECT_HOPS = 5
-DEFAULT_USER_AGENT = "centralbank-data/0.1.0 (+https://github.com/benjamin-di/centralbank-data)"
+DEFAULT_USER_AGENT = "centralbank-data/0.3.0 (+https://github.com/benjamin-di/centralbank-data)"
 
 
 @dataclass(frozen=True, slots=True)
@@ -233,3 +233,83 @@ class Transport:
             f"Provider {provider!r} exceeded maximum redirect hops ({MAX_REDIRECT_HOPS}).",
             retryable=False,
         )
+
+    def post(
+        self,
+        url: str,
+        *,
+        provider: str,
+        allowed_hosts: frozenset[str],
+        json_body: dict[str, object],
+        headers: dict[str, str] | None = None,
+        max_bytes: int | None = None,
+    ) -> HttpResponse:
+        """Perform an allowlisted, paced, byte-capped HTTPS POST (e.g. StatBank /v1/data)."""
+        is_open, retry_after = self.breaker_status(provider)
+        if is_open:
+            raise CentralBankError(
+                ErrorCode.RATE_LIMITED,
+                f"Provider {provider!r} circuit breaker is open.",
+                retryable=True,
+                retry_after_seconds=retry_after,
+            )
+
+        cap = max_bytes if max_bytes is not None else self._max_response_bytes
+        host = self._validate_url(url, allowed_hosts)
+        self._pace(host)
+        req_headers = {"User-Agent": DEFAULT_USER_AGENT, **(headers or {})}
+
+        try:
+            with self._client.stream(
+                "POST",
+                url,
+                headers=req_headers,
+                json=json_body,
+                timeout=self._timeout,
+            ) as resp:
+                status = resp.status_code
+                resp_headers = {k.lower(): v for k, v in resp.headers.items()}
+                if status == 429:
+                    ra_raw = resp_headers.get("retry-after", "")
+                    ra_val = int(ra_raw) if ra_raw.isdigit() else 60
+                    cooldown = self._record_failure(provider, retry_after=ra_val)
+                    raise CentralBankError(
+                        ErrorCode.RATE_LIMITED,
+                        f"Provider {provider!r} returned HTTP 429.",
+                        retryable=True,
+                        retry_after_seconds=cooldown,
+                    )
+                if status >= 500:
+                    self._record_failure(provider)
+                    raise CentralBankError(
+                        ErrorCode.PROVIDER_UNAVAILABLE,
+                        f"Provider {provider!r} returned HTTP {status}.",
+                        retryable=True,
+                    )
+                chunks: list[bytes] = []
+                total = 0
+                for chunk in resp.iter_bytes():
+                    total += len(chunk)
+                    if total > cap:
+                        raise CentralBankError(
+                            ErrorCode.RESPONSE_TOO_LARGE,
+                            f"Response from {provider!r} exceeded {cap} decoded bytes.",
+                            retryable=False,
+                        )
+                    chunks.append(chunk)
+                self._record_success(provider)
+                return HttpResponse(
+                    status_code=status,
+                    url=str(resp.url),
+                    headers=resp_headers,
+                    body=b"".join(chunks),
+                )
+        except CentralBankError:
+            raise
+        except (httpx.TimeoutException, httpx.NetworkError, httpx.HTTPError) as exc:
+            self._record_failure(provider)
+            raise CentralBankError(
+                ErrorCode.PROVIDER_UNAVAILABLE,
+                f"Network error contacting provider {provider!r}: {type(exc).__name__}",
+                retryable=True,
+            ) from exc

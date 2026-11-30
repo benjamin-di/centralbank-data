@@ -2,6 +2,14 @@
 
 All notable changes to `centralbank-data` will be documented in this file.
 
+## [0.3.0] - 2026-11-30
+
+### Added
+- **Swiss National Bank (`snb`)**: Cube REST/CSV adapter with `?dimSel=` single-series filtering, UTF-8 BOM + 2-line preamble stripping, `snbgwdzid` (`LZ` policy rate + `SARON`), `plkopr` (`VVP` Swiss CPI YoY), and explicit per-100 FX normalization (`DKK100`, `NOK100`).
+- **Sveriges Riksbank (`riksbank`)**: Dual-API REST JSON adapter covering `/swea/v1/` (`SECBREPOEFF`, `SEGVB10YC`) and `/swestr/v1/all/SWESTR`, with optional `RIKSBANK_API_KEY` (`Ocp-Apim-Subscription-Key`).
+- **Danmarks Nationalbank (`nationalbanken`)**: StatBank v1 REST adapter (`DN*` table discovery on `api.statbank.dk/v1/`, explicit `POST /v1/data` variable selection with `Tid=["(-n+500)"]` daily windowing, `YYYYMmmDdd` date normalization).
+- Extended `compare_indicators` across all 10 roadmap providers (7 central banks in `policy_rate`, 5 in `overnight_rate`, 5 in `gov_yield_10y`, 3 in `cpi_yoy`).
+
 ## [0.2.0] - 2026-11-30
 
 ### Added

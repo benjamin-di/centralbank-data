@@ -54,7 +54,32 @@ def test_live_phase2_providers_canary(tmp_path: Path) -> None:
             assert age_days <= seed.max_age_days, (
                 f"Stale {sid}: latest={non_null[-1].period} ({age_days}d > {seed.max_age_days}d)"
             )
-        cmp = svc.compare_indicators("policy_rate")
+        cmp = svc.compare_indicators("policy_rate", providers=["ecb", "boe", "bis", "nb"])
         assert all(e.ok for e in cmp.entries), f"Compare failed: {cmp.entries}"
+    finally:
+        svc.close()
+
+
+@pytest.mark.live
+def test_live_phase3_sovereigns_canary(tmp_path: Path) -> None:
+    configs = load_provider_configs()
+    svc = CentralBankService(cache_dir=tmp_path)
+    today = datetime.datetime.now(datetime.UTC).date()
+    try:
+        for key in ("snb", "riksbank", "nationalbanken"):
+            cfg = configs[key]
+            for seed in cfg.seed_series:
+                sid = seed.series_id(key)
+                series = svc.get_series(sid, last_n=3)
+                non_null = [o for o in series.observations if o.value is not None]
+                assert non_null, f"Empty live series: {sid}"
+                age_days = (today - non_null[-1].date).days
+                assert age_days <= seed.max_age_days, (
+                    f"Stale {sid}: latest={non_null[-1].period} ({age_days}d > {seed.max_age_days}d)"
+                )
+        cmp = svc.compare_indicators("policy_rate")
+        assert all(e.ok for e in cmp.entries), (
+            f"Full 7-bank policy_rate compare failed: {cmp.entries}"
+        )
     finally:
         svc.close()

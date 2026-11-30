@@ -252,7 +252,11 @@ def test_compare_indicators_step_fill_and_partial_failure(
     transport._routes["/data/IR/B.KPRA.SD.R"] = CentralBankError(
         ErrorCode.PROVIDER_UNAVAILABLE, "nb down"
     )
-    svc = CentralBankService(cache_dir=tmp_path, transport=transport)
+    svc = CentralBankService(
+        cache_dir=tmp_path,
+        enabled_providers=["ecb", "boe", "bis", "nb"],
+        transport=transport,
+    )
 
     # SDK step-fill as_of=2026-11-29 (BoE latest 2026-11-26 = 4.0, BIS 2026-11-24 = 2.5, ECB 2026-11-29 = 2.5)
     cmp = svc.compare_indicators("policy_rate", as_of="2026-11-29")

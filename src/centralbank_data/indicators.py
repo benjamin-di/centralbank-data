@@ -31,14 +31,26 @@ CANONICAL_INDICATORS: dict[str, IndicatorDef] = {
         key="policy_rate",
         name="Central Bank Policy Rate",
         unit="PCPA",
-        description="Headline central bank policy rate (% per annum), step/forward-filled to as_of date.",
+        description=(
+            "Headline central bank policy rate (% per annum), step/forward-filled to as_of date."
+        ),
         step_fill=True,
         members=(
             IndicatorMember(
                 "ecb", "ecb:FM:D.U2.EUR.4F.KR.DFR.LEV", "PCPA", "Deposit Facility Rate"
             ),
             IndicatorMember("boe", "boe:IADB:IUDBEDR", "PCPA", "Official Bank Rate"),
-            IndicatorMember("nb", "nb:IR:B.KPRA.SD.R", "PCPA", "Key Policy Rate"),
+            IndicatorMember("snb", "snb:snbgwdzid:D0=LZ", "PCPA", "SNB Policy Rate"),
+            IndicatorMember(
+                "riksbank", "riksbank:SWEA:SECBREPOEFF", "PCPA", "Riksbank Policy Rate"
+            ),
+            IndicatorMember("nb", "nb:IR:B.KPRA.SD.R", "PCPA", "Norges Bank Key Policy Rate"),
+            IndicatorMember(
+                "nationalbanken",
+                "nationalbanken:DNRENTD:INSTRUMENT=ODKNAA,LAND=DK,OPGOER=E",
+                "PCPA",
+                "Danmarks Nationalbank Official Discount Rate",
+            ),
             IndicatorMember("bis", "bis:WS_CBPOL:D.XM", "PCPA", "BIS Euro Area policy rate"),
         ),
     ),
@@ -51,6 +63,8 @@ CANONICAL_INDICATORS: dict[str, IndicatorDef] = {
         members=(
             IndicatorMember("ecb", "ecb:EST:B.EU000A2X2A25.WT", "PCPA", "€STR"),
             IndicatorMember("boe", "boe:IADB:IUDSOIA", "PCPA", "SONIA"),
+            IndicatorMember("snb", "snb:snbgwdzid:D0=SARON", "PCPA", "SARON"),
+            IndicatorMember("riksbank", "riksbank:SWESTR:SWESTR", "PCPA", "SWESTR"),
             IndicatorMember("nb", "nb:SHORT_RATES:B.NOWA.ON.R", "PCPA", "NOWA"),
         ),
     ),
@@ -71,6 +85,7 @@ CANONICAL_INDICATORS: dict[str, IndicatorDef] = {
                 "PCPA",
                 "Germany 10Y Bund Svensson yield",
             ),
+            IndicatorMember("riksbank", "riksbank:SWEA:SEGVB10YC", "PCPA", "Sweden 10Y Gov Bond"),
             IndicatorMember(
                 "nb", "nb:GOVT_GENERIC_RATES:B.10Y.GBON", "PCPA", "Norway 10Y government bond"
             ),
@@ -80,13 +95,14 @@ CANONICAL_INDICATORS: dict[str, IndicatorDef] = {
         key="cpi_yoy",
         name="Headline Consumer Price Inflation (YoY)",
         unit="PCCH",
-        description="Annual rate of change of headline HICP inflation (%).",
+        description="Annual rate of change of headline CPI / HICP inflation (%).",
         step_fill=False,
         members=(
             IndicatorMember("ecb", "ecb:HICP:M.U2.N.000000.4D0.ANR", "PCCH", "Euro Area HICP YoY"),
             IndicatorMember(
                 "estat", "estat:prc_hicp_minr:M.RCH_A.TOTAL.EA", "PCCH", "Eurostat EA HICP YoY"
             ),
+            IndicatorMember("snb", "snb:plkopr:D0=VVP", "PCCH", "Switzerland CPI YoY"),
         ),
     ),
 }

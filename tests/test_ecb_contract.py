@@ -15,7 +15,18 @@ from tests.conftest import make_ecb_fake_transport
 def test_sdk_list_providers(tmp_path: Path) -> None:
     svc = CentralBankService(cache_dir=tmp_path, transport=make_ecb_fake_transport())
     provs = svc.list_providers()
-    assert {p.provider for p in provs} == {"bbk", "bis", "boe", "ecb", "estat", "nb", "nbb"}
+    assert {p.provider for p in provs} == {
+        "bbk",
+        "bis",
+        "boe",
+        "ecb",
+        "estat",
+        "nationalbanken",
+        "nb",
+        "nbb",
+        "riksbank",
+        "snb",
+    }
     ecb = next(p for p in provs if p.provider == "ecb")
     assert ecb.seed_series == 28
 

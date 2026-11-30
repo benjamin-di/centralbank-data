@@ -1,0 +1,52 @@
+# Swiss National Bank (SNB) Data Portal Cube API provider definition
+# Live-verified 2026-11-30 against https://data.snb.ch/api/cube/
+
+[provider]
+key = "snb"
+name = "Swiss National Bank"
+protocol = "snb-cube"
+base_url = "https://data.snb.ch/api/cube"
+allowed_hosts = ["data.snb.ch"]
+lazy_catalog = false
+canary_series_id = "snb:snbgwdzid:D0=LZ"
+source_url_template = "https://data.snb.ch/en/topics/ziredev/cube/{dataset}"
+
+[[seed_series]]
+dataset = "snbgwdzid"
+key = "D0=LZ"
+title = "Swiss National Bank Policy Rate"
+frequency = "D"
+unit = "PCPA"
+max_age_days = 14
+
+[[seed_series]]
+dataset = "snbgwdzid"
+key = "D0=SARON"
+title = "Swiss Average Rate Overnight (SARON)"
+frequency = "D"
+unit = "PCPA"
+max_age_days = 14
+
+[[seed_series]]
+dataset = "plkopr"
+key = "D0=VVP"
+title = "Switzerland Consumer Price Index (YoY % change)"
+frequency = "M"
+unit = "PCCH"
+max_age_days = 75
+
+[[seed_series]]
+dataset = "devkum"
+key = "D0=M0,D1=USD1"
+title = "SNB USD/CHF monthly average exchange rate"
+frequency = "M"
+unit = "CHF"
+max_age_days = 75
+
+[[seed_series]]
+dataset = "devkum"
+key = "D0=M0,D1=EUR1"
+title = "SNB EUR/CHF monthly average exchange rate"
+frequency = "M"
+unit = "CHF"
+max_age_days = 75

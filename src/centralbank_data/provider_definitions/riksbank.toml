@@ -1,0 +1,36 @@
+# Sveriges Riksbank SWEA v1 + SWESTR v1 REST JSON provider definition
+# Live-verified 2026-11-30 against https://api.riksbank.se/
+
+[provider]
+key = "riksbank"
+name = "Sveriges Riksbank"
+protocol = "rest-json"
+base_url = "https://api.riksbank.se"
+allowed_hosts = ["api.riksbank.se"]
+lazy_catalog = false
+canary_series_id = "riksbank:SWEA:SECBREPOEFF"
+source_url_template = "https://www.riksbank.se/en-gb/statistics/interest-rates-and-exchange-rates/"
+
+[[seed_series]]
+dataset = "SWEA"
+key = "SECBREPOEFF"
+title = "Sveriges Riksbank Policy Rate (effective)"
+frequency = "B"
+unit = "PCPA"
+max_age_days = 14
+
+[[seed_series]]
+dataset = "SWESTR"
+key = "SWESTR"
+title = "Swedish krona Short Term Rate (SWESTR)"
+frequency = "B"
+unit = "PCPA"
+max_age_days = 14
+
+[[seed_series]]
+dataset = "SWEA"
+key = "SEGVB10YC"
+title = "Sweden 10-year Government Bond Yield (daily)"
+frequency = "B"
+unit = "PCPA"
+max_age_days = 14
