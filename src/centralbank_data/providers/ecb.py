@@ -58,8 +58,16 @@ class EcbProvider:
         series_id: SeriesID,
         *,
         if_modified_since: str | None = None,
-    ) -> tuple[SeriesData | None, str | None]:
-        return self._engine.fetch_series(series_id, if_modified_since=if_modified_since)
+        etag: str | None = None,
+    ) -> tuple[SeriesData | None, str | None, str | None]:
+        return self._engine.fetch_series(series_id, if_modified_since=if_modified_since, etag=etag)
+
+    def fetch_series_union(
+        self,
+        dataset: str,
+        union_key: str,
+    ) -> tuple[dict[str, SeriesData], str | None, str | None]:
+        return self._engine.fetch_series_union(dataset, union_key)
 
     def select_series(
         self,

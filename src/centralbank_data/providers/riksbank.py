@@ -128,7 +128,8 @@ class RiksbankProvider:
         series_id: SeriesID,
         *,
         if_modified_since: str | None = None,
-    ) -> tuple[SeriesData | None, str | None]:
+        etag: str | None = None,
+    ) -> tuple[SeriesData | None, str | None, str | None]:
         ds = series_id.dataset.upper()
         base = self._config.base_url.rstrip("/")
         if ds == "SWESTR":
@@ -199,6 +200,7 @@ class RiksbankProvider:
                 observations=tuple(obs_list),
             ),
             resp.headers.get("last-modified"),
+            resp.headers.get("etag"),
         )
 
     def select_series(

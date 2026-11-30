@@ -46,6 +46,7 @@ class ProviderConfig:
     canary_series_id: str
     source_url_template: str
     structure_format: str = "xml21"
+    min_interval_seconds: float | None = None
     unit_code_map: dict[str, str] = field(default_factory=dict)
     seed_series: tuple[SeedSeriesDef, ...] = field(default_factory=tuple)
 
@@ -74,8 +75,9 @@ class Provider(Protocol):
         series_id: SeriesID,
         *,
         if_modified_since: str | None = None,
-    ) -> tuple[SeriesData | None, str | None]:
-        """Fetch full series; returns `(None, last_mod)` on HTTP 304 Not Modified."""
+        etag: str | None = None,
+    ) -> tuple[SeriesData | None, str | None, str | None]:
+        """Fetch full series; returns `(None, last_mod, etag)` on HTTP 304 Not Modified."""
         ...
 
     def select_series(

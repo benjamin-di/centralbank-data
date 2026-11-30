@@ -206,7 +206,8 @@ class NationalbankenProvider:
         series_id: SeriesID,
         *,
         if_modified_since: str | None = None,
-    ) -> tuple[SeriesData | None, str | None]:
+        etag: str | None = None,
+    ) -> tuple[SeriesData | None, str | None, str | None]:
         seed = self._seed_by_id.get(f"{series_id.dataset}:{series_id.key}")
         freq = seed.frequency if seed else ("D" if series_id.dataset.upper().endswith("D") else "M")
         pairs = _parse_statbank_key(series_id.key)
@@ -259,7 +260,7 @@ class NationalbankenProvider:
             source_url=source_url,
             fetched_at=fetched_at,
         )
-        return parsed, resp.headers.get("last-modified")
+        return parsed, resp.headers.get("last-modified"), resp.headers.get("etag")
 
     def select_series(
         self,

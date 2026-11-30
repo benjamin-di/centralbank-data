@@ -183,7 +183,8 @@ class BoeProvider:
         series_id: SeriesID,
         *,
         if_modified_since: str | None = None,
-    ) -> tuple[SeriesData | None, str | None]:
+        etag: str | None = None,
+    ) -> tuple[SeriesData | None, str | None, str | None]:
         if series_id.dataset.upper() != "IADB":
             raise CentralBankError(
                 ErrorCode.NOT_FOUND,
@@ -252,7 +253,7 @@ class BoeProvider:
             source_url=source_url,
             fetched_at=fetched_at,
         )
-        return parsed, resp.headers.get("last-modified")
+        return parsed, resp.headers.get("last-modified"), resp.headers.get("etag")
 
     def select_series(
         self,

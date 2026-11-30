@@ -370,7 +370,8 @@ class BdeProvider:
         series_id: SeriesID,
         *,
         if_modified_since: str | None = None,
-    ) -> tuple[SeriesData | None, str | None]:
+        etag: str | None = None,
+    ) -> tuple[SeriesData | None, str | None, str | None]:
         """Fetch full multi-decade history from a lowercased BdE BIEST CSV table."""
         ds_lower = series_id.dataset.strip().lower()
         if not re.fullmatch(r"[a-z0-9_]+", ds_lower):
@@ -380,7 +381,7 @@ class BdeProvider:
             )
         raw_body, last_mod = self._fetch_table_bytes(ds_lower, if_modified_since=if_modified_since)
         if raw_body is None:
-            return None, last_mod
+            return None, last_mod, etag
 
         seed = self._seed_by_id.get(f"{ds_lower}:{series_id.key.upper()}")
         fetched_at = datetime.datetime.now(datetime.UTC).isoformat()
@@ -393,7 +394,7 @@ class BdeProvider:
             last_updated=last_mod,
             fetched_at=fetched_at,
         )
-        return series, last_mod
+        return series, last_mod, None
 
     def select_series(
         self,

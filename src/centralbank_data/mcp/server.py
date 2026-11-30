@@ -34,6 +34,15 @@ from centralbank_data.mcp.schemas import (
     SeriesResultItem,
 )
 from centralbank_data.service import CentralBankService
+from centralbank_data.telemetry import (
+    CallMetrics,
+    current_caller_hash,
+    map_with_context,
+    reset_call_metrics,
+    reset_caller_hash,
+    set_caller_hash,
+    start_call_metrics,
+)
 
 READ_ONLY_ANNOTATIONS = ToolAnnotations(
     read_only_hint=True,
@@ -59,33 +68,74 @@ SERVER_INSTRUCTIONS = (
 def _log_call(
     tool: str,
     outcome: str,
-    duration_ms: float,
+    meta: dict[str, Any],
     caller_hash: str | None = None,
 ) -> None:
     record: dict[str, Any] = {
         "tool": tool,
         "outcome": outcome,
-        "duration_ms": round(duration_ms, 2),
+        **meta,
     }
-    if caller_hash:
-        record["caller"] = caller_hash
+    caller = caller_hash or current_caller_hash()
+    if caller:
+        record["caller"] = caller
     sys.stderr.write(json.dumps(record, separators=(",", ":")) + "\n")
 
 
-def _error_result(exc: CentralBankError) -> CallToolResult:
-    """Return an MCP tool error with isError=True and NO structuredContent."""
+def _finish_error(
+    tool: str,
+    t0: float,
+    metrics: CallMetrics,
+    exc: CentralBankError,
+) -> CallToolResult:
+    """Return an MCP tool error with isError=True, NO structuredContent, and _meta telemetry."""
+    payload_text = json.dumps(exc.to_envelope())
+    payload_bytes = len(payload_text.encode("utf-8"))
+    duration_ms = round((time.monotonic() - t0) * 1000.0, 2)
+    meta = {
+        "duration_ms": duration_ms,
+        "payload_bytes": payload_bytes,
+        **metrics.to_dict(),
+    }
+    _log_call(tool, exc.code.value, meta)
     return CallToolResult(
-        content=[TextContent(type="text", text=json.dumps(exc.to_envelope()))],
+        content=[TextContent(type="text", text=payload_text)],
+        _meta={"cbdata": meta},
         is_error=True,
     )
 
 
-def _ok_result(text: str, model_obj: Any) -> CallToolResult:
+def _finish_ok(
+    tool: str,
+    t0: float,
+    metrics: CallMetrics,
+    text: str,
+    model_obj: Any,
+) -> CallToolResult:
+    structured = model_obj.model_dump(exclude_none=True)
+    struct_bytes = len(json.dumps(structured, separators=(",", ":")).encode("utf-8"))
+    payload_bytes = len(text.encode("utf-8")) + struct_bytes
+    duration_ms = round((time.monotonic() - t0) * 1000.0, 2)
+    meta = {
+        "duration_ms": duration_ms,
+        "payload_bytes": payload_bytes,
+        **metrics.to_dict(),
+    }
+    _log_call(tool, "ok", meta)
     return CallToolResult(
         content=[TextContent(type="text", text=text)],
-        structured_content=model_obj.model_dump(exclude_none=True),
+        structured_content=structured,
+        _meta={"cbdata": meta},
         is_error=False,
     )
+
+
+def _stale_tag(stale: bool | None, fetched_at: str | None) -> str:
+    if not stale:
+        return ""
+    if fetched_at:
+        return f" [STALE, fetched {fetched_at}]"
+    return " [STALE]"
 
 
 def _encode_offset_cursor(offset: int) -> str:
@@ -127,6 +177,7 @@ def create_mcp_server(
     def cb_list_providers() -> CallToolResult:
         """List enabled European and UK central bank providers, protocols, and catalog state."""
         t0 = time.monotonic()
+        metrics, m_tok = start_call_metrics()
         try:
             items = [
                 ProviderItem(
@@ -147,11 +198,13 @@ def create_mcp_server(
                 f"datasets={p.catalog_datasets})"
                 for p in items
             )
-            _log_call("cb_list_providers", "ok", (time.monotonic() - t0) * 1000)
-            return _ok_result(summary or "No providers enabled.", out)
+            return _finish_ok(
+                "cb_list_providers", t0, metrics, summary or "No providers enabled.", out
+            )
         except CentralBankError as exc:
-            _log_call("cb_list_providers", exc.code.value, (time.monotonic() - t0) * 1000)
-            return _error_result(exc)
+            return _finish_error("cb_list_providers", t0, metrics, exc)
+        finally:
+            reset_call_metrics(m_tok)
 
     @mcp.tool(
         name="cb_search_series",
@@ -171,6 +224,7 @@ def create_mcp_server(
     ) -> CallToolResult:
         """Search curated central bank series and synced dataset catalogs."""
         t0 = time.monotonic()
+        metrics, m_tok = start_call_metrics()
         try:
             hits = svc.search(query, provider=provider, limit=limit)
             items = [
@@ -186,11 +240,11 @@ def create_mcp_server(
             out = SearchOutput(query=query, count=len(items), hits=items)
             lines = [f"[{h.kind}] {h.id} — {h.title}" for h in items]
             text = "\n".join(lines) if lines else f"No matches for {query!r}."
-            _log_call("cb_search_series", "ok", (time.monotonic() - t0) * 1000)
-            return _ok_result(text, out)
+            return _finish_ok("cb_search_series", t0, metrics, text, out)
         except CentralBankError as exc:
-            _log_call("cb_search_series", exc.code.value, (time.monotonic() - t0) * 1000)
-            return _error_result(exc)
+            return _finish_error("cb_search_series", t0, metrics, exc)
+        finally:
+            reset_call_metrics(m_tok)
 
     @mcp.tool(
         name="cb_describe_dataset",
@@ -217,6 +271,7 @@ def create_mcp_server(
     ) -> CallToolResult:
         """Return dataset dimensions and filtered allowed dimension codes."""
         t0 = time.monotonic()
+        metrics, m_tok = start_call_metrics()
         try:
             offset = _decode_offset_cursor(cursor)
             ds, dims, remaining = svc.describe_dataset(
@@ -251,11 +306,11 @@ def create_mcp_server(
                 lines.append(f"  {d.position}. {d.dimension_id} ({d.total_codes}): {sample}")
             if next_cursor:
                 lines.append(f"More codes available; pass cursor={next_cursor!r}.")
-            _log_call("cb_describe_dataset", "ok", (time.monotonic() - t0) * 1000)
-            return _ok_result("\n".join(lines), out)
+            return _finish_ok("cb_describe_dataset", t0, metrics, "\n".join(lines), out)
         except CentralBankError as exc:
-            _log_call("cb_describe_dataset", exc.code.value, (time.monotonic() - t0) * 1000)
-            return _error_result(exc)
+            return _finish_error("cb_describe_dataset", t0, metrics, exc)
+        finally:
+            reset_call_metrics(m_tok)
 
     @mcp.tool(
         name="cb_get_series",
@@ -303,121 +358,140 @@ def create_mcp_server(
     ) -> CallToolResult:
         """Fetch normalized observations for 1-10 exact central bank series IDs."""
         t0 = time.monotonic()
-        if not series_ids or len(series_ids) > MAX_SERIES_PER_CALL:
-            exc = CentralBankError(
-                ErrorCode.INVALID_ARGUMENT,
-                f"series_ids must contain between 1 and {MAX_SERIES_PER_CALL} exact IDs.",
+        metrics, m_tok = start_call_metrics()
+        try:
+            if not series_ids or len(series_ids) > MAX_SERIES_PER_CALL:
+                exc = CentralBankError(
+                    ErrorCode.INVALID_ARGUMENT,
+                    f"series_ids must contain between 1 and {MAX_SERIES_PER_CALL} exact IDs.",
+                )
+                return _finish_error("cb_get_series", t0, metrics, exc)
+
+            effective_last_n = (
+                DEFAULT_UNWINDOWED_LAST_N
+                if (last_n is None and start is None and end is None)
+                else last_n
             )
-            _log_call("cb_get_series", exc.code.value, (time.monotonic() - t0) * 1000)
-            return _error_result(exc)
+            total_cap = CONCISE_ROW_CAP if response_format == "concise" else DETAILED_ROW_CAP
+            per_series_cap = max(1, total_cap // len(series_ids))
 
-        effective_last_n = (
-            DEFAULT_UNWINDOWED_LAST_N
-            if (last_n is None and start is None and end is None)
-            else last_n
-        )
-        total_cap = CONCISE_ROW_CAP if response_format == "concise" else DETAILED_ROW_CAP
-        per_series_cap = max(1, total_cap // len(series_ids))
-
-        def _fetch_one(raw_id: str) -> tuple[SeriesResultItem, CentralBankError | None]:
-            try:
-                series = svc.get_series(
-                    raw_id,
+            prefetched = (
+                svc.prefetch_sdmx_unions(
+                    series_ids,
                     start=start,
                     end=end,
                     last_n=effective_last_n,
                     refresh=refresh,
                 )
-                available = len(series.observations)
-                truncated = available > per_series_cap
-                kept = series.observations[-per_series_cap:] if truncated else series.observations
-                obs_models = [
-                    ObservationConcise(
-                        period=o.period,
-                        value=o.value,
-                        status=o.status if response_format == "detailed" else None,
+                if len(series_ids) >= 2
+                else {}
+            )
+
+            def _fetch_one(raw_id: str) -> tuple[SeriesResultItem, CentralBankError | None]:
+                try:
+                    series = prefetched.get(raw_id)
+                    if series is None:
+                        series = svc.get_series(
+                            raw_id,
+                            start=start,
+                            end=end,
+                            last_n=effective_last_n,
+                            refresh=refresh,
+                        )
+                    available = len(series.observations)
+                    truncated = available > per_series_cap
+                    kept = (
+                        series.observations[-per_series_cap:] if truncated else series.observations
                     )
-                    for o in kept
-                ]
-                hint = (
-                    f"Showing most recent {len(kept)} of {available} observations; "
-                    "narrow with start/end or use response_format='detailed'."
-                    if truncated
-                    else None
-                )
-                return (
-                    SeriesResultItem(
-                        series_id=series.series_id,
-                        ok=True,
-                        title=series.title,
-                        frequency=series.frequency,
-                        unit=series.unit if response_format == "detailed" else None,
-                        unit_multiplier=(
-                            series.unit_multiplier if response_format == "detailed" else None
+                    obs_models = [
+                        ObservationConcise(
+                            period=o.period,
+                            value=o.value,
+                            status=o.status if response_format == "detailed" else None,
+                        )
+                        for o in kept
+                    ]
+                    hint = (
+                        f"Showing most recent {len(kept)} of {available} observations; "
+                        "narrow with start/end or use response_format='detailed'."
+                        if truncated
+                        else None
+                    )
+                    return (
+                        SeriesResultItem(
+                            series_id=series.series_id,
+                            ok=True,
+                            title=series.title,
+                            frequency=series.frequency,
+                            unit=series.unit if response_format == "detailed" else None,
+                            unit_multiplier=(
+                                series.unit_multiplier if response_format == "detailed" else None
+                            ),
+                            source_url=series.source_url,
+                            fetched_at=series.fetched_at,
+                            stale=series.stale,
+                            returned=len(obs_models),
+                            available=available,
+                            truncated=truncated,
+                            truncation_hint=hint,
+                            attributes=series.attributes if response_format == "detailed" else None,
+                            observations=obs_models,
                         ),
-                        source_url=series.source_url,
-                        stale=series.stale,
-                        returned=len(obs_models),
-                        available=available,
-                        truncated=truncated,
-                        truncation_hint=hint,
-                        attributes=series.attributes if response_format == "detailed" else None,
-                        observations=obs_models,
-                    ),
-                    None,
-                )
-            except CentralBankError as exc:
-                return (
-                    SeriesResultItem(
-                        series_id=raw_id,
-                        ok=False,
-                        error=exc.to_envelope()["error"],
-                    ),
-                    exc,
-                )
+                        None,
+                    )
+                except CentralBankError as exc:
+                    return (
+                        SeriesResultItem(
+                            series_id=raw_id,
+                            ok=False,
+                            error=exc.to_envelope()["error"],
+                        ),
+                        exc,
+                    )
 
-        if len(series_ids) == 1:
-            pairs = [_fetch_one(series_ids[0])]
-        else:
-            with ThreadPoolExecutor(max_workers=min(6, len(series_ids))) as pool:
-                pairs = list(pool.map(_fetch_one, series_ids))
-
-        results: list[SeriesResultItem] = []
-        ok_count = 0
-        total_returned = 0
-        last_err: CentralBankError | None = None
-        for item, err in pairs:
-            results.append(item)
-            if err is None:
-                ok_count += 1
-                total_returned += item.returned
+            if len(series_ids) == 1:
+                pairs = [_fetch_one(series_ids[0])]
             else:
-                last_err = err
+                with ThreadPoolExecutor(max_workers=min(6, len(series_ids))) as pool:
+                    pairs = map_with_context(pool, _fetch_one, series_ids)
 
-        if ok_count == 0 and last_err is not None:
-            _log_call("cb_get_series", last_err.code.value, (time.monotonic() - t0) * 1000)
-            return _error_result(last_err)
+            results: list[SeriesResultItem] = []
+            ok_count = 0
+            total_returned = 0
+            last_err: CentralBankError | None = None
+            for item, err in pairs:
+                results.append(item)
+                if err is None:
+                    ok_count += 1
+                    total_returned += item.returned
+                else:
+                    last_err = err
 
-        out = GetSeriesOutput(
-            response_format=response_format,
-            total_returned=total_returned,
-            series=results,
-        )
-        lines: list[str] = []
-        for item in results:
-            if not item.ok:
-                err_code = item.error.get("code", "error") if item.error else "error"
-                lines.append(f"- {item.series_id}: ERROR ({err_code})")
-            else:
-                latest = item.observations[-1] if item.observations else None
-                latest_str = f"{latest.period}={latest.value}" if latest else "empty"
-                trunc = " [truncated]" if item.truncated else ""
-                lines.append(
-                    f"- {item.series_id} ({item.title}): {item.returned}/{item.available} obs, "
-                    f"latest {latest_str}{trunc}"
-                )
-        _log_call("cb_get_series", "ok", (time.monotonic() - t0) * 1000)
-        return _ok_result("\n".join(lines), out)
+            if ok_count == 0 and last_err is not None:
+                return _finish_error("cb_get_series", t0, metrics, last_err)
+
+            out = GetSeriesOutput(
+                response_format=response_format,
+                total_returned=total_returned,
+                series=results,
+            )
+            lines: list[str] = []
+            for item in results:
+                if not item.ok:
+                    err_code = item.error.get("code", "error") if item.error else "error"
+                    lines.append(f"- {item.series_id}: ERROR ({err_code})")
+                else:
+                    latest = item.observations[-1] if item.observations else None
+                    latest_str = f"{latest.period}={latest.value}" if latest else "empty"
+                    trunc = " [truncated]" if item.truncated else ""
+                    stale = _stale_tag(item.stale, item.fetched_at)
+                    lines.append(
+                        f"- {item.series_id} ({item.title}): {item.returned}/{item.available} obs, "
+                        f"latest {latest_str}{trunc}{stale}"
+                    )
+            return _finish_ok("cb_get_series", t0, metrics, "\n".join(lines), out)
+        finally:
+            reset_call_metrics(m_tok)
 
     @mcp.tool(
         name="cb_compare_indicators",
@@ -453,6 +527,7 @@ def create_mcp_server(
     ) -> CallToolResult:
         """Compare one canonical macro indicator across multiple European & UK central banks."""
         t0 = time.monotonic()
+        metrics, m_tok = start_call_metrics()
         try:
             cmp = svc.compare_indicators(
                 indicator,
@@ -475,6 +550,7 @@ def create_mcp_server(
                     change=e.change,
                     latest_period=e.latest_period,
                     latest_value=e.latest_value,
+                    fetched_at=e.fetched_at,
                     stale=e.stale,
                     error=e.error,
                 )
@@ -501,18 +577,19 @@ def create_mcp_server(
                         delta_part = (
                             f", Δ={e.change:+.4g} vs {e.compare_to_value} on {e.compare_to_period}"
                         )
+                    stale = _stale_tag(e.stale, e.fetched_at)
                     lines.append(
                         f"- {e.provider}: {e.as_of_value} (as of {e.as_of_period}{delta_part}; "
-                        f"latest {e.latest_value} on {e.latest_period})"
+                        f"latest {e.latest_value} on {e.latest_period}){stale}"
                     )
                 else:
                     err_c = e.error.get("code", "error") if e.error else "error"
                     lines.append(f"- {e.provider}: ERROR ({err_c})")
-            _log_call("cb_compare_indicators", "ok", (time.monotonic() - t0) * 1000)
-            return _ok_result("\n".join(lines), out)
+            return _finish_ok("cb_compare_indicators", t0, metrics, "\n".join(lines), out)
         except CentralBankError as exc:
-            _log_call("cb_compare_indicators", exc.code.value, (time.monotonic() - t0) * 1000)
-            return _error_result(exc)
+            return _finish_error("cb_compare_indicators", t0, metrics, exc)
+        finally:
+            reset_call_metrics(m_tok)
 
     @mcp.tool(
         name="cb_status",
@@ -527,6 +604,7 @@ def create_mcp_server(
     ) -> CallToolResult:
         """Report provider health, cache freshness, and circuit-breaker status."""
         t0 = time.monotonic()
+        metrics, m_tok = start_call_metrics()
         try:
             items = [
                 ProviderItem(
@@ -548,11 +626,11 @@ def create_mcp_server(
                 f"datasets={p.catalog_datasets}, canary={p.canary_ok}"
                 for p in items
             ]
-            _log_call("cb_status", "ok", (time.monotonic() - t0) * 1000)
-            return _ok_result("\n".join(lines), out)
+            return _finish_ok("cb_status", t0, metrics, "\n".join(lines), out)
         except CentralBankError as exc:
-            _log_call("cb_status", exc.code.value, (time.monotonic() - t0) * 1000)
-            return _error_result(exc)
+            return _finish_error("cb_status", t0, metrics, exc)
+        finally:
+            reset_call_metrics(m_tok)
 
     return mcp
 
@@ -645,10 +723,11 @@ def build_http_app(
             return
 
         # Optional caller header hashed only for observability
+        caller_hash: str | None = None
         caller_hdr_bytes = caller_header.lower().encode("ascii")
         for k, v in raw_headers:
             if k.lower() == caller_hdr_bytes and v:
-                _ = hashlib.sha256(v).hexdigest()[:12]
+                caller_hash = hashlib.sha256(v).hexdigest()[:12]
                 break
 
         # Enforce 1 MiB inbound body cap
@@ -677,7 +756,11 @@ def build_http_app(
                 return {"type": "http.request", "body": bytes(buffered), "more_body": False}
             return {"type": "http.request", "body": b"", "more_body": False}
 
-        await inner_app(scope, replay_receive, send)
+        c_tok = set_caller_hash(caller_hash)
+        try:
+            await inner_app(scope, replay_receive, send)
+        finally:
+            reset_caller_hash(c_tok)
 
     return asgi_app
 

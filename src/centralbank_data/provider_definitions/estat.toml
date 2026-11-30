@@ -7,6 +7,7 @@ name = "Eurostat"
 protocol = "sdmx-2.1"
 base_url = "https://ec.europa.eu/eurostat/api/dissemination/sdmx/2.1"
 allowed_hosts = ["ec.europa.eu"]
+min_interval_seconds = 0.05
 # 7.08 MiB / 8,167 dataflows — never auto-sync on startup
 lazy_catalog = true
 canary_series_id = "estat:prc_hicp_minr:M.RCH_A.TOTAL.EA"

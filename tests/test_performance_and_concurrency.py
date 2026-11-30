@@ -205,5 +205,351 @@ def test_compare_indicators_compare_to_delta_over_mcp(tmp_path: Path) -> None:
             assert e0["as_of_value"] == 2.5
             assert e0["compare_to_value"] == 2.0
             assert e0["change"] == 0.5
+            assert e0["fetched_at"] == "2026-11-30T00:00:00+00:00"
 
     asyncio.run(run())
+
+
+def test_mcp_meta_telemetry_threadpool_and_pacing_budgets(tmp_path: Path) -> None:
+    """Real Transport + Client(mcp) aggregates upstream_calls, pace_wait_ms, and payload caps."""
+    import httpx
+
+    csv_body = b"KEY,FREQ,TIME_PERIOD,OBS_VALUE\nFM.D.U2.EUR.4F.KR.DFR.LEV,D,2026-10-01,2.5\n"
+    now = [100.0]
+
+    def fake_clock() -> float:
+        return now[0]
+
+    def fake_sleep(dt: float) -> None:
+        return None
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, content=csv_body, request=request)
+
+    tr = Transport(
+        min_interval_seconds=0.25,
+        clock=fake_clock,
+        sleeper=fake_sleep,
+        client=httpx.Client(transport=httpx.MockTransport(handler)),
+    )
+    svc = CentralBankService(cache_dir=tmp_path, enabled_providers=["ecb"], transport=tr)
+    mcp = create_mcp_server(service=svc)
+
+    sids = [
+        "ecb:FM:D.U2.EUR.4F.KR.DFR.LEV",
+        "ecb:EXR:D.USD.EUR.SP00.A",
+        "ecb:HICP:M.U2.N.000000.4D0.ANR",
+    ]
+
+    async def run() -> None:
+        async with Client(mcp) as client:
+            # Cold 3-series fan-out on ECB (0.05s per-host override): 0+50+100 = 150ms pace wait
+            r_cold = await client.call_tool("cb_get_series", {"series_ids": sids, "last_n": 1})
+            assert r_cold.meta is not None
+            cb_cold = r_cold.meta["cbdata"]
+            assert cb_cold["cache_misses"] == 3
+            assert cb_cold["cache_hits"] == 0
+            assert cb_cold["upstream_calls"] == 3
+            assert cb_cold["pace_wait_ms"] == 150.0
+            assert cb_cold["payload_bytes"] < 4096
+
+            # Warm repeat: 0 upstream calls, 3 cache hits, 0 pace wait
+            r_warm = await client.call_tool("cb_get_series", {"series_ids": sids, "last_n": 1})
+            assert r_warm.meta is not None
+            cb_warm = r_warm.meta["cbdata"]
+            assert cb_warm["cache_hits"] == 3
+            assert cb_warm["cache_misses"] == 0
+            assert cb_warm["upstream_calls"] == 0
+            assert cb_warm["pace_wait_ms"] == 0.0
+            assert cb_warm["payload_bytes"] < 4096
+
+    try:
+        asyncio.run(run())
+    finally:
+        svc.close()
+
+
+def test_stale_fallback_exposes_fetched_at_and_text_marker(tmp_path: Path) -> None:
+    """When upstream fails after TTL expiry, both text and structured output show stale + fetched_at."""
+    from centralbank_data.errors import CentralBankError, ErrorCode
+
+    clock_dt = [datetime.datetime(2026, 11, 1, 12, 0, tzinfo=datetime.UTC)]
+    fake = make_ecb_fake_transport()
+    svc = CentralBankService(
+        cache_dir=tmp_path,
+        enabled_providers=["ecb"],
+        transport=fake,
+        clock=lambda: clock_dt[0],
+    )
+    mcp = create_mcp_server(service=svc)
+    sid = "ecb:FM:D.U2.EUR.4F.KR.DFR.LEV"
+
+    async def run() -> None:
+        async with Client(mcp) as client:
+            # Prime cache on 2026-11-01
+            r1 = await client.call_tool("cb_get_series", {"series_ids": [sid], "last_n": 1})
+            assert r1.structured_content is not None
+            assert r1.structured_content["series"][0]["fetched_at"] == "2026-11-01T12:00:00+00:00"
+            assert "[STALE" not in getattr(r1.content[0], "text", "")
+
+            # Advance past 6h daily TTL and simulate upstream outage
+            clock_dt[0] = datetime.datetime(2026, 11, 2, 12, 0, tzinfo=datetime.UTC)
+            orig_get = fake.get
+
+            def failing_get(*args: object, **kwargs: object) -> HttpResponse:
+                raise CentralBankError(ErrorCode.PROVIDER_UNAVAILABLE, "simulated outage")
+
+            fake.get = failing_get  # type: ignore[method-assign]
+            try:
+                r2 = await client.call_tool("cb_get_series", {"series_ids": [sid], "last_n": 1})
+                assert r2.structured_content is not None
+                assert r2.structured_content["series"][0]["stale"] is True
+                assert (
+                    r2.structured_content["series"][0]["fetched_at"] == "2026-11-01T12:00:00+00:00"
+                )
+                assert "[STALE, fetched 2026-11-01T12:00:00+00:00]" in getattr(
+                    r2.content[0], "text", ""
+                )
+                assert r2.meta is not None
+                assert r2.meta["cbdata"]["stale_served"] == 1
+
+                r3 = await client.call_tool("cb_compare_indicators", {"indicator": "policy_rate"})
+                assert r3.structured_content is not None
+                assert r3.structured_content["entries"][0]["stale"] is True
+                assert "[STALE, fetched 2026-11-01T12:00:00+00:00]" in getattr(
+                    r3.content[0], "text", ""
+                )
+            finally:
+                fake.get = orig_get  # type: ignore[method-assign]
+
+    asyncio.run(run())
+
+
+def test_cache_get_series_reads_inside_transaction(tmp_path: Path) -> None:
+    """CacheStore.get_series wraps series_meta + observations in a BEGIN..COMMIT read tx."""
+    from centralbank_data.models import Observation, SeriesData
+
+    store = CacheStore(cache_dir=tmp_path)
+    store.put_series(
+        SeriesData(
+            series_id="ecb:FM:D.U2.EUR.4F.KR.DFR.LEV",
+            provider="ecb",
+            dataset="FM",
+            key="D.U2.EUR.4F.KR.DFR.LEV",
+            title="DFR",
+            frequency="D",
+            unit="%",
+            unit_multiplier=0,
+            source_url="https://example.test",
+            last_updated=None,
+            fetched_at=datetime.datetime.now(datetime.UTC).isoformat(),
+            observations=(Observation("2026-11-01", datetime.date(2026, 11, 1), 2.5),),
+        )
+    )
+    traced: list[str] = []
+    orig_connect = store._connect
+
+    def tracing_connect() -> sqlite3.Connection:
+        conn = orig_connect()
+        conn.set_trace_callback(traced.append)
+        return conn
+
+    store._connect = tracing_connect  # type: ignore[method-assign]
+    res = store.get_series("ecb:FM:D.U2.EUR.4F.KR.DFR.LEV")
+    assert res is not None
+    upper = [s.strip().upper() for s in traced]
+    begin_idx = next(i for i, s in enumerate(upper) if s == "BEGIN")
+    commit_idx = next(i for i, s in enumerate(upper) if s == "COMMIT")
+    selects = [i for i, s in enumerate(upper) if s.startswith("SELECT")]
+    assert len(selects) == 2
+    assert begin_idx < selects[0] < selects[1] < commit_idx
+
+
+def test_sql_slicing_and_point_lookup_use_index_without_temp_btree(tmp_path: Path) -> None:
+    """SQL-side last_n and as_of point lookups use idx_observations_date_period with no temp B-tree."""
+    from centralbank_data.models import Observation, SeriesData
+
+    store = CacheStore(cache_dir=tmp_path)
+    sid = "ecb:FM:D.U2.EUR.4F.KR.DFR.LEV"
+    obs = tuple(
+        Observation(f"2026-01-{day:02d}", datetime.date(2026, 1, day), float(day))
+        for day in range(1, 21)
+    )
+    store.put_series(
+        SeriesData(
+            series_id=sid,
+            provider="ecb",
+            dataset="FM",
+            key="D.U2.EUR.4F.KR.DFR.LEV",
+            title="DFR",
+            frequency="D",
+            unit="%",
+            unit_multiplier=0,
+            source_url="https://example.test",
+            last_updated=None,
+            fetched_at=datetime.datetime.now(datetime.UTC).isoformat(),
+            observations=obs,
+        )
+    )
+
+    conn = sqlite3.connect(store.db_path)
+    try:
+        plan_last_n = [
+            str(r[3])
+            for r in conn.execute(
+                "EXPLAIN QUERY PLAN SELECT period, obs_date, value, status FROM observations "
+                "WHERE series_id = ? ORDER BY obs_date DESC, period DESC LIMIT 3",
+                (sid,),
+            ).fetchall()
+        ]
+        plan_point = [
+            str(r[3])
+            for r in conn.execute(
+                "EXPLAIN QUERY PLAN SELECT period, obs_date, value, status FROM observations "
+                "WHERE series_id = ? AND obs_date <= ? AND value IS NOT NULL "
+                "ORDER BY obs_date DESC, period DESC LIMIT 1",
+                (sid, "2026-01-15"),
+            ).fetchall()
+        ]
+    finally:
+        conn.close()
+
+    assert all("TEMP B-TREE" not in step.upper() for step in plan_last_n)
+    assert all("TEMP B-TREE" not in step.upper() for step in plan_point)
+
+    got = store.get_series(sid, last_n=3)
+    assert got is not None
+    assert [o.value for o in got[0].observations] == [18.0, 19.0, 20.0]
+
+    pts = store.get_series_points(
+        sid,
+        as_of=datetime.date(2026, 1, 15),
+        compare_to=datetime.date(2026, 1, 5),
+    )
+    assert pts is not None
+    _, latest, as_of_o, cmp_o, is_exp = pts
+    assert not is_exp
+    assert latest is not None and latest.value == 20.0
+    assert as_of_o is not None and as_of_o.value == 15.0
+    assert cmp_o is not None and cmp_o.value == 5.0
+
+
+def test_etag_revalidation_304_and_non_destructive_column_upgrade(tmp_path: Path) -> None:
+    """ETag is persisted across non-destructive upgrades and triggers HTTP 304 on expiry."""
+    import httpx
+
+    # Simulate an older v0.5.1 database without etag_header column
+    s0 = CacheStore(cache_dir=tmp_path)
+    conn = sqlite3.connect(s0.db_path)
+    conn.execute("ALTER TABLE series_meta DROP COLUMN etag_header")
+    conn.commit()
+    conn.close()
+
+    clock_dt = [datetime.datetime(2026, 11, 1, 12, 0, tzinfo=datetime.UTC)]
+    seen_inm: list[str | None] = []
+    csv_body = b"KEY,FREQ,TIME_PERIOD,OBS_VALUE\nFM.D.U2.EUR.4F.KR.DFR.LEV,D,2026-10-01,2.5\n"
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        inm = request.headers.get("if-none-match")
+        seen_inm.append(inm)
+        if inm == '"v1-etag"':
+            return httpx.Response(304, headers={"ETag": '"v1-etag"'}, request=request)
+        return httpx.Response(
+            200,
+            content=csv_body,
+            headers={"ETag": '"v1-etag"'},
+            request=request,
+        )
+
+    tr = Transport(
+        min_interval_seconds=0.0,
+        client=httpx.Client(transport=httpx.MockTransport(handler)),
+    )
+    svc = CentralBankService(
+        cache_dir=tmp_path,
+        enabled_providers=["ecb"],
+        transport=tr,
+        clock=lambda: clock_dt[0],
+    )
+    try:
+        sid = "ecb:FM:D.U2.EUR.4F.KR.DFR.LEV"
+        r1 = svc.get_series(sid, last_n=1)
+        assert r1.observations[-1].value == 2.5
+        assert seen_inm == [None]
+
+        # Advance past 6h daily TTL -> must send If-None-Match and get 304
+        clock_dt[0] = datetime.datetime(2026, 11, 2, 12, 0, tzinfo=datetime.UTC)
+        r2 = svc.get_series(sid, last_n=1)
+        assert r2.observations[-1].value == 2.5
+        assert r2.fetched_at == "2026-11-02T12:00:00+00:00"
+        assert seen_inm == [None, '"v1-etag"']
+    finally:
+        svc.close()
+
+
+def test_sdmx_single_dim_union_batching_and_fallback(tmp_path: Path) -> None:
+    """Same-dataset SDMX keys differing in 1 dim batch into 1 '+' union call; 2-dim diffs don't."""
+    import httpx
+
+    from centralbank_data.service import _group_single_dim_unions
+
+    # 2-dim difference must NOT union (prevents Cartesian product)
+    assert _group_single_dim_unions(["D.USD.EUR.SP00.A", "M.GBP.EUR.SP00.A"]) == []
+    # 1-dim difference unions cleanly
+    assert _group_single_dim_unions(
+        ["D.USD.EUR.SP00.A", "D.GBP.EUR.SP00.A", "D.CHF.EUR.SP00.A"]
+    ) == [
+        ("D.USD+GBP+CHF.EUR.SP00.A", ["D.USD.EUR.SP00.A", "D.GBP.EUR.SP00.A", "D.CHF.EUR.SP00.A"])
+    ]
+
+    seen_paths: list[str] = []
+    union_csv = (
+        b"KEY,FREQ,TIME_PERIOD,OBS_VALUE\n"
+        b"EXR.D.USD.EUR.SP00.A,D,2026-10-01,1.10\n"
+        b"EXR.D.GBP.EUR.SP00.A,D,2026-10-01,0.85\n"
+        b"EXR.D.CHF.EUR.SP00.A,D,2026-10-01,0.94\n"
+    )
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen_paths.append(request.url.path)
+        if "USD+GBP+CHF" in request.url.path:
+            return httpx.Response(200, content=union_csv, request=request)
+        return httpx.Response(404, request=request)
+
+    tr = Transport(
+        min_interval_seconds=0.0,
+        client=httpx.Client(transport=httpx.MockTransport(handler)),
+    )
+    svc = CentralBankService(cache_dir=tmp_path, enabled_providers=["ecb"], transport=tr)
+    mcp = create_mcp_server(service=svc)
+
+    sids = [
+        "ecb:EXR:D.USD.EUR.SP00.A",
+        "ecb:EXR:D.GBP.EUR.SP00.A",
+        "ecb:EXR:D.CHF.EUR.SP00.A",
+    ]
+
+    async def run() -> None:
+        async with Client(mcp) as client:
+            r1 = await client.call_tool("cb_get_series", {"series_ids": sids, "last_n": 1})
+            assert not r1.is_error
+            assert r1.meta is not None
+            cb1 = r1.meta["cbdata"]
+            assert cb1["upstream_calls"] == 1
+            assert cb1["cache_misses"] == 3
+            assert cb1["cache_hits"] == 0
+            assert len(seen_paths) == 1 and "USD+GBP+CHF" in seen_paths[0]
+            assert r1.structured_content is not None
+            vals = [s["observations"][-1]["value"] for s in r1.structured_content["series"]]
+            assert vals == [1.10, 0.85, 0.94]
+
+            # Warm repeat must hit cache for all 3 with 0 HTTP calls
+            r2 = await client.call_tool("cb_get_series", {"series_ids": sids, "last_n": 1})
+            assert r2.meta is not None
+            assert r2.meta["cbdata"]["upstream_calls"] == 0
+            assert r2.meta["cbdata"]["cache_hits"] == 3
+
+    try:
+        asyncio.run(run())
+    finally:
+        svc.close()

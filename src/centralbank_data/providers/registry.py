@@ -74,6 +74,11 @@ def _parse_provider_toml(raw: dict[str, Any]) -> ProviderConfig:
         canary_series_id=str(provider_sec["canary_series_id"]),
         source_url_template=str(provider_sec["source_url_template"]),
         structure_format=str(sdmx_sec.get("structure_format", "xml21")),
+        min_interval_seconds=(
+            float(provider_sec["min_interval_seconds"])
+            if provider_sec.get("min_interval_seconds") is not None
+            else None
+        ),
         unit_code_map=unit_code_map,
         seed_series=seeds,
     )
@@ -118,4 +123,12 @@ def build_providers(
         keys = [k for k in sorted(configs.keys()) if k in enabled]
     else:
         keys = sorted(configs.keys())
-    return {k: PROVIDER_FACTORIES[k](configs[k], transport) for k in keys}
+    out: dict[str, Provider] = {}
+    set_interval = getattr(transport, "set_host_interval", None)
+    for k in keys:
+        cfg = configs[k]
+        if cfg.min_interval_seconds is not None and callable(set_interval):
+            for host in cfg.allowed_hosts:
+                set_interval(host, cfg.min_interval_seconds)
+        out[k] = PROVIDER_FACTORIES[k](cfg, transport)
+    return out

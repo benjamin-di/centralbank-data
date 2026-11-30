@@ -11,10 +11,11 @@ from urllib.parse import urljoin, urlparse
 import httpx
 
 from centralbank_data.errors import CentralBankError, ErrorCode
+from centralbank_data.telemetry import current_metrics
 
 MAX_RESPONSE_BYTES = 16 * 1024 * 1024  # 16 MiB decoded streaming cap
 MAX_REDIRECT_HOPS = 5
-DEFAULT_USER_AGENT = "centralbank-data/0.5.0 (+https://github.com/benjamin-di/centralbank-data)"
+DEFAULT_USER_AGENT = "centralbank-data/0.6.0 (+https://github.com/benjamin-di/centralbank-data)"
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,7 +68,15 @@ class Transport:
         )
         self._lock = threading.Lock()
         self._last_request_at: dict[str, float] = {}
+        self._host_intervals: dict[str, float] = {}
         self._breakers: dict[str, _BreakerState] = {}
+
+    def set_host_interval(self, host: str, min_interval_seconds: float) -> None:
+        """Configure a per-host minimum pacing interval override."""
+        if not hasattr(self, "_lock"):
+            return
+        with self._lock:
+            self._host_intervals[host.lower()] = max(0.0, min_interval_seconds)
 
     def close(self) -> None:
         if self._owns_client:
@@ -100,18 +109,22 @@ class Transport:
         return host
 
     def _pace(self, host: str) -> None:
-        if self._min_interval <= 0:
-            return
         with self._lock:
+            interval = self._host_intervals.get(host.lower(), self._min_interval)
+            if interval <= 0:
+                return
             now = self._clock()
             last = self._last_request_at.get(host)
             if last is None:
                 self._last_request_at[host] = now
                 return
-            next_slot = max(now, last + self._min_interval)
+            next_slot = max(now, last + interval)
             self._last_request_at[host] = next_slot
             remaining = next_slot - now
         if remaining > 0:
+            metrics = current_metrics()
+            if metrics is not None:
+                metrics.record_pace_wait(remaining * 1000.0)
             self._sleep(remaining)
 
     def _record_success(self, provider: str) -> None:
@@ -158,6 +171,8 @@ class Transport:
             host = self._validate_url(current_url, allowed_hosts)
             self._pace(host)
 
+            req_t0 = self._clock()
+            bytes_read = 0
             try:
                 with self._client.stream(
                     "GET",
@@ -212,6 +227,7 @@ class Transport:
                     total = 0
                     for chunk in resp.iter_bytes():
                         total += len(chunk)
+                        bytes_read = total
                         if total > cap:
                             raise CentralBankError(
                                 ErrorCode.RESPONSE_TOO_LARGE,
@@ -236,6 +252,13 @@ class Transport:
                     f"Network error contacting provider {provider!r}: {type(exc).__name__}",
                     retryable=True,
                 ) from exc
+            finally:
+                metrics = current_metrics()
+                if metrics is not None:
+                    metrics.record_upstream(
+                        (self._clock() - req_t0) * 1000.0,
+                        bytes_read,
+                    )
 
         raise CentralBankError(
             ErrorCode.PROVIDER_UNAVAILABLE,
@@ -268,6 +291,8 @@ class Transport:
         self._pace(host)
         req_headers = {"User-Agent": DEFAULT_USER_AGENT, **(headers or {})}
 
+        req_t0 = self._clock()
+        bytes_read = 0
         try:
             with self._client.stream(
                 "POST",
@@ -299,6 +324,7 @@ class Transport:
                 total = 0
                 for chunk in resp.iter_bytes():
                     total += len(chunk)
+                    bytes_read = total
                     if total > cap:
                         raise CentralBankError(
                             ErrorCode.RESPONSE_TOO_LARGE,
@@ -322,3 +348,10 @@ class Transport:
                 f"Network error contacting provider {provider!r}: {type(exc).__name__}",
                 retryable=True,
             ) from exc
+        finally:
+            metrics = current_metrics()
+            if metrics is not None:
+                metrics.record_upstream(
+                    (self._clock() - req_t0) * 1000.0,
+                    bytes_read,
+                )

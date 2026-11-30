@@ -89,7 +89,7 @@ class CacheStore:
             current_ver = int(ver_row[0]) if ver_row else 0
             if current_ver != CACHE_SCHEMA_VERSION:
                 self._rebuild_schema(conn)
-            # Additive non-destructive table for cached dataset DSD schemas (preserves synced catalogs)
+            # Additive non-destructive upgrades for existing v1 SQLite caches
             conn.execute(
                 """
                 CREATE TABLE IF NOT EXISTS dataset_schemas (
@@ -101,6 +101,15 @@ class CacheStore:
                 )
                 """
             )
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_observations_date_period "
+                "ON observations(series_id, obs_date, period)"
+            )
+            cols = {
+                str(r["name"]) for r in conn.execute("PRAGMA table_info(series_meta)").fetchall()
+            }
+            if "etag_header" not in cols:
+                conn.execute("ALTER TABLE series_meta ADD COLUMN etag_header TEXT")
         except sqlite3.DatabaseError as exc:
             conn.close()
             # Corrupt or incompatible cache file — drop and rebuild cleanly
@@ -148,6 +157,7 @@ class CacheStore:
                     source_url TEXT NOT NULL,
                     last_updated TEXT,
                     last_modified_header TEXT,
+                    etag_header TEXT,
                     fetched_at TEXT NOT NULL,
                     attributes_json TEXT NOT NULL DEFAULT '{}'
                 )
@@ -163,6 +173,7 @@ class CacheStore:
                 )
                 """,
                 "CREATE INDEX idx_observations_date ON observations(series_id, obs_date)",
+                "CREATE INDEX idx_observations_date_period ON observations(series_id, obs_date, period)",
                 """
                 CREATE TABLE catalog_datasets (
                     provider TEXT NOT NULL,
@@ -204,20 +215,60 @@ class CacheStore:
                 conn.execute("ROLLBACK")
             raise
 
-    def get_series(self, series_id: str) -> tuple[SeriesData, str | None, bool] | None:
-        """Return `(SeriesData, last_modified_header, is_expired)` or `None` if uncached."""
+    def get_series(
+        self,
+        series_id: str,
+        *,
+        start: datetime.date | None = None,
+        end: datetime.date | None = None,
+        last_n: int | None = None,
+    ) -> tuple[SeriesData, str | None, str | None, bool] | None:
+        """Return `(SeriesData, last_modified, etag, is_expired)` or `None` if uncached."""
         conn = self._connect()
         try:
+            conn.execute("BEGIN")
             meta = conn.execute(
                 "SELECT * FROM series_meta WHERE series_id = ?", (series_id,)
             ).fetchone()
             if meta is None:
+                conn.execute("COMMIT")
                 return None
-            rows = conn.execute(
-                "SELECT period, obs_date, value, status FROM observations "
-                "WHERE series_id = ? ORDER BY obs_date ASC, period ASC",
-                (series_id,),
-            ).fetchall()
+
+            clauses = ["series_id = ?"]
+            params: list[object] = [series_id]
+            if start is not None:
+                clauses.append("obs_date >= ?")
+                params.append(start.isoformat())
+            if end is not None:
+                clauses.append("obs_date <= ?")
+                params.append(end.isoformat())
+            where_sql = " AND ".join(clauses)
+
+            if last_n is not None:
+                if last_n <= 0:
+                    rows: list[sqlite3.Row] = []
+                else:
+                    rows = list(
+                        conn.execute(
+                            f"SELECT period, obs_date, value, status FROM observations "
+                            f"WHERE {where_sql} ORDER BY obs_date DESC, period DESC LIMIT ?",
+                            [*params, last_n],
+                        ).fetchall()
+                    )
+                    rows.reverse()
+            else:
+                rows = list(
+                    conn.execute(
+                        f"SELECT period, obs_date, value, status FROM observations "
+                        f"WHERE {where_sql} ORDER BY obs_date ASC, period ASC",
+                        params,
+                    ).fetchall()
+                )
+            conn.execute("COMMIT")
+        except Exception:
+            if conn.in_transaction:
+                conn.execute("ROLLBACK")
+            raise
         finally:
             conn.close()
 
@@ -253,13 +304,75 @@ class CacheStore:
         last_mod = (
             str(meta["last_modified_header"]) if meta["last_modified_header"] is not None else None
         )
-        return series, last_mod, is_expired
+        etag = str(meta["etag_header"]) if meta["etag_header"] is not None else None
+        return series, last_mod, etag, is_expired
+
+    def get_series_points(
+        self,
+        series_id: str,
+        *,
+        as_of: datetime.date,
+        compare_to: datetime.date | None = None,
+    ) -> tuple[str, Observation | None, Observation | None, Observation | None, bool] | None:
+        """Fast O(log N) point lookup for warm compare_indicators: `(fetched_at, latest, as_of, cmp, is_expired)`."""
+        conn = self._connect()
+        try:
+            conn.execute("BEGIN")
+            meta = conn.execute(
+                "SELECT frequency, fetched_at FROM series_meta WHERE series_id = ?",
+                (series_id,),
+            ).fetchone()
+            if meta is None:
+                conn.execute("COMMIT")
+                return None
+
+            def _point_at(max_date: datetime.date | None) -> Observation | None:
+                if max_date is None:
+                    row = conn.execute(
+                        "SELECT period, obs_date, value, status FROM observations "
+                        "WHERE series_id = ? AND value IS NOT NULL "
+                        "ORDER BY obs_date DESC, period DESC LIMIT 1",
+                        (series_id,),
+                    ).fetchone()
+                else:
+                    row = conn.execute(
+                        "SELECT period, obs_date, value, status FROM observations "
+                        "WHERE series_id = ? AND obs_date <= ? AND value IS NOT NULL "
+                        "ORDER BY obs_date DESC, period DESC LIMIT 1",
+                        (series_id, max_date.isoformat()),
+                    ).fetchone()
+                if row is None:
+                    return None
+                return Observation(
+                    period=str(row["period"]),
+                    date=datetime.date.fromisoformat(str(row["obs_date"])),
+                    value=float(row["value"]),
+                    status=str(row["status"]) if row["status"] is not None else None,
+                )
+
+            latest_obs = _point_at(None)
+            as_of_obs = _point_at(as_of)
+            cmp_obs = _point_at(compare_to) if compare_to is not None else None
+            conn.execute("COMMIT")
+        except Exception:
+            if conn.in_transaction:
+                conn.execute("ROLLBACK")
+            raise
+        finally:
+            conn.close()
+
+        fetched_at = str(meta["fetched_at"])
+        fetched_dt = datetime.datetime.fromisoformat(fetched_at)
+        age = (self._clock() - fetched_dt).total_seconds()
+        is_expired = age > ttl_for_frequency(str(meta["frequency"]))
+        return fetched_at, latest_obs, as_of_obs, cmp_obs, is_expired
 
     def put_series(
         self,
         series: SeriesData,
         *,
         last_modified_header: str | None = None,
+        etag_header: str | None = None,
     ) -> None:
         """Atomically replace a full series (metadata + observations) in one transaction."""
         conn = self._connect()
@@ -270,8 +383,8 @@ class CacheStore:
                 INSERT INTO series_meta (
                     series_id, provider, dataset, series_key, title, frequency,
                     unit, unit_multiplier, source_url, last_updated,
-                    last_modified_header, fetched_at, attributes_json
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    last_modified_header, etag_header, fetched_at, attributes_json
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(series_id) DO UPDATE SET
                     title=excluded.title,
                     frequency=excluded.frequency,
@@ -280,6 +393,7 @@ class CacheStore:
                     source_url=excluded.source_url,
                     last_updated=excluded.last_updated,
                     last_modified_header=excluded.last_modified_header,
+                    etag_header=excluded.etag_header,
                     fetched_at=excluded.fetched_at,
                     attributes_json=excluded.attributes_json
                 """,
@@ -295,6 +409,7 @@ class CacheStore:
                     series.source_url,
                     series.last_updated,
                     last_modified_header,
+                    etag_header,
                     series.fetched_at,
                     json.dumps(series.attributes, sort_keys=True),
                 ),

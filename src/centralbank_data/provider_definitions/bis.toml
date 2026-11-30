@@ -7,6 +7,7 @@ name = "Bank for International Settlements"
 protocol = "sdmx-v2"
 base_url = "https://stats.bis.org/api/v2"
 allowed_hosts = ["stats.bis.org"]
+min_interval_seconds = 0.05
 lazy_catalog = false
 canary_series_id = "bis:WS_CBPOL:D.XM"
 source_url_template = "https://data.bis.org/topics/CBPOL/data"

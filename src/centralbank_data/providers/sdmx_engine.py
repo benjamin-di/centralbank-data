@@ -620,7 +620,8 @@ class SdmxEngine:
         series_id: SeriesID,
         *,
         if_modified_since: str | None = None,
-    ) -> tuple[SeriesData | None, str | None]:
+        etag: str | None = None,
+    ) -> tuple[SeriesData | None, str | None, str | None]:
         path = self._config.data_path_template.format(
             dataset=series_id.dataset,
             key=series_id.key,
@@ -629,6 +630,8 @@ class SdmxEngine:
         headers = dict(self._config.headers)
         if if_modified_since:
             headers["If-Modified-Since"] = if_modified_since
+        if etag:
+            headers["If-None-Match"] = etag
 
         resp = self._transport.get(
             url,
@@ -638,10 +641,15 @@ class SdmxEngine:
             params=dict(self._config.data_format_params),
         )
         if resp.status_code == 304:
-            return None, resp.headers.get("last-modified", if_modified_since)
+            return (
+                None,
+                resp.headers.get("last-modified", if_modified_since),
+                resp.headers.get("etag", etag),
+            )
 
         self._handle_data_status(resp.status_code, str(series_id))
         last_mod = resp.headers.get("last-modified")
+        resp_etag = resp.headers.get("etag")
         fetched_at = datetime.datetime.now(datetime.UTC).isoformat()
         source_url = self._config.source_url_template.format(
             dataset=series_id.dataset,
@@ -662,7 +670,59 @@ class SdmxEngine:
             raise CentralBankError(
                 ErrorCode.NOT_FOUND, f"No observations returned for {series_id}."
             )
-        return parsed[0], last_mod
+        return parsed[0], last_mod, resp_etag
+
+    def fetch_series_union(
+        self,
+        dataset: str,
+        union_key: str,
+    ) -> tuple[dict[str, SeriesData], str | None, str | None]:
+        """Fetch multiple exact series sharing a single-dimension '+' union in one HTTP call."""
+        path = self._config.data_path_template.format(dataset=dataset, key=union_key)
+        url = f"{self._config.base_url.rstrip('/')}/{path.lstrip('/')}"
+        resp = self._transport.get(
+            url,
+            provider=self._config.key,
+            allowed_hosts=self._config.allowed_hosts,
+            headers=dict(self._config.headers),
+            params=dict(self._config.data_format_params),
+        )
+        self._handle_data_status(resp.status_code, f"{self._config.key}:{dataset}:{union_key}")
+        last_mod = resp.headers.get("last-modified")
+        resp_etag = resp.headers.get("etag")
+        fetched_at = datetime.datetime.now(datetime.UTC).isoformat()
+        parsed = parse_sdmx_csv(
+            resp.text(),
+            config=self._config,
+            dataset=dataset,
+            expected_key=None,
+            source_url="",
+            last_updated=last_mod,
+            fetched_at=fetched_at,
+            curated_title=None,
+        )
+        by_key: dict[str, SeriesData] = {}
+        for item in parsed:
+            src_url = self._config.source_url_template.format(dataset=dataset, key=item.key)
+            curated = self._seed_titles.get(f"{dataset}:{item.key}")
+            fixed = SeriesData(
+                series_id=item.series_id,
+                provider=item.provider,
+                dataset=item.dataset,
+                key=item.key,
+                title=curated or item.title,
+                frequency=item.frequency,
+                unit=item.unit,
+                unit_multiplier=item.unit_multiplier,
+                source_url=src_url,
+                last_updated=item.last_updated,
+                fetched_at=item.fetched_at,
+                observations=item.observations,
+                stale=False,
+                attributes=item.attributes,
+            )
+            by_key[item.key] = fixed
+        return by_key, last_mod, resp_etag
 
     def select_series(
         self,

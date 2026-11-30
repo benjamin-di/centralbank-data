@@ -303,6 +303,7 @@ class IndicatorComparisonEntry:
     change: float | None = None
     latest_period: str | None = None
     latest_value: float | None = None
+    fetched_at: str | None = None
     stale: bool | None = None
     error: dict[str, Any] | None = None
 

@@ -234,16 +234,29 @@ class SnbProvider:
         series_id: SeriesID,
         *,
         if_modified_since: str | None = None,
-    ) -> tuple[SeriesData | None, str | None]:
+        etag: str | None = None,
+    ) -> tuple[SeriesData | None, str | None, str | None]:
         pairs = _parse_dim_key(series_id.key)
         url = f"{self._config.base_url.rstrip('/')}/{series_id.dataset}/data/csv/en"
         params = {"dimSel": _build_dim_sel(pairs), "fromDate": "1999-01"}
+        headers: dict[str, str] = {}
+        if if_modified_since:
+            headers["If-Modified-Since"] = if_modified_since
+        if etag:
+            headers["If-None-Match"] = etag
         resp = self._transport.get(
             url,
             provider=self._config.key,
             allowed_hosts=self._config.allowed_hosts,
+            headers=headers or None,
             params=params,
         )
+        if resp.status_code == 304:
+            return (
+                None,
+                resp.headers.get("last-modified", if_modified_since),
+                resp.headers.get("etag", etag),
+            )
         if resp.status_code == 404:
             raise CentralBankError(ErrorCode.NOT_FOUND, f"SNB series not found: {series_id}.")
         if resp.status_code == 400:
@@ -274,7 +287,7 @@ class SnbProvider:
             source_url=source_url,
             fetched_at=fetched_at,
         )
-        return parsed, resp.headers.get("last-modified")
+        return parsed, resp.headers.get("last-modified"), resp.headers.get("etag")
 
     def select_series(
         self,

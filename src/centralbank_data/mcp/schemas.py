@@ -78,6 +78,7 @@ class SeriesResultItem(OpenModel):
     unit: str | None = None
     unit_multiplier: int | None = None
     source_url: str | None = None
+    fetched_at: str | None = None
     stale: bool | None = None
     returned: int = 0
     available: int = 0
@@ -107,6 +108,7 @@ class CompareEntryItem(OpenModel):
     change: float | None = None
     latest_period: str | None = None
     latest_value: float | None = None
+    fetched_at: str | None = None
     stale: bool | None = None
     error: dict[str, Any] | None = None
 

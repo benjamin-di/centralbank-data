@@ -7,6 +7,7 @@ name = "European Central Bank"
 protocol = "sdmx-2.1"
 base_url = "https://data-api.ecb.europa.eu/service"
 allowed_hosts = ["data-api.ecb.europa.eu"]
+min_interval_seconds = 0.05
 lazy_catalog = false
 canary_series_id = "ecb:EXR:D.USD.EUR.SP00.A"
 source_url_template = "https://data.ecb.europa.eu/data/datasets/{dataset}/{dataset}.{key}"

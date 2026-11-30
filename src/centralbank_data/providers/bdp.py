@@ -343,7 +343,8 @@ class BdpProvider:
         series_id: SeriesID,
         *,
         if_modified_since: str | None = None,
-    ) -> tuple[SeriesData | None, str | None]:
+        etag: str | None = None,
+    ) -> tuple[SeriesData | None, str | None, str | None]:
         """Fetch deduplicated full history via /data/v1/series/ -> JSON-stat dataset."""
         dom_id = series_id.dataset.strip()
         key = series_id.key.strip()
@@ -389,6 +390,8 @@ class BdpProvider:
         headers = self._headers()
         if if_modified_since:
             headers["If-Modified-Since"] = if_modified_since
+        if etag:
+            headers["If-None-Match"] = etag
         ds_url = f"{base}/data/v1/domains/{dom_id}/datasets/{dataset_uuid}/"
         ds_resp = self._transport.get(
             ds_url,
@@ -398,7 +401,11 @@ class BdpProvider:
             params={"lang": "EN", "series_ids": key},
         )
         if ds_resp.status_code == 304:
-            return None, ds_resp.headers.get("last-modified", if_modified_since)
+            return (
+                None,
+                ds_resp.headers.get("last-modified", if_modified_since),
+                ds_resp.headers.get("etag", etag),
+            )
         if ds_resp.status_code == 404:
             raise CentralBankError(ErrorCode.NOT_FOUND, f"BPstat dataset not found: {series_id}.")
         if ds_resp.status_code != 200:
@@ -420,7 +427,7 @@ class BdpProvider:
             last_updated=str(last_updated) if last_updated else None,
             fetched_at=fetched_at,
         )
-        return series, ds_resp.headers.get("last-modified")
+        return series, ds_resp.headers.get("last-modified"), ds_resp.headers.get("etag")
 
     def select_series(
         self,

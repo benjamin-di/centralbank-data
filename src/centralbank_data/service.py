@@ -24,6 +24,7 @@ from centralbank_data.models import (
 )
 from centralbank_data.providers.base import Provider
 from centralbank_data.providers.registry import build_providers
+from centralbank_data.telemetry import current_metrics, map_with_context
 from centralbank_data.transport import Transport
 
 _MAX_CONCURRENT_WORKERS = 6
@@ -65,6 +66,41 @@ def _filter_and_paginate_dimensions(
             )
         )
     return out, max_remaining
+
+
+def _group_single_dim_unions(keys: Sequence[str]) -> list[tuple[str, list[str]]]:
+    """Partition dot-separated SDMX keys into maximal groups differing in exactly 1 dimension."""
+    unique_keys = list(dict.fromkeys(keys))
+    parts_map = {k: tuple(k.split(".")) for k in unique_keys}
+    used: set[str] = set()
+    groups: list[tuple[str, list[str]]] = []
+
+    for k in unique_keys:
+        if k in used:
+            continue
+        parts = parts_map[k]
+        if len(parts) < 2:
+            continue
+        best_dim = -1
+        best_members: list[str] = []
+        for dim_idx in range(len(parts)):
+            members = [
+                cand
+                for cand in unique_keys
+                if cand not in used
+                and len(parts_map[cand]) == len(parts)
+                and all(parts_map[cand][j] == parts[j] for j in range(len(parts)) if j != dim_idx)
+            ]
+            if len(members) > len(best_members):
+                best_dim = dim_idx
+                best_members = members
+        if len(best_members) >= 2 and best_dim >= 0:
+            vals = list(dict.fromkeys(parts_map[m][best_dim] for m in best_members))
+            union_parts = list(parts)
+            union_parts[best_dim] = "+".join(vals)
+            groups.append((".".join(union_parts), best_members))
+            used.update(best_members)
+    return groups
 
 
 def _slice_series(
@@ -232,7 +268,10 @@ class CentralBankService:
             return ds_info, dims, remaining
 
         cached_dims = self._cache.get_dataset_schema(prov.config.key, ds_info.dataset_id)
+        metrics = current_metrics()
         if cached_dims is None:
+            if metrics is not None:
+                metrics.record_cache_miss()
             full_dims, _ = prov.describe_dataset(
                 ds_info,
                 code_filter=None,
@@ -241,6 +280,8 @@ class CentralBankService:
             )
             self._cache.put_dataset_schema(prov.config.key, ds_info.dataset_id, full_dims)
             cached_dims = full_dims
+        elif metrics is not None:
+            metrics.record_cache_hit()
 
         dims, remaining = _filter_and_paginate_dimensions(
             cached_dims,
@@ -272,30 +313,49 @@ class CentralBankService:
         if last_n is not None and last_n < 1:
             raise CentralBankError(ErrorCode.INVALID_ARGUMENT, "last_n must be >= 1.")
 
-        cached = self._cache.get_series(str(sid))
+        metrics = current_metrics()
+        cached = self._cache.get_series(
+            str(sid),
+            start=start_dt,
+            end=end_dt,
+            last_n=last_n,
+        )
         if cached is not None:
-            cached_series, last_mod, is_expired = cached
+            cached_series, last_mod, cached_etag, is_expired = cached
             if not refresh and not is_expired:
-                return _slice_series(cached_series, start=start_dt, end=end_dt, last_n=last_n)
+                if metrics is not None:
+                    metrics.record_cache_hit()
+                return cached_series
         else:
-            cached_series, last_mod, is_expired = None, None, True
+            cached_series, last_mod, cached_etag, is_expired = None, None, None, True
+
+        if metrics is not None:
+            metrics.record_cache_miss()
 
         try:
             ims = None if refresh else last_mod
-            fetched, new_last_mod = prov.fetch_series(sid, if_modified_since=ims)
+            inm = None if refresh else cached_etag
+            fetched, new_last_mod, new_etag = prov.fetch_series(
+                sid,
+                if_modified_since=ims,
+                etag=inm,
+            )
             if fetched is None and cached_series is not None:
                 # HTTP 304 Not Modified — bump fetched_at without rewriting rows
                 now_iso = self._clock().isoformat()
                 self._cache.touch_series_fetched_at(str(sid), now_iso)
-                refreshed = replace(cached_series, fetched_at=now_iso, stale=False)
-                return _slice_series(refreshed, start=start_dt, end=end_dt, last_n=last_n)
+                return replace(cached_series, fetched_at=now_iso, stale=False)
             if fetched is None:
                 raise CentralBankError(
                     ErrorCode.PROVIDER_UNAVAILABLE,
                     f"Provider returned 304 for uncached series {sid}.",
                 )
             stamped = replace(fetched, fetched_at=self._clock().isoformat(), stale=False)
-            self._cache.put_series(stamped, last_modified_header=new_last_mod)
+            self._cache.put_series(
+                stamped,
+                last_modified_header=new_last_mod,
+                etag_header=new_etag,
+            )
             return _slice_series(stamped, start=start_dt, end=end_dt, last_n=last_n)
         except CentralBankError as exc:
             if exc.code == ErrorCode.RESPONSE_TOO_LARGE and (
@@ -320,9 +380,92 @@ class CentralBankService:
                 and not refresh
                 and exc.code in {ErrorCode.PROVIDER_UNAVAILABLE, ErrorCode.RATE_LIMITED}
             ):
-                stale_series = replace(cached_series, stale=True)
-                return _slice_series(stale_series, start=start_dt, end=end_dt, last_n=last_n)
+                if metrics is not None:
+                    metrics.record_stale_served()
+                return replace(cached_series, stale=True)
             raise
+
+    def prefetch_sdmx_unions(
+        self,
+        series_ids: Sequence[str],
+        *,
+        start: str | datetime.date | None = None,
+        end: str | datetime.date | None = None,
+        last_n: int | None = None,
+        refresh: bool = False,
+    ) -> dict[str, SeriesData]:
+        """Batch cold same-dataset SDMX keys differing in 1 dimension into 1 '+' union HTTP call."""
+        start_dt = parse_iso_date(start, field_name="start") if start is not None else None
+        end_dt = parse_iso_date(end, field_name="end") if end is not None else None
+        if start_dt is not None and end_dt is not None and start_dt > end_dt:
+            return {}
+        if last_n is not None and last_n < 1:
+            return {}
+
+        cold_by_ds: dict[tuple[str, str], list[tuple[str, SeriesID]]] = {}
+        for raw_id in series_ids:
+            try:
+                sid = SeriesID.parse(raw_id)
+                prov = self._get_provider(sid.provider)
+            except CentralBankError:
+                continue
+            if not prov.config.has_key_col or not hasattr(prov, "fetch_series_union"):
+                continue
+            if not refresh:
+                cached = self._cache.get_series(str(sid), last_n=1)
+                if cached is not None and not cached[3]:
+                    continue
+            cold_by_ds.setdefault((sid.provider, sid.dataset), []).append((raw_id, sid))
+
+        tasks: list[tuple[str, str, str, list[tuple[str, SeriesID]]]] = []
+        for (prov_key, ds_id), pairs in cold_by_ds.items():
+            if len(pairs) < 2:
+                continue
+            by_key_raw = {sid.key: (raw_id, sid) for raw_id, sid in pairs}
+            for union_key, member_keys in _group_single_dim_unions(list(by_key_raw.keys())):
+                tasks.append((prov_key, ds_id, union_key, [by_key_raw[mk] for mk in member_keys]))
+
+        if not tasks:
+            return {}
+
+        def _run_union(
+            task: tuple[str, str, str, list[tuple[str, SeriesID]]],
+        ) -> dict[str, SeriesData]:
+            prov_key, ds_id, union_key, members = task
+            prov = self._providers[prov_key]
+            fetch_union = getattr(prov, "fetch_series_union", None)
+            if not callable(fetch_union):
+                return {}
+            try:
+                by_key, new_lm, new_etag = fetch_union(ds_id, union_key)
+            except CentralBankError:
+                return {}
+            out: dict[str, SeriesData] = {}
+            metrics = current_metrics()
+            now_iso = self._clock().isoformat()
+            for raw_id, sid in members:
+                item = by_key.get(sid.key)
+                if item is None:
+                    continue
+                if metrics is not None:
+                    metrics.record_cache_miss()
+                stamped = replace(item, fetched_at=now_iso, stale=False)
+                self._cache.put_series(
+                    stamped,
+                    last_modified_header=new_lm,
+                    etag_header=new_etag,
+                )
+                out[raw_id] = _slice_series(stamped, start=start_dt, end=end_dt, last_n=last_n)
+            return out
+
+        merged: dict[str, SeriesData] = {}
+        if len(tasks) == 1:
+            merged.update(_run_union(tasks[0]))
+        else:
+            with ThreadPoolExecutor(max_workers=min(_MAX_CONCURRENT_WORKERS, len(tasks))) as pool:
+                for chunk in map_with_context(pool, _run_union, tasks):
+                    merged.update(chunk)
+        return merged
 
     def select(
         self,
@@ -390,6 +533,43 @@ class CentralBankService:
 
         def _fetch_member(member: IndicatorMember) -> IndicatorComparisonEntry:
             try:
+                if not refresh:
+                    pts = self._cache.get_series_points(
+                        member.series_id,
+                        as_of=as_of_dt,
+                        compare_to=compare_to_dt,
+                    )
+                    if pts is not None:
+                        fetched_at, latest, aligned, cmp_aligned, is_expired = pts
+                        if not is_expired:
+                            m = current_metrics()
+                            if m is not None:
+                                m.record_cache_hit()
+                            warm_delta: float | None = None
+                            if (
+                                aligned is not None
+                                and aligned.value is not None
+                                and cmp_aligned is not None
+                                and cmp_aligned.value is not None
+                            ):
+                                warm_delta = round(aligned.value - cmp_aligned.value, 6)
+                            return IndicatorComparisonEntry(
+                                provider=member.provider,
+                                series_id=member.series_id,
+                                ok=True,
+                                unit=member.unit,
+                                notes=member.notes,
+                                as_of_period=aligned.period if aligned else None,
+                                as_of_value=aligned.value if aligned else None,
+                                compare_to_period=cmp_aligned.period if cmp_aligned else None,
+                                compare_to_value=cmp_aligned.value if cmp_aligned else None,
+                                change=warm_delta,
+                                latest_period=latest.period if latest else None,
+                                latest_value=latest.value if latest else None,
+                                fetched_at=fetched_at,
+                                stale=False,
+                            )
+
                 series = self.get_series(member.series_id, refresh=refresh)
                 non_null = [o for o in series.observations if o.value is not None]
                 latest = non_null[-1] if non_null else None
@@ -420,6 +600,7 @@ class CentralBankService:
                     change=delta,
                     latest_period=latest.period if latest else None,
                     latest_value=latest.value if latest else None,
+                    fetched_at=series.fetched_at,
                     stale=series.stale,
                 )
             except CentralBankError as exc:
@@ -437,7 +618,7 @@ class CentralBankService:
         else:
             workers = min(_MAX_CONCURRENT_WORKERS, len(selected))
             with ThreadPoolExecutor(max_workers=workers) as pool:
-                entries = list(pool.map(_fetch_member, selected))
+                entries = map_with_context(pool, _fetch_member, selected)
 
         return IndicatorComparison(
             indicator=ind_def.key,
@@ -476,4 +657,4 @@ class CentralBankService:
             return [_check_one(st) for st in statuses]
         workers = min(_MAX_CONCURRENT_WORKERS, len(statuses))
         with ThreadPoolExecutor(max_workers=workers) as pool:
-            return list(pool.map(_check_one, statuses))
+            return map_with_context(pool, _check_one, statuses)
