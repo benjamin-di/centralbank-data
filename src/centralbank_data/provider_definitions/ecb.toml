@@ -274,3 +274,75 @@ title = "Spain 10-year long-term government bond yield (ECB IRS monthly)"
 frequency = "M"
 unit = "PCPA"
 max_age_days = 75
+
+[[seed_series]]
+dataset = "IRS"
+key = "M.IT.L.L40.CI.0000.EUR.N.Z"
+title = "Italy 10-year long-term government bond yield (ECB IRS monthly)"
+frequency = "M"
+unit = "PCPA"
+max_age_days = 75
+
+[[seed_series]]
+dataset = "IRS"
+key = "M.IE.L.L40.CI.0000.EUR.N.Z"
+title = "Ireland 10-year long-term government bond yield (ECB IRS monthly)"
+frequency = "M"
+unit = "PCPA"
+max_age_days = 75
+
+[[seed_series]]
+dataset = "IRS"
+key = "M.GR.L.L40.CI.0000.EUR.N.Z"
+title = "Greece 10-year long-term government bond yield (ECB IRS monthly)"
+frequency = "M"
+unit = "PCPA"
+max_age_days = 75
+
+[[seed_series]]
+dataset = "HICP"
+key = "M.IT.N.000000.4D0.ANR"
+title = "Italy HICP headline inflation (annual rate of change)"
+frequency = "M"
+unit = "PCCH"
+max_age_days = 75
+
+[[seed_series]]
+dataset = "HICP"
+key = "M.IE.N.000000.4D0.ANR"
+title = "Ireland HICP headline inflation (annual rate of change)"
+frequency = "M"
+unit = "PCCH"
+max_age_days = 75
+
+[[seed_series]]
+dataset = "HICP"
+key = "M.GR.N.000000.4D0.ANR"
+title = "Greece HICP headline inflation (annual rate of change)"
+frequency = "M"
+unit = "PCCH"
+max_age_days = 75
+
+[[seed_series]]
+dataset = "MIR"
+key = "M.IT.B.A2C.AM.R.A.2250.EUR.N"
+title = "Italy household mortgage lending rate (new business)"
+frequency = "M"
+unit = "PCPA"
+max_age_days = 75
+
+[[seed_series]]
+dataset = "MIR"
+key = "M.IE.B.A2C.AM.R.A.2250.EUR.N"
+title = "Ireland household mortgage lending rate (new business)"
+frequency = "M"
+unit = "PCPA"
+max_age_days = 75
+
+[[seed_series]]
+dataset = "MIR"
+key = "M.GR.B.A2C.AM.R.A.2250.EUR.N"
+title = "Greece household mortgage lending rate (new business)"
+frequency = "M"
+unit = "PCPA"
+max_age_days = 75
