@@ -21,21 +21,21 @@ Live-verified technical reference for the **10 targeted** European & UK central 
 - **Warehouse:** ECB Data Portal (ex-SDW) · Docs: <https://data.ecb.europa.eu/help/api/overview>
 - **Protocol:** SDMX 2.1 REST · **Base URL:** `https://data-api.ecb.europa.eu/service/` · **Auth:** None
 - **Live-verified endpoints (2026-11-30):**
-  - Dataflows (all hosted agencies): `GET /service/dataflow/all?detail=allstubs` (`Accept: application/xml`) → **`200 OK`**, `147 KB` uncompressed (`12.6 KB` gzip), **215 dataflows** across `ECB`, `ECB.DISS`, `ESTAT`, `EUROSTAT`, `IMF`. *(Note: `/service/dataflow/ESRB` returns `404`; `Accept: structure+json` returns `406`.)*
-  - DSD + Codelists: `GET /service/datastructure/ECB/ECB_EXR1?references=children` (`Accept: application/xml`) → **`200 OK`**, `481 KB`.
-  - Observations (CSV, data-only): `GET /service/data/EXR/D.USD.EUR.SP00.A?format=csvdata&detail=dataonly` → **`200 OK`** (`~410 KB` full history vs `1.5–3.2 MB` with all attribute columns).
+  - Dataflows (all hosted agencies): `GET /service/dataflow/all` (`Accept: application/xml`) → **`200 OK`**, `147 KiB` uncompressed (`12.6 KiB` gzip), **215 dataflows** across `ECB`, `ECB.DISS`, `ESTAT`, `EUROSTAT`, `IMF`. *(Do **not** pass `?detail=allstubs` — `allstubs` drops `<str:Structure>` DSD references needed by `cb_describe_dataset`. `/service/dataflow/ESRB` returns `404`; `Accept: structure+json` returns `406`.)*
+  - DSD + Codelists: `GET /service/datastructure/ECB/ECB_EXR1?references=children` (`Accept: application/xml`) → **`200 OK`**, `481 KiB`.
+  - Observations (full CSV): `GET /service/data/EXR/D.USD.EUR.SP00.A?format=csvdata` → **`200 OK`** (`44 KiB` gzip / `1.49 MiB` decoded; preserves `OBS_STATUS`, `UNIT`, `UNIT_MULT`, `TITLE`). Supports `If-Modified-Since` → **`304 Not Modified`**. *(Do **not** use `detail=dataonly`: it strips `OBS_STATUS`, `UNIT`, `UNIT_MULT`, and `TITLE`, breaking datasets like `BSI` where `UNIT_MULT=6` and `OBS_STATUS=P`.)*
 - **Live-verified canonical series:**
-  - `ecb:FM:D.U2.EUR.4F.KR.DFR.LEV` — Deposit Facility Rate (daily rate-in-force, `2026-11-30`; prefer `D` over change-date-only `B`)
-  - `ecb:FM:D.U2.EUR.4F.KR.MRR_FR.LEV` — Main Refinancing Operations (fixed rate)
+  - `ecb:FM:D.U2.EUR.4F.KR.DFR.LEV` — Deposit Facility Rate (daily rate-in-force, `2026-11-30`; prefer `D` over change-date-only `B`; use curated title since ECB's raw `TITLE` says `"date of changes (raw data)"`)
+  - `ecb:FM:D.U2.EUR.4F.KR.MRR_FR.LEV` — Main Refinancing Operations (fixed rate; note historical gap 2000-06-28 to 2008-10-14)
   - `ecb:FM:D.U2.EUR.4F.KR.MLFR.LEV` — Marginal Lending Facility
   - `ecb:EST:B.EU000A2X2A25.WT` — €STR volume-weighted trimmed mean
   - `ecb:EXR:D.USD.EUR.SP00.A` — EUR/USD daily reference rate
   - `ecb:YC:B.U2.EUR.4F.G_N_A.SV_C_YM.SR_10Y` — 10Y AAA Euro Area spot yield
   - `ecb:HICP:M.U2.N.000000.4D0.ANR` — Euro Area HICP YoY inflation (`2026-10 = 4.0`; replaced the legacy `ICP` dataflow discontinued on 4 Feb 2026)
-- **Other key dataflows:** `BSI`, `MIR` (note ~60d publication lag), `BLS`, `MNA`/`QSA`, `ILM`, `CBD2`/`SUP` (quarterly, ~150d lag).
+- **Other key dataflows:** `BSI` (`UNIT_MULT=6`, `OBS_STATUS=P`), `MIR` (~60d publication lag), `BLS`, `MNA`/`QSA` (uses `UNIT_MEASURE` dimension instead of `UNIT`), `ILM`, `CBD2`/`SUP` (quarterly, ~150d lag).
 - **Verified quirks:**
-  - Full CSV (`format=csvdata`) has 32–40 columns (`KEY`, dimensions, attributes); `detail=dataonly` trims attribute bloat by ~4–7×.
-  - Weekly series use `YYYY-Www`; half-yearly series use `FREQ=H` with `YYYY-S[1-2]`.
+  - Error shapes: unknown series/dataflow returns `404 application/problem+json`; wrong dimension count returns `400 text/html` (~12 KiB); empty date window returns `200` with an empty body.
+  - Weekly series use `YYYY-Www`; half-yearly series use `FREQ=H` or `S` with `YYYY-S[1-2]`; irregular/event series use `FREQ=E`.
 
 ---
 
@@ -56,26 +56,26 @@ Live-verified technical reference for the **10 targeted** European & UK central 
 - **Warehouse:** BIS Data Portal · Docs: <https://stats.bis.org/api-doc/v2/>
 - **Protocol:** SDMX v2 REST · **Base URL:** `https://stats.bis.org/api/v2/` · **Auth:** None
 - **Live-verified (2026-11-30):**
-  - Dataflows: `GET /api/v2/structure/dataflow/BIS?detail=allstubs` (`Accept: application/json`) → **`200 OK`**, `15 KB`, **29 dataflows**.
+  - Dataflows: `GET /api/v2/structure/dataflow/BIS?detail=allstubs` (`Accept: application/json`) → **`200 OK`**, `15 KiB`, **29 dataflows**.
   - Policy rates: `GET /api/v2/data/dataflow/BIS/WS_CBPOL/1.0/D.XM?lastNObservations=2&format=csv` → **`200 OK`**, comma CSV.
-- **Verified quirks:** No `KEY`/`DATAFLOW` column in CSV; `UNIT_MEASURE` uses opaque numeric codes (e.g. `368` → `"Per cent per year"` via BIS's 595 KB JSON DSD `CL_BIS_UNIT`); `updatedAfter` returns the entire series (`5.9 MB`), not a delta; `WS_CBPOL` can lag ~6–10 days (`max_age_days >= 14`).
+- **Verified quirks:** No `KEY`/`DATAFLOW` column in CSV; `UNIT_MEASURE` uses opaque numeric codes (e.g. `368` → `"Per cent per year"` via BIS's `595 KiB` JSON DSD `CL_BIS_UNIT`); `updatedAfter` returns the entire series (`5.9 MiB`), not a delta; `WS_CBPOL` can lag ~6–10 days (`max_age_days >= 14`).
 
 ### 4. Deutsche Bundesbank (`bbk`)
 - **Warehouse:** Bundesbank Time Series Database · Docs: <https://www.bundesbank.de/en/statistics/time-series-databases/help-for-sdmx-web-service>
 - **Protocol:** SDMX 2.1 REST · **Base URL:** `https://api.statistiken.bundesbank.de/rest/` · **Auth:** None
 - **Live-verified (2026-11-30):**
-  - Dataflows: `GET /rest/metadata/dataflow/BBK` (`Accept: application/xml`) → **`200 OK`**, `44 KB`, **94 dataflows**. *(Note `/metadata/` path.)*
+  - Dataflows: `GET /rest/metadata/dataflow/BBK` (`Accept: application/xml`) → **`200 OK`**, `44 KiB`, **94 dataflows**. *(Note `/metadata/` path.)*
   - Observations: `GET /rest/data/BBEX3/D.USD.EUR.BB.AC.000?format=sdmx_csv` → **`200 OK`**. *(SDMX-JSON returns `406`.)*
 - **Verified quirks:**
   - **Locale-dependent delimiter & titles:** sending `Accept-Language: en` switches delimiter from `;` to `,` and `BBK_TITLE` to `BBK_TITLE_ENG` — pin `Accept-Language: en` in `bbk.toml`.
   - **Missing-value token `"."`:** weekends/holidays use `"."` with `OBS_STATUS=K` (3,047 of 10,193 rows), and `OBS_STATUS` column is omitted when absent.
-  - Ignores `updatedAfter` (returns full 1999→2026 history, `3.4 MB`).
+  - Ignores `updatedAfter` (returns full 1999→2026 history, `3.4 MiB`).
 
 ### 5. Norges Bank (`nb`)
 - **Warehouse:** Norges Bank Data API · Docs: <https://www.norges-bank.no/en/topics/Statistics/open-data/>
 - **Protocol:** SDMX 2.1 REST · **Base URL:** `https://data.norges-bank.no/api/` · **Auth:** None
 - **Live-verified (2026-11-30):**
-  - Dataflows: `GET /api/dataflow/NB?detail=allstubs` → **`200 OK`**, `10 KB`, **24 dataflows**.
+  - Dataflows: `GET /api/dataflow/NB?detail=allstubs` → **`200 OK`**, `10 KiB`, **24 dataflows**.
   - Key datasets: `EXR/B.USD.NOK.SP`, `IR/B.KPRA.SD.R` (policy rate), `SHORT_RATES` (NOWA overnight rate), `GOVT_GENERIC_RATES/B.10Y.GBON` (10Y Norwegian government bond).
 - **Verified quirks:** Semicolon CSV interleaving code + label columns (`FREQ;Frequency;...`) with no `KEY`/`TITLE`/`OBS_STATUS` columns.
 
@@ -83,7 +83,7 @@ Live-verified technical reference for the **10 targeted** European & UK central 
 - **Warehouse:** Eurostat Dissemination Database · Docs: <https://wikis.ec.europa.eu/display/EUROSTATHELP/API+-+Getting+started+with+statistics+API>
 - **Protocol:** SDMX 2.1 REST · **Base URL:** `https://ec.europa.eu/eurostat/api/dissemination/sdmx/2.1/` · **Auth:** None
 - **Live-verified (2026-11-30):**
-  - Dataflows: `GET /sdmx/2.1/dataflow/ESTAT?detail=allstubs` → **`200 OK`**, **`7.08 MB` XML**, **8,167 dataflows** (**must remain lazy/explicit-sync only**).
+  - Dataflows: `GET /sdmx/2.1/dataflow/ESTAT?detail=allstubs` → **`200 OK`**, **`7.08 MiB` XML**, **8,167 dataflows** (**must remain lazy/explicit-sync only**).
   - Headline HICP: `GET /sdmx/2.1/data/prc_hicp_minr/M.RCH_A.TOTAL.EA?lastNObservations=2&format=SDMX-CSV` → **`200 OK`** (`2026-10`; note `TOTAL`, not `CP00`).
 - **Verified quirks:** Lowercase dimension columns, `OBS_FLAG` (not `OBS_STATUS`), no `KEY`/`TITLE`/`UNIT_MULT`, ignores `updatedAfter`.
 
@@ -116,7 +116,7 @@ Live-verified technical reference for the **10 targeted** European & UK central 
 - **Warehouse:** Statistics Denmark StatBank API v1 (`DN*` tables) · Docs: <https://www.dst.dk/en/Statistik/brug-statistikken/muligheder-i-statistikbanken/api>
 - **Protocol:** StatBank v1 REST (not PxWeb) · **Base URL:** `https://api.statbank.dk/v1/` · **Auth:** None
 - **Live-verified (2026-11-30):**
-  - `107` `DN*` tables of 2,325 (`DNRENTD`, `DNVALD`, `DNBOPM`, `DNIIP`, etc.). `tableinfo/DNRENTD` is `439 KB`.
+  - `107` `DN*` tables of 2,325 (`DNRENTD`, `DNVALD`, `DNBOPM`, `DNIIP`, etc.). `tableinfo/DNRENTD` is `439 KiB`.
   - Requires `POST /v1/data` selecting every variable explicitly (`400 EXTRACT-NOTALLOWED` otherwise) and returns `YYYYMmmDdd` dates.
 
 ---

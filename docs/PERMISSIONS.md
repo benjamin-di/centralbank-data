@@ -9,6 +9,7 @@ Because every upstream dataset is public and anonymous (optional operator API ke
 - **No per-person accounts or state directories**: the local SQLite metadata catalog and observation cache are shared across callers.
 - **Stateless cursors**: pagination cursors in `cb_describe_dataset` are stateless offset/filter tokens with no server-side per-person cursor store.
 - **No standalone hashed-token user registry** in `v0.1.0`: remote HTTP deployments sit behind an authenticating gateway or reverse proxy.
+- **In-memory circuit breaker (no persisted breaker / daily quota)**: because all upstream calls are keyless, read-only public statistical queries paced in-process, `v0.1.0` uses a minimal in-memory circuit breaker rather than a persisted quota store.
 
 ## HTTP Server Security Boundary
 
@@ -22,7 +23,7 @@ When running the optional Streamable HTTP MCP server (`centralbank-data-mcp --tr
 - **Host & Origin validation**: `host_origin_protection=True` with explicit allowed hosts; duplicate authority headers are refused.
 - **Request body cap**: `1 MiB` maximum inbound HTTP request body.
 - **Loopback bind**: defaults to `127.0.0.1` outside containers.
-- **Gateway identity**: if a gateway forwards `X-Fleet-Person`, it is hashed for stderr JSONL observability only (never logged in plaintext, never used to partition public statistical caches). `cb_status` is callable with the backend bearer alone for monitoring workloads.
+- **Gateway caller header**: if an authenticating gateway forwards a caller-identity header alongside the backend bearer, it is hashed for stderr JSONL observability only (never logged in plaintext, never used to partition public statistical caches). `cb_status` is callable with the backend bearer alone for monitoring workloads.
 
 ## Trust Boundaries
 
