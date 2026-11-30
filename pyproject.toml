@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "centralbank-data"
-version = "0.5.0"
+version = "0.5.1"
 description = "Unified Python SDK, CLI, local metadata catalog, and MCP server for European and UK central bank data warehouses."
 readme = "README.md"
 license = { text = "Apache-2.0" }

@@ -458,3 +458,27 @@ title = "Austria household mortgage lending rate (new business)"
 frequency = "M"
 unit = "PCPA"
 max_age_days = 75
+
+[[seed_series]]
+dataset = "IRS"
+key = "M.CY.L.L40.CI.0000.EUR.N.Z"
+title = "Cyprus 10-year long-term government bond yield (ECB IRS monthly)"
+frequency = "M"
+unit = "PCPA"
+max_age_days = 75
+
+[[seed_series]]
+dataset = "HICP"
+key = "M.CY.N.000000.4D0.ANR"
+title = "Cyprus HICP headline inflation (annual rate of change)"
+frequency = "M"
+unit = "PCCH"
+max_age_days = 75
+
+[[seed_series]]
+dataset = "MIR"
+key = "M.CY.B.A2C.AM.R.A.2250.EUR.N"
+title = "Cyprus household mortgage lending rate (new business)"
+frequency = "M"
+unit = "PCPA"
+max_age_days = 75
