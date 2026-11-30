@@ -1,0 +1,37 @@
+# National Bank of Belgium (NBB.Stat) SDMX 2.1 provider definition
+# Live-verified 2026-11-30 against https://nsidisseminate-stat.nbb.be/rest/
+
+[provider]
+key = "nbb"
+name = "National Bank of Belgium"
+protocol = "sdmx-2.1"
+base_url = "https://nsidisseminate-stat.nbb.be/rest"
+allowed_hosts = ["nsidisseminate-stat.nbb.be"]
+lazy_catalog = false
+canary_series_id = "nbb:DF_EXR:D.USD.EUR.SP00.A"
+source_url_template = "https://stat.nbb.be/"
+
+[sdmx]
+dataflow_path = "/dataflow/BE2"
+dsd_path_template = "/datastructure/{agency}/{structure_id}"
+data_path_template = "/data/BE2,{dataset}/{key}"
+data_format_params = {}
+headers = { Accept = "application/vnd.sdmx.data+csv;version=1.0.0" }
+delimiter = ","
+has_key_col = false
+missing_tokens = ["", ".", "..", "NaN"]
+
+[column_map]
+period = ["TIME_PERIOD"]
+value = ["OBS_VALUE"]
+status = ["OBS_STATUS"]
+unit = ["EXR_CURRENCY", "UNIT"]
+freq = ["FREQ"]
+
+[[seed_series]]
+dataset = "DF_EXR"
+key = "D.USD.EUR.SP00.A"
+title = "National Bank of Belgium EUR/USD reference exchange rate"
+frequency = "D"
+unit = "USD"
+max_age_days = 10

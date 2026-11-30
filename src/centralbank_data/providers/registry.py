@@ -9,21 +9,29 @@ from typing import Any
 
 from centralbank_data.errors import CentralBankError, ErrorCode
 from centralbank_data.providers.base import Provider, ProviderConfig, SeedSeriesDef
+from centralbank_data.providers.boe import BoeProvider
 from centralbank_data.providers.ecb import EcbProvider
 from centralbank_data.transport import Transport
 
 ProviderFactory = Callable[[ProviderConfig, Transport], Provider]
 
 PROVIDER_FACTORIES: dict[str, ProviderFactory] = {
+    "bbk": EcbProvider,
+    "bis": EcbProvider,
+    "boe": BoeProvider,
     "ecb": EcbProvider,
+    "estat": EcbProvider,
+    "nb": EcbProvider,
+    "nbb": EcbProvider,
 }
 
 
 def _parse_provider_toml(raw: dict[str, Any]) -> ProviderConfig:
     provider_sec = raw["provider"]
-    sdmx_sec = raw["sdmx"]
+    sdmx_sec = raw.get("sdmx", {})
     col_map_raw = raw.get("column_map", {})
     col_map = {k: tuple(v) for k, v in col_map_raw.items()}
+    unit_code_map = {str(k): str(v) for k, v in raw.get("unit_code_map", {}).items()}
     seeds = tuple(
         SeedSeriesDef(
             dataset=str(s["dataset"]),
@@ -41,9 +49,9 @@ def _parse_provider_toml(raw: dict[str, Any]) -> ProviderConfig:
         protocol=str(provider_sec["protocol"]),
         base_url=str(provider_sec["base_url"]),
         allowed_hosts=frozenset(str(h).lower() for h in provider_sec["allowed_hosts"]),
-        dataflow_path=str(sdmx_sec["dataflow_path"]),
-        dsd_path_template=str(sdmx_sec["dsd_path_template"]),
-        data_path_template=str(sdmx_sec["data_path_template"]),
+        dataflow_path=str(sdmx_sec.get("dataflow_path", "")),
+        dsd_path_template=str(sdmx_sec.get("dsd_path_template", "")),
+        data_path_template=str(sdmx_sec.get("data_path_template", "")),
         data_format_params={
             str(k): str(v) for k, v in sdmx_sec.get("data_format_params", {}).items()
         },
@@ -55,6 +63,8 @@ def _parse_provider_toml(raw: dict[str, Any]) -> ProviderConfig:
         lazy_catalog=bool(provider_sec.get("lazy_catalog", False)),
         canary_series_id=str(provider_sec["canary_series_id"]),
         source_url_template=str(provider_sec["source_url_template"]),
+        structure_format=str(sdmx_sec.get("structure_format", "xml21")),
+        unit_code_map=unit_code_map,
         seed_series=seeds,
     )
 

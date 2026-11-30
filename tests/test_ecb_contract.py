@@ -15,9 +15,9 @@ from tests.conftest import make_ecb_fake_transport
 def test_sdk_list_providers(tmp_path: Path) -> None:
     svc = CentralBankService(cache_dir=tmp_path, transport=make_ecb_fake_transport())
     provs = svc.list_providers()
-    assert len(provs) == 1
-    assert provs[0].provider == "ecb"
-    assert provs[0].seed_series == 28
+    assert {p.provider for p in provs} == {"bbk", "bis", "boe", "ecb", "estat", "nb", "nbb"}
+    ecb = next(p for p in provs if p.provider == "ecb")
+    assert ecb.seed_series == 28
 
 
 @pytest.mark.surface("sdk:CentralBankService.sync_catalog")
@@ -124,7 +124,11 @@ def test_sdk_select_uncached_requires_bound(tmp_path: Path) -> None:
 
 @pytest.mark.surface("sdk:CentralBankService.status")
 def test_sdk_status_and_canary(tmp_path: Path) -> None:
-    svc = CentralBankService(cache_dir=tmp_path, transport=make_ecb_fake_transport())
+    svc = CentralBankService(
+        cache_dir=tmp_path,
+        enabled_providers=["ecb"],
+        transport=make_ecb_fake_transport(),
+    )
     st_offline = svc.status(check=False)
     assert st_offline[0].canary_ok is None
     st_live = svc.status(check=True)

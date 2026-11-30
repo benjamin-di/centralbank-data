@@ -1,0 +1,60 @@
+# Bank for International Settlements (BIS) SDMX v2 provider definition
+# Live-verified 2026-11-30 against https://stats.bis.org/api/v2/
+
+[provider]
+key = "bis"
+name = "Bank for International Settlements"
+protocol = "sdmx-v2"
+base_url = "https://stats.bis.org/api/v2"
+allowed_hosts = ["stats.bis.org"]
+lazy_catalog = false
+canary_series_id = "bis:WS_CBPOL:D.XM"
+source_url_template = "https://data.bis.org/topics/CBPOL/data"
+
+[sdmx]
+structure_format = "json20"
+dataflow_path = "/structure/dataflow/BIS?detail=allstubs"
+dsd_path_template = "/structure/datastructure/{agency}/{structure_id}"
+data_path_template = "/data/dataflow/BIS/{dataset}/1.0/{key}"
+data_format_params = { format = "csv" }
+headers = {}
+delimiter = ","
+has_key_col = false
+missing_tokens = ["", ".", "..", "NaN"]
+
+[column_map]
+period = ["TIME_PERIOD"]
+value = ["OBS_VALUE"]
+status = ["OBS_STATUS"]
+unit = ["UNIT_MEASURE"]
+unit_mult = ["UNIT_MULT"]
+title = ["TITLE"]
+freq = ["FREQ"]
+
+[unit_code_map]
+# BIS CL_BIS_UNIT numeric code resolution
+"368" = "Per cent per year"
+
+[[seed_series]]
+dataset = "WS_CBPOL"
+key = "D.XM"
+title = "BIS Central Bank Policy Rate — Euro Area"
+frequency = "D"
+unit = "Per cent per year"
+max_age_days = 14
+
+[[seed_series]]
+dataset = "WS_CBPOL"
+key = "D.GB"
+title = "BIS Central Bank Policy Rate — United Kingdom"
+frequency = "D"
+unit = "Per cent per year"
+max_age_days = 14
+
+[[seed_series]]
+dataset = "WS_CBPOL"
+key = "D.CH"
+title = "BIS Central Bank Policy Rate — Switzerland"
+frequency = "D"
+unit = "Per cent per year"
+max_age_days = 14

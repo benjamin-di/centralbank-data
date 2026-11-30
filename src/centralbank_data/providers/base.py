@@ -45,6 +45,8 @@ class ProviderConfig:
     lazy_catalog: bool
     canary_series_id: str
     source_url_template: str
+    structure_format: str = "xml21"
+    unit_code_map: dict[str, str] = field(default_factory=dict)
     seed_series: tuple[SeedSeriesDef, ...] = field(default_factory=tuple)
 
 

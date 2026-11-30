@@ -19,6 +19,8 @@ from pydantic import Field
 
 from centralbank_data.errors import CentralBankError, ErrorCode
 from centralbank_data.mcp.schemas import (
+    CompareEntryItem,
+    CompareIndicatorsOutput,
     DescribeDatasetOutput,
     DimensionCodeItem,
     DimensionItem,
@@ -403,6 +405,79 @@ def create_mcp_server(
                 )
         _log_call("cb_get_series", "ok", (time.monotonic() - t0) * 1000)
         return _ok_result("\n".join(lines), out)
+
+    @mcp.tool(
+        name="cb_compare_indicators",
+        title="Compare canonical macro indicator across central banks",
+        annotations=READ_ONLY_ANNOTATIONS,
+    )
+    def cb_compare_indicators(
+        indicator: Annotated[
+            Literal["policy_rate", "overnight_rate", "gov_yield_10y", "cpi_yoy"],
+            Field(description="Canonical macro indicator to compare across central banks."),
+        ],
+        providers: Annotated[
+            list[str] | None,
+            Field(description="Optional subset of provider keys (e.g. ['ecb', 'boe', 'nb'])."),
+        ] = None,
+        as_of: Annotated[
+            str | None,
+            Field(description="Optional ISO alignment date YYYY-MM-DD (step/forward-fill)."),
+        ] = None,
+        refresh: Annotated[
+            bool,
+            Field(description="Bypass cache TTL and revalidate upstream."),
+        ] = False,
+    ) -> CallToolResult:
+        """Compare one canonical macro indicator across multiple European & UK central banks."""
+        t0 = time.monotonic()
+        try:
+            cmp = svc.compare_indicators(
+                indicator,
+                providers=providers,
+                as_of=as_of,
+                refresh=refresh,
+            )
+            entry_items = [
+                CompareEntryItem(
+                    provider=e.provider,
+                    series_id=e.series_id,
+                    ok=e.ok,
+                    unit=e.unit,
+                    notes=e.notes,
+                    as_of_period=e.as_of_period,
+                    as_of_value=e.as_of_value,
+                    latest_period=e.latest_period,
+                    latest_value=e.latest_value,
+                    stale=e.stale,
+                    error=e.error,
+                )
+                for e in cmp.entries
+            ]
+            out = CompareIndicatorsOutput(
+                indicator=cmp.indicator,
+                name=cmp.name,
+                unit=cmp.unit,
+                description=cmp.description,
+                as_of=cmp.as_of,
+                step_fill=cmp.step_fill,
+                entries=entry_items,
+            )
+            lines = [f"{cmp.name} ({cmp.indicator}, unit={cmp.unit}, as_of={cmp.as_of}):"]
+            for e in entry_items:
+                if e.ok:
+                    lines.append(
+                        f"- {e.provider}: {e.as_of_value} (as of {e.as_of_period}; "
+                        f"latest {e.latest_value} on {e.latest_period})"
+                    )
+                else:
+                    err_c = e.error.get("code", "error") if e.error else "error"
+                    lines.append(f"- {e.provider}: ERROR ({err_c})")
+            _log_call("cb_compare_indicators", "ok", (time.monotonic() - t0) * 1000)
+            return _ok_result("\n".join(lines), out)
+        except CentralBankError as exc:
+            _log_call("cb_compare_indicators", exc.code.value, (time.monotonic() - t0) * 1000)
+            return _error_result(exc)
 
     @mcp.tool(
         name="cb_status",

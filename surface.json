@@ -8,16 +8,19 @@
     "sdk:CentralBankService.get_series",
     "sdk:CentralBankService.select",
     "sdk:CentralBankService.sync_catalog",
+    "sdk:CentralBankService.compare_indicators",
     "sdk:CentralBankService.status",
     "cli:providers",
     "cli:search",
     "cli:describe",
     "cli:fetch",
     "cli:sync-catalog",
+    "cli:compare",
     "mcp:cb_list_providers",
     "mcp:cb_search_series",
     "mcp:cb_describe_dataset",
     "mcp:cb_get_series",
+    "mcp:cb_compare_indicators",
     "mcp:cb_status"
   ]
 }

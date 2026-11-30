@@ -1,0 +1,60 @@
+# Bank of England Statistical Interactive Database (IADB)
+# Live-verified 2026-11-30 against https://www.bankofengland.co.uk/boeapps/database/
+
+[provider]
+key = "boe"
+name = "Bank of England"
+protocol = "iadb-csv"
+base_url = "https://www.bankofengland.co.uk/boeapps/database/_iadb-fromshowcolumns.asp"
+allowed_hosts = ["www.bankofengland.co.uk"]
+lazy_catalog = false
+canary_series_id = "boe:IADB:IUDBEDR"
+source_url_template = "https://www.bankofengland.co.uk/boeapps/database/fromshowcolumns.asp?Travel=NIxAZxSUx&FromSeries=1&ToSeries=50&DAT=RNG&SeriesCodes={key}"
+
+[[seed_series]]
+dataset = "IADB"
+key = "IUDBEDR"
+title = "Bank of England Official Bank Rate"
+frequency = "D"
+unit = "PCPA"
+max_age_days = 10
+
+[[seed_series]]
+dataset = "IADB"
+key = "IUDSOIA"
+title = "Sterling Overnight Index Average (SONIA)"
+frequency = "B"
+unit = "PCPA"
+max_age_days = 10
+
+[[seed_series]]
+dataset = "IADB"
+key = "IUDMNPY"
+title = "UK 10-year nominal par gilt yield"
+frequency = "B"
+unit = "PCPA"
+max_age_days = 10
+
+[[seed_series]]
+dataset = "IADB"
+key = "XUDLUSS"
+title = "Spot exchange rate, US dollar into Sterling (USD/GBP)"
+frequency = "B"
+unit = "USD"
+max_age_days = 10
+
+[[seed_series]]
+dataset = "IADB"
+key = "XUDLERS"
+title = "Spot exchange rate, Euro into Sterling (EUR/GBP)"
+frequency = "B"
+unit = "EUR"
+max_age_days = 10
+
+[[seed_series]]
+dataset = "IADB"
+key = "LPMAUYN"
+title = "UK M4 broad money outstanding (monthly)"
+frequency = "M"
+unit = "GBP"
+max_age_days = 75

@@ -13,7 +13,11 @@ from tests.conftest import make_ecb_fake_transport
 
 
 def test_ten_task_fixture_eval_suite(tmp_path: Path) -> None:
-    svc = CentralBankService(cache_dir=tmp_path, transport=make_ecb_fake_transport())
+    svc = CentralBankService(
+        cache_dir=tmp_path,
+        enabled_providers=["ecb"],
+        transport=make_ecb_fake_transport(),
+    )
     svc.sync_catalog("ecb")
     mcp = create_mcp_server(service=svc)
 

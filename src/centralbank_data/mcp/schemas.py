@@ -92,3 +92,27 @@ class GetSeriesOutput(OpenModel):
     response_format: Literal["concise", "detailed"]
     total_returned: int
     series: list[SeriesResultItem]
+
+
+class CompareEntryItem(OpenModel):
+    provider: str
+    series_id: str
+    ok: bool
+    unit: str
+    notes: str = ""
+    as_of_period: str | None = None
+    as_of_value: float | None = None
+    latest_period: str | None = None
+    latest_value: float | None = None
+    stale: bool | None = None
+    error: dict[str, Any] | None = None
+
+
+class CompareIndicatorsOutput(OpenModel):
+    indicator: str
+    name: str
+    unit: str
+    description: str
+    as_of: str
+    step_fill: bool
+    entries: list[CompareEntryItem]

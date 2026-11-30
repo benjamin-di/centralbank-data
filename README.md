@@ -4,7 +4,7 @@ Unified **Python SDK**, **CLI**, **local metadata catalog & cache**, and **MCP s
 
 `centralbank-data` is built **library-first** with a **2-dependency pure-Python core** (`httpx` + `defusedxml`): downstream Python applications, risk/analytics pipelines, and notebooks can import the core package directly with zero MCP, pandas, pyarrow, or lxml overhead, while AI agents query the exact same normalized service through a compact, read-only MCP surface.
 
-> **Status:** `v0.1.0` — Phase 1 (core Python SDK, zero-bloat SDMX 2.1 engine, ECB Data Portal with 28 curated macro/market seed series, `cbdata` CLI, and 5-tool FastMCP 4 MCP server) is implemented and verified.
+> **Status:** `v0.2.0` — Phases 1 & 2 (core Python SDK, SDMX 2.1/v2 engine, ECB, Bank of England IADB, BIS, Bundesbank, Norges Bank, Eurostat, NBB, `cbdata` CLI, and 6-tool FastMCP 4 MCP server including `cb_compare_indicators`) are implemented and verified.
 
 ## Quick Start
 

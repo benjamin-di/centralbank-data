@@ -55,6 +55,16 @@ def _build_parser() -> argparse.ArgumentParser:
     p_sync = sub.add_parser("sync-catalog", help="Sync a provider's dataflow catalog.")
     p_sync.add_argument("--provider", required=True)
 
+    p_cmp = sub.add_parser("compare", help="Compare a canonical macro indicator across banks.")
+    p_cmp.add_argument(
+        "indicator",
+        help="Indicator key (policy_rate, overnight_rate, gov_yield_10y, cpi_yoy).",
+    )
+    p_cmp.add_argument("--providers", default=None, help="Comma-separated provider filter.")
+    p_cmp.add_argument("--as-of", default=None, help="ISO alignment date YYYY-MM-DD.")
+    p_cmp.add_argument("--refresh", action="store_true")
+    p_cmp.add_argument("--format", choices=["json", "table"], default="table")
+
     return parser
 
 
@@ -228,6 +238,60 @@ def main(argv: Sequence[str] | None = None, *, service: CentralBankService | Non
                 json.dumps({"provider": args.provider, "datasets": count, "synced_at": synced_at})
                 + "\n"
             )
+            return 0
+
+        if args.command == "compare":
+            prov_list = (
+                [p.strip() for p in args.providers.split(",") if p.strip()]
+                if args.providers
+                else None
+            )
+            cmp = svc.compare_indicators(
+                args.indicator,
+                providers=prov_list,
+                as_of=args.as_of,
+                refresh=args.refresh,
+            )
+            if args.format == "json":
+                sys.stdout.write(
+                    json.dumps(
+                        {
+                            "indicator": cmp.indicator,
+                            "name": cmp.name,
+                            "unit": cmp.unit,
+                            "as_of": cmp.as_of,
+                            "step_fill": cmp.step_fill,
+                            "entries": [
+                                {
+                                    "provider": e.provider,
+                                    "series_id": e.series_id,
+                                    "ok": e.ok,
+                                    "unit": e.unit,
+                                    "as_of_period": e.as_of_period,
+                                    "as_of_value": e.as_of_value,
+                                    "latest_period": e.latest_period,
+                                    "latest_value": e.latest_value,
+                                    "error": e.error,
+                                }
+                                for e in cmp.entries
+                            ],
+                        },
+                        indent=2,
+                    )
+                    + "\n"
+                )
+            else:
+                sys.stdout.write(
+                    f"{cmp.name} ({cmp.indicator}, unit={cmp.unit}, as_of={cmp.as_of})\n"
+                )
+                for e in cmp.entries:
+                    if e.ok:
+                        sys.stdout.write(
+                            f"  {e.provider:8s}  as_of={e.as_of_value} ({e.as_of_period})  "
+                            f"latest={e.latest_value} ({e.latest_period})\n"
+                        )
+                    else:
+                        sys.stdout.write(f"  {e.provider:8s}  ERROR: {e.error}\n")
             return 0
 
         return 2

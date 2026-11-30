@@ -4,6 +4,8 @@ from centralbank_data.errors import CentralBankError, ErrorCode, PublicErrorActi
 from centralbank_data.models import (
     DatasetInfo,
     DimensionInfo,
+    IndicatorComparison,
+    IndicatorComparisonEntry,
     Observation,
     ProviderStatus,
     SearchHit,
@@ -18,6 +20,8 @@ __all__ = [
     "DatasetInfo",
     "DimensionInfo",
     "ErrorCode",
+    "IndicatorComparison",
+    "IndicatorComparisonEntry",
     "Observation",
     "ProviderStatus",
     "PublicErrorAction",
@@ -25,4 +29,4 @@ __all__ = [
     "SeriesData",
     "SeriesID",
 ]
-__version__ = "0.1.0"
+__version__ = "0.2.0"

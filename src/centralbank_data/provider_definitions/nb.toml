@@ -1,0 +1,63 @@
+# Norges Bank (Norway) SDMX 2.1 provider definition
+# Live-verified 2026-11-30 against https://data.norges-bank.no/api/
+
+[provider]
+key = "nb"
+name = "Norges Bank"
+protocol = "sdmx-2.1"
+base_url = "https://data.norges-bank.no/api"
+allowed_hosts = ["data.norges-bank.no"]
+lazy_catalog = false
+canary_series_id = "nb:EXR:B.USD.NOK.SP"
+source_url_template = "https://www.norges-bank.no/en/topics/Statistics/"
+
+[sdmx]
+dataflow_path = "/dataflow/NB"
+dsd_path_template = "/datastructure/{agency}/{structure_id}"
+data_path_template = "/data/{dataset}/{key}"
+data_format_params = { format = "csv" }
+headers = {}
+delimiter = ";"
+has_key_col = false
+missing_tokens = ["", ".", "..", "NaN"]
+
+[column_map]
+period = ["TIME_PERIOD"]
+value = ["OBS_VALUE"]
+status = ["OBS_STATUS"]
+unit = ["UNIT_MEASURE", "QUOTE_CUR"]
+unit_mult = ["UNIT_MULT"]
+title = ["TITLE"]
+freq = ["FREQ"]
+
+[[seed_series]]
+dataset = "IR"
+key = "B.KPRA.SD.R"
+title = "Norges Bank Key Policy Rate"
+frequency = "B"
+unit = "PCPA"
+max_age_days = 10
+
+[[seed_series]]
+dataset = "SHORT_RATES"
+key = "B.NOWA.ON.R"
+title = "Norwegian Overnight Weighted Average (NOWA)"
+frequency = "B"
+unit = "PCPA"
+max_age_days = 10
+
+[[seed_series]]
+dataset = "GOVT_GENERIC_RATES"
+key = "B.10Y.GBON"
+title = "Norway 10-year government bond yield"
+frequency = "B"
+unit = "PCPA"
+max_age_days = 10
+
+[[seed_series]]
+dataset = "EXR"
+key = "B.USD.NOK.SP"
+title = "Norges Bank USD/NOK spot exchange rate"
+frequency = "B"
+unit = "NOK"
+max_age_days = 10

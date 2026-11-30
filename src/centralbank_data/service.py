@@ -9,9 +9,12 @@ from pathlib import Path
 
 from centralbank_data.cache import CacheStore
 from centralbank_data.errors import CentralBankError, ErrorCode
+from centralbank_data.indicators import CANONICAL_INDICATORS, align_as_of
 from centralbank_data.models import (
     DatasetInfo,
     DimensionInfo,
+    IndicatorComparison,
+    IndicatorComparisonEntry,
     ProviderStatus,
     SearchHit,
     SeriesData,
@@ -270,6 +273,79 @@ class CentralBankService:
             start=start_dt,
             end=end_dt,
             last_n=last_n,
+        )
+
+    def compare_indicators(
+        self,
+        indicator: str,
+        *,
+        providers: Sequence[str] | None = None,
+        as_of: str | datetime.date | None = None,
+        refresh: bool = False,
+    ) -> IndicatorComparison:
+        """Compare one canonical macro indicator across multiple central banks with step/forward-fill."""
+        ind_key = indicator.strip().lower()
+        ind_def = CANONICAL_INDICATORS.get(ind_key)
+        if ind_def is None:
+            raise CentralBankError(
+                ErrorCode.INVALID_ARGUMENT,
+                f"Unknown indicator {indicator!r}. Available: {sorted(CANONICAL_INDICATORS.keys())}",
+            )
+        as_of_dt = (
+            parse_iso_date(as_of, field_name="as_of") if as_of is not None else self._clock().date()
+        )
+        wanted = {p.strip().lower() for p in providers} if providers is not None else None
+        entries: list[IndicatorComparisonEntry] = []
+
+        for member in ind_def.members:
+            if wanted is not None and member.provider not in wanted:
+                continue
+            if member.provider not in self._providers:
+                continue
+            try:
+                series = self.get_series(member.series_id, refresh=refresh)
+                non_null = [o for o in series.observations if o.value is not None]
+                latest = non_null[-1] if non_null else None
+                aligned = align_as_of(series.observations, as_of_dt, step_fill=ind_def.step_fill)
+                entries.append(
+                    IndicatorComparisonEntry(
+                        provider=member.provider,
+                        series_id=member.series_id,
+                        ok=True,
+                        unit=member.unit,
+                        notes=member.notes,
+                        as_of_period=aligned.period if aligned else None,
+                        as_of_value=aligned.value if aligned else None,
+                        latest_period=latest.period if latest else None,
+                        latest_value=latest.value if latest else None,
+                        stale=series.stale,
+                    )
+                )
+            except CentralBankError as exc:
+                entries.append(
+                    IndicatorComparisonEntry(
+                        provider=member.provider,
+                        series_id=member.series_id,
+                        ok=False,
+                        unit=member.unit,
+                        notes=member.notes,
+                        error=exc.to_envelope()["error"],
+                    )
+                )
+
+        if not entries:
+            raise CentralBankError(
+                ErrorCode.NOT_FOUND,
+                f"No enabled providers matched indicator {ind_key!r} with filter {providers!r}.",
+            )
+        return IndicatorComparison(
+            indicator=ind_def.key,
+            name=ind_def.name,
+            unit=ind_def.unit,
+            description=ind_def.description,
+            as_of=as_of_dt.isoformat(),
+            step_fill=ind_def.step_fill,
+            entries=tuple(entries),
         )
 
     def status(self, *, check: bool = False) -> list[ProviderStatus]:

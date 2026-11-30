@@ -175,6 +175,7 @@ class FakeTransport(Transport):
         headers: dict[str, str] | None = None,
         params: dict[str, str] | None = None,
         max_bytes: int | None = None,
+        allow_redirects: bool = True,
     ) -> HttpResponse:
         self.calls.append((url, dict(headers or {}), dict(params or {})))
         for pattern, outcome in self._routes.items():

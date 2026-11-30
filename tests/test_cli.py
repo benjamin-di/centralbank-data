@@ -20,7 +20,7 @@ def test_cli_providers_json(tmp_path: Path, capsys: pytest.CaptureFixture[str]) 
     assert rc == 0
     assert cap.err == ""
     data = json.loads(cap.out)
-    assert data[0]["provider"] == "ecb"
+    assert "ecb" in {p["provider"] for p in data}
 
 
 @pytest.mark.surface("cli:search")

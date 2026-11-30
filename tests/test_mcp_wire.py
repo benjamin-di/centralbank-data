@@ -17,6 +17,7 @@ from tests.conftest import make_ecb_fake_transport
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 EXPECTED_TOOLS = [
+    "cb_compare_indicators",
     "cb_describe_dataset",
     "cb_get_series",
     "cb_list_providers",
@@ -39,8 +40,8 @@ def test_mcp_tool_surface_budget_annotations_and_docs_parity(tmp_path: Path) -> 
     assert names == EXPECTED_TOOLS
 
     serialized = json.dumps([t.model_dump(mode="json") for t in tools])
-    assert len(serialized.encode("utf-8")) < 12 * 1024, (
-        f"tools/list exceeded 12 KiB budget: {len(serialized)} bytes"
+    assert len(serialized.encode("utf-8")) < 14 * 1024, (
+        f"tools/list exceeded 14 KiB budget: {len(serialized)} bytes"
     )
 
     for tool in tools:
@@ -65,7 +66,11 @@ def test_mcp_tool_surface_budget_annotations_and_docs_parity(tmp_path: Path) -> 
 @pytest.mark.surface("mcp:cb_get_series")
 @pytest.mark.surface("mcp:cb_status")
 def test_mcp_all_five_tools_wire_roundtrip_and_per_id_errors(tmp_path: Path) -> None:
-    svc = CentralBankService(cache_dir=tmp_path, transport=make_ecb_fake_transport())
+    svc = CentralBankService(
+        cache_dir=tmp_path,
+        enabled_providers=["ecb"],
+        transport=make_ecb_fake_transport(),
+    )
     mcp = create_mcp_server(service=svc)
 
     async def run_calls() -> None:

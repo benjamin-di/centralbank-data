@@ -1,0 +1,38 @@
+# Eurostat SDMX 2.1 provider definition
+# Live-verified 2026-11-30 against https://ec.europa.eu/eurostat/api/dissemination/sdmx/2.1/
+
+[provider]
+key = "estat"
+name = "Eurostat"
+protocol = "sdmx-2.1"
+base_url = "https://ec.europa.eu/eurostat/api/dissemination/sdmx/2.1"
+allowed_hosts = ["ec.europa.eu"]
+# 7.08 MiB / 8,167 dataflows — never auto-sync on startup
+lazy_catalog = true
+canary_series_id = "estat:prc_hicp_minr:M.RCH_A.TOTAL.EA"
+source_url_template = "https://ec.europa.eu/eurostat/databrowser/view/{dataset}/default/table"
+
+[sdmx]
+dataflow_path = "/dataflow/ESTAT?detail=allstubs"
+dsd_path_template = "/datastructure/{agency}/{structure_id}"
+data_path_template = "/data/{dataset}/{key}"
+data_format_params = { format = "SDMX-CSV" }
+headers = {}
+delimiter = ","
+has_key_col = false
+missing_tokens = ["", ".", "..", ":", "NaN"]
+
+[column_map]
+period = ["TIME_PERIOD"]
+value = ["OBS_VALUE"]
+status = ["OBS_FLAG", "OBS_STATUS"]
+unit = ["unit"]
+freq = ["freq"]
+
+[[seed_series]]
+dataset = "prc_hicp_minr"
+key = "M.RCH_A.TOTAL.EA"
+title = "Eurostat Euro Area HICP Headline Inflation (YoY)"
+frequency = "M"
+unit = "RCH_A"
+max_age_days = 75

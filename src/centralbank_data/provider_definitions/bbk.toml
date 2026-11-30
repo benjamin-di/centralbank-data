@@ -1,0 +1,49 @@
+# Deutsche Bundesbank (BBK) SDMX 2.1 provider definition
+# Live-verified 2026-11-30 against https://api.statistiken.bundesbank.de/rest/
+
+[provider]
+key = "bbk"
+name = "Deutsche Bundesbank"
+protocol = "sdmx-2.1"
+base_url = "https://api.statistiken.bundesbank.de/rest"
+allowed_hosts = ["api.statistiken.bundesbank.de"]
+lazy_catalog = false
+canary_series_id = "bbk:BBEX3:D.USD.EUR.BB.AC.000"
+source_url_template = "https://www.bundesbank.de/dynamic/action/en/statistics/time-series-databases/time-series-databases/759784/759784?tsId={dataset}.{key}"
+
+[sdmx]
+dataflow_path = "/metadata/dataflow/BBK"
+dsd_path_template = "/metadata/datastructure/{agency}/{structure_id}"
+data_path_template = "/data/{dataset}/{key}"
+data_format_params = { format = "sdmx_csv" }
+# Pin Accept-Language: en so delimiter is deterministically ',' and titles are English
+headers = { "Accept-Language" = "en" }
+delimiter = ","
+has_key_col = true
+missing_tokens = ["", ".", "..", "NaN"]
+
+[column_map]
+key = ["BBK_ID"]
+period = ["TIME_PERIOD"]
+value = ["OBS_VALUE"]
+status = ["OBS_STATUS"]
+unit = ["BBK_UNIT"]
+unit_mult = ["BBK_UNIT_MULT"]
+title = ["BBK_TITLE_ENG", "BBK_TITLE"]
+freq = ["BBK_STD_FREQ", "FREQ"]
+
+[[seed_series]]
+dataset = "BBEX3"
+key = "D.USD.EUR.BB.AC.000"
+title = "Bundesbank EUR/USD reference exchange rate (daily)"
+frequency = "D"
+unit = "USD"
+max_age_days = 10
+
+[[seed_series]]
+dataset = "BBSIS"
+key = "D.I.ZAR.ZI.EUR.S1311.B.A604.R10XX.R.A.A._Z._Z.A"
+title = "Germany 10-year Federal bond (Bund) Svensson zero-coupon yield"
+frequency = "D"
+unit = "PCPA"
+max_age_days = 10

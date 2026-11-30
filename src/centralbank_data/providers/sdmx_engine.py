@@ -5,7 +5,8 @@ from __future__ import annotations
 import csv
 import datetime
 import io
-from typing import TYPE_CHECKING
+import json
+from typing import TYPE_CHECKING, Any
 from xml.etree.ElementTree import Element
 
 import defusedxml.ElementTree as ET
@@ -88,6 +89,56 @@ def parse_dataflows_xml(xml_bytes: bytes, provider: str) -> list[DatasetInfo]:
                 structure_id=struct_id,
                 structure_agency=struct_agency,
                 description=desc,
+            )
+        )
+    datasets.sort(key=lambda d: d.dataset_id)
+    return datasets
+
+
+def parse_dataflows_json(json_bytes: bytes, provider: str) -> list[DatasetInfo]:
+    """Parse SDMX-JSON 2.0 dataflows (e.g. BIS /api/v2/structure/dataflow/BIS)."""
+    try:
+        payload: dict[str, Any] = json.loads(json_bytes.decode("utf-8"))
+    except Exception as exc:
+        raise CentralBankError(
+            ErrorCode.INTERNAL_ERROR,
+            f"Failed to parse SDMX dataflow JSON for {provider!r}: {exc}",
+        ) from exc
+
+    raw_dfs = payload.get("data", {}).get("dataflows", [])
+    datasets: list[DatasetInfo] = []
+    seen: set[str] = set()
+    for item in raw_dfs:
+        if not isinstance(item, dict):
+            continue
+        df_id = str(item.get("id", "")).strip()
+        if not df_id or df_id in seen:
+            continue
+        seen.add(df_id)
+        agency = str(item.get("agencyID", "")).strip()
+        version = str(item.get("version", "")).strip()
+        name_val = item.get("name") or df_id
+        if isinstance(name_val, dict):
+            name = sanitize_text(str(name_val.get("en") or next(iter(name_val.values()), df_id)))
+        else:
+            name = sanitize_text(str(name_val)) or df_id
+        struct_urn = str(item.get("structure", ""))
+        struct_id = ""
+        struct_agency = agency
+        if "=" in struct_urn:
+            after_eq = struct_urn.split("=", 1)[1]
+            if ":" in after_eq:
+                struct_agency, rest = after_eq.split(":", 1)
+                struct_id = rest.split("(", 1)[0].strip()
+        datasets.append(
+            DatasetInfo(
+                provider=provider,
+                dataset_id=df_id,
+                agency_id=agency,
+                name=name,
+                version=version,
+                structure_id=struct_id,
+                structure_agency=struct_agency,
             )
         )
     datasets.sort(key=lambda d: d.dataset_id)
@@ -260,7 +311,8 @@ def parse_sdmx_csv(
         ).upper()
         raw_title = _first_present(first, title_cols)
         title = curated_title or sanitize_text(raw_title) or s_key
-        unit = _first_present(first, unit_cols)
+        raw_unit = _first_present(first, unit_cols)
+        unit = config.unit_code_map.get(raw_unit, raw_unit) if raw_unit is not None else None
         mult_raw = _first_present(first, unit_mult_cols)
         unit_mult = int(mult_raw) if mult_raw and mult_raw.lstrip("-").isdigit() else 0
 
@@ -321,17 +373,22 @@ class SdmxEngine:
 
     def list_dataflows(self) -> list[DatasetInfo]:
         url = f"{self._config.base_url.rstrip('/')}/{self._config.dataflow_path.lstrip('/')}"
+        accept = (
+            "application/json" if self._config.structure_format == "json20" else "application/xml"
+        )
         resp = self._transport.get(
             url,
             provider=self._config.key,
             allowed_hosts=self._config.allowed_hosts,
-            headers={"Accept": "application/xml", **self._config.headers},
+            headers={"Accept": accept, **self._config.headers},
         )
         if resp.status_code != 200:
             raise CentralBankError(
                 ErrorCode.PROVIDER_UNAVAILABLE,
                 f"Dataflow listing for {self._config.key!r} returned HTTP {resp.status_code}.",
             )
+        if self._config.structure_format == "json20":
+            return parse_dataflows_json(resp.body, self._config.key)
         return parse_dataflows_xml(resp.body, self._config.key)
 
     def describe_dataset(

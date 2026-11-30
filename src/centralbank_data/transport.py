@@ -128,6 +128,7 @@ class Transport:
         headers: dict[str, str] | None = None,
         params: dict[str, str] | None = None,
         max_bytes: int | None = None,
+        allow_redirects: bool = True,
     ) -> HttpResponse:
         """Perform an allowlisted, paced, byte-capped HTTPS GET with per-hop redirect checks."""
         is_open, retry_after = self.breaker_status(provider)
@@ -160,6 +161,14 @@ class Transport:
                     resp_headers = {k.lower(): v for k, v in resp.headers.items()}
 
                     if status in (301, 302, 303, 307, 308):
+                        if not allow_redirects:
+                            self._record_success(provider)
+                            return HttpResponse(
+                                status_code=status,
+                                url=str(resp.url),
+                                headers=resp_headers,
+                                body=b"",
+                            )
                         location = resp_headers.get("location")
                         if not location:
                             raise CentralBankError(

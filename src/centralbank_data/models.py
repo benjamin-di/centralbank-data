@@ -285,3 +285,33 @@ class ProviderStatus:
     breaker_open: bool
     breaker_retry_after_seconds: int | None
     canary_ok: bool | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class IndicatorComparisonEntry:
+    """Single provider's aligned value or per-provider error in a cross-bank comparison."""
+
+    provider: str
+    series_id: str
+    ok: bool
+    unit: str
+    notes: str = ""
+    as_of_period: str | None = None
+    as_of_value: float | None = None
+    latest_period: str | None = None
+    latest_value: float | None = None
+    stale: bool | None = None
+    error: dict[str, Any] | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class IndicatorComparison:
+    """Aligned cross-bank comparison for one canonical macro indicator."""
+
+    indicator: str
+    name: str
+    unit: str
+    description: str
+    as_of: str
+    step_fill: bool
+    entries: tuple[IndicatorComparisonEntry, ...]
