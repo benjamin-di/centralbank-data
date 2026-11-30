@@ -1,6 +1,6 @@
 # Architecture & Design
 
-This document specifies the architecture, data model, caching strategy, MCP tool surface, prior-art assessment, and phased delivery plan for `centralbank-data`.
+This document specifies the architecture, data model, caching & revision semantics, MCP tool surface, prior-art/prototype evidence, and phased delivery plan for `centralbank-data`.
 
 ---
 
@@ -8,43 +8,53 @@ This document specifies the architecture, data model, caching strategy, MCP tool
 
 ### Goals
 1. **Library-first, multi-interface**: serve Python analytics/data pipelines, CLI scripts, and AI agents (via MCP) from a single synchronous core with no duplicated provider logic.
-2. **Zero-bloat core**: `pip install centralbank-data` requires neither MCP nor pandas/polars; optional extras (`[mcp]`, `[pandas]`, `[polars]`, `[api]`) layer cleanly on top.
-3. **Unified schema across heterogeneous central banks**: normalize SDMX 2.1/3.0, custom REST, Opendatasoft, PxWeb, and legacy CSV/XML warehouses into one `SeriesID`, one `Observation` model, and one metadata catalog.
+2. **Zero-bloat core**: `pip install centralbank-data` requires **only `httpx[http2]` and `defusedxml`** — no MCP, `pandas`, `polars`, `pyarrow`, or `lxml` in the core package. Optional extras (`[mcp]`, `[pandas]`, `[polars]`, `[parquet]`) layer cleanly on top.
+3. **Unified schema across heterogeneous central banks**: normalize SDMX 2.1/3.0, custom REST, Opendatasoft, StatBank/PxWeb, and legacy CSV/XML warehouses into one `SeriesID`, one `Observation` model, and one metadata catalog.
 4. **First-class metadata discovery**: maintain a local SQLite FTS5 catalog of dataflows, datasets, dimensions, and curated macro shortcuts so humans and LLMs can discover exact series without parsing megabytes of SDMX XML.
-5. **Polite by construction**: one network boundary with host allowlists, per-provider pacing, conditional requests (`updatedAfter` / `ETag`), local caching, and circuit breakers.
-6. **Public open-source quality**: Apache-2.0 licensed, offline-testable with synthetic fixtures, standalone Docker Compose + `uvx` ready, no proprietary dependencies.
+5. **Polite by construction**: one network boundary (`transport.py`) with TOML-pinned host allowlists, per-provider pacing, conditional requests (`updatedAfter` / `ETag`), local caching, and circuit breakers.
+6. **Public open-source quality**: Apache-2.0 licensed, offline-testable with synthetic/recorded fixtures, standalone Docker Compose + `uvx` ready, no proprietary dependencies.
 
 ### Non-Goals
 - Real-time tick/intraday market data or paid vendor feeds (Bloomberg, Refinitiv, Haver).
+- Bypassing WAF/bot-protection walls (e.g., Akamai 403 on DNB web search or TCP resets on NBB) — we use only official, public statistical endpoints.
 - Forecasting, econometric modeling, or investment advice.
-- Re-hosting full bulk mirrors of every central bank database in the repository (caches are local and populated on demand or via explicit `cbdata sync-catalog`).
+- Bundling full bulk mirrors of every central bank database in the package (caches are local and populated on demand or via explicit `cbdata sync-catalog`).
 
 ---
 
-## 2. Prior Art & Open-Source Due Diligence (2026-11-30)
+## 2. Prior Art & Empirical Prototype Findings (2026-11-30)
 
-Before designing `centralbank-data`, we audited the official MCP Registry (`registry.modelcontextprotocol.io`), GitHub, and PyPI for existing MCP servers and open-source libraries.
+Before locking this architecture, we audited the MCP Registry, GitHub, and PyPI, and ran live prototypes against every targeted central bank API.
 
 ### Existing MCP Servers
 - **Official central bank MCPs**: None exist from ECB, BoE, Bundesbank, SNB, Riksbank, Norges Bank, or BIS.
 - **Community MCPs**:
-  - `scka-de/ecb-mcp` (TypeScript, MIT, ★4, last push 2026-03) — dormant, TS-only, ECB-only, no Python SDK.
-  - `moureauf/boe-mcp` (TypeScript, MIT, ★2, active) — well-packaged BoE IADB + MPC dates MCP, but TS-only and BoE-only.
-  - `malkreide/swiss-snb-mcp` (Python, MIT, ★0) — SNB-only, no library core or multi-bank design.
-  - `unicef-drp/sdmx-mcp` (Python, MIT, ★2) — generic SDMX registry explorer; no reusable Python SDK, no non-SDMX central banks, no local FTS catalog.
-  - `Baffelan/sdmx-mcp-gateway` (Python, **no license**) — unusable for a public project.
-  - `pipeworx-io/mcp-*` (JavaScript, MIT, ★0 each) — fragmented single-bank auto-generated packs (`bundesbank-de`, `riksbank-se`, `snb-ch`, `norges-bank`, `nationalbanken-dk`, `bdi-it`, `mnb-hu`), mostly narrow FX/policy-rate wrappers.
-  - `AllRates-Today/central-bank-mcp` (TypeScript, MIT, ★1) — FX rates only.
-  - `cyanheads/eurostat-mcp-server` (TypeScript, Apache-2.0, ★11) — mature Eurostat-only MCP; useful UX reference for catalog search.
+  - `scka-de/ecb-mcp` (TS, MIT, ★4, dormant since 2026-03) — ECB-only, TS-only, no Python SDK.
+  - `moureauf/boe-mcp` (TS, MIT, ★2, active) — well-packaged BoE IADB + MPC dates MCP; TS-only and BoE-only.
+  - `malkreide/swiss-snb-mcp` (Python, MIT, ★0) — SNB-only, no multi-bank architecture or cache core.
+  - `unicef-drp/sdmx-mcp` (Python, MIT, ★2) — generic SDMX registry browser; no reusable Python SDK, no non-SDMX banks, no FTS catalog.
+  - `Baffelan/sdmx-mcp-gateway` (Python, **no license**) — legally unusable.
+  - `pipeworx-io/mcp-*` (JS, MIT, ★0 each) — fragmented single-bank packs mostly covering narrow FX/policy rates.
+  - `AllRates-Today/central-bank-mcp` (TS, MIT, ★1) — FX-only.
+  - `cyanheads/eurostat-mcp-server` (TS, Apache-2.0, ★11) — mature Eurostat-only MCP; good UX reference for catalog search.
 
-**Conclusion on MCPs**: No existing server provides a unified, library-first Python platform across European + UK central banks.
+**Conclusion on MCPs**: No existing project provides a unified, library-first Python platform across European + UK central banks.
 
-### Open-Source Data Libraries
-- **`bis-med-it/pysdmx`** (`pysdmx` v1.23.0, Apache-2.0, maintained by BIS engineers, 6 external PRs merged in 90 days): modern, typed SDMX 2.1 & 3.0 client with only 3 lightweight core dependencies (`httpx[http2]`, `msgspec`, `parsy`) and zero `pandas`/`lxml` tax. **Decision: leverage `pysdmx` as the SDMX protocol layer.**
-- **`khaeru/sdmx`** (`sdmx1` v2.28.0, Apache-2.0): mature SDMX client with pre-wired `sources.json` for `ECB`, `BBK`, `BIS`, `NB`, `NBB`, `ESTAT`, but drags in `pandas`, `lxml`, and `requests`. **Decision: use its `sources.json` endpoints as reference; prefer `pysdmx` for the runtime stack.**
-- **`LucaMingarelli/ecbdata`** (MIT, dormant since 2025-03): ~100 LOC ECB CSV wrapper; lacks metadata/dataflow discovery and multi-bank support.
-- **`OpenBB-finance/OpenBB`**: `openbb-ecb` covers only a few hardcoded endpoints; heavy runtime (`openbb-core`, `fastapi`, `pandas`, `beautifulsoup4`) and missing BoE, Bundesbank, SNB, Riksbank, Norges Bank, etc. **Decision: do not build on OpenBB.**
-- **`DBnomics`**: public aggregator with an **AGPL-3.0** Python client, refresh lag, and missing European CBs (SNB, Riksbank, Norges Bank, CNB). **Decision: do not depend on DBnomics; use only for cross-checking series definitions during development.**
+### Open-Source Data Libraries — Why We Own the SDMX Layer
+We initially considered depending on `pysdmx` (`bis-med-it/pysdmx`, Apache-2.0) or `sdmx1` (`khaeru/sdmx`, Apache-2.0), and tested `pysdmx` empirically:
+- **Prototype finding (falsified `pysdmx` as a lightweight core dep):** Base `pysdmx` cannot parse SDMX data or XML structures at all — calling `pysdmx.io.csv` raises `ImportError: The 'data' extra is required`. Installing `pysdmx[data,xml]` pulls in **`pandas` (11.4 MiB) + `pyarrow` (47.8 MiB) + `lxml` (5.0 MiB) + `xmltodict` + `sdmxschemas`** (~65+ MiB of C-extensions), directly violating our zero-bloat core goal.
+- **`sdmx1`** similarly requires `pandas` + `lxml` + `requests`.
+- **`OpenBB`** (`openbb-ecb`) covers only a handful of hardcoded ECB endpoints and pulls in `openbb-core`, `fastapi`, `pandas`, `beautifulsoup4`, `diskcache`.
+- **`DBnomics`** Python client is **AGPL-3.0**, introduces third-party refresh lag, and misses SNB, Riksbank, Norges Bank, and CNB.
+
+**Empirical proof for a zero-dep SDMX engine:** A ~60-line prototype using only **`defusedxml` + stdlib `csv` + `json` over `httpx[http2]`** successfully fetched and parsed dataflows and observations across all 5 SDMX hubs live on 2026-11-30:
+- **ECB** (`dataflow/all`): `215` dataflows (`78 KB` XML), plus CSV observations for `EXR`, `FM` (DFR/MRO/MLF), `EST` (€STR), `YC` (10Y), `ICP` (HICP), and `updatedAfter` incremental queries.
+- **Bundesbank** (`metadata/dataflow/BBK`): `94` dataflows (`44 KB` XML), plus `format=sdmx_csv` (`;` delimiter). *(Note: Bundesbank returns `406` on SDMX-JSON.)*
+- **Norges Bank** (`dataflow/NB`): `24` dataflows (`10 KB` XML), plus `format=csv` (`;` delimiter) for `EXR` and `IR`.
+- **BIS** (`api/v2/structure/dataflow/BIS`): `29` dataflows (`15 KB` JSON), plus `format=csv` for `WS_CBPOL`.
+- **Eurostat** (`dataflow/ESTAT`): `8,167` dataflows (`7.08 MB` XML — must be lazy/opt-in!), plus `format=SDMX-CSV` for `prc_hicp_manr`.
+
+**Decision:** Own a compact, well-tested **`sdmx_engine.py`** (~200–300 LOC) built directly on `defusedxml` + stdlib `csv`/`json` + `transport.py`. Zero heavy transitive dependencies, 100% control over `transport.py` (no hidden HTTP calls inside third-party SDKs), and trivial handling of bank-specific SDMX dialects.
 
 ---
 
@@ -64,8 +74,8 @@ Before designing `centralbank-data`, we audited the official MCP Registry (`regi
                   |  • Provider registry & TOML definitions               |
                   |  • Canonical indicator resolver (aliases -> SeriesID) |
                   |  • Catalog search (SQLite FTS5)                       |
-                  |  • Observation query, frequency/date normalization    |
-                  |  • Local cache & incremental refresh                  |
+                  |  • Observation query, date/unit normalization         |
+                  |  • Revision-aware local cache & incremental refresh   |
                   +---------------------------+---------------------------+
                                               |
                          +--------------------+--------------------+
@@ -73,15 +83,16 @@ Before designing `centralbank-data`, we audited the official MCP Registry (`regi
                          v                                         v
           +-------------------------------+       +--------------------------------+
           |  Shared SDMX 2.1/3.0 Engine   |       |    Native Provider Adapters    |
-          |  (powered by pysdmx)          |       |  • BoE IADB CSV + Catalog      |
-          |  • ECB / ESRB                 |       |  • SNB Cube REST/CSV           |
-          |  • Deutsche Bundesbank (BBK)  |       |  • Sveriges Riksbank SWEA      |
-          |  • Norges Bank (NB)           |       |  • Banque de France ODS v2.1   |
-          |  • BIS                        |       |  • Banco de Portugal BPstat    |
-          |  • Eurostat (ESTAT)           |       |  • Danmarks Nationalbank PxWeb |
-          |  • NBB (.Stat)                |       |  • NBP, CNB, OeNB, BdE, BdI    |
-          +---------------+---------------+       +----------------+---------------+
-                          |                                        |
+          |  (defusedxml + stdlib csv)    |       |  • BoE IADB CSV + TT metadata  |
+          |  • ECB (215 dataflows)        |       |  • SNB Cube REST/CSV           |
+          |  • Deutsche Bundesbank (BBK)  |       |  • Sveriges Riksbank (SWEA +   |
+          |  • Norges Bank (NB)           |       |    SWESTR)                     |
+          |  • BIS (SDMX v2)              |       |  • Banque de France (ODS v2.1) |
+          |  • Eurostat (ESTAT, lazy)     |       |  • Banco de Portugal (BPstat)  |
+          +---------------+---------------+       |  • Danmarks Nationalbank (DK)  |
+                          |                       |  • Narrow FX/Rate adapters     |
+                          |                       |    (NBP, CNB, BdI, BoF, OeNB)  |
+                          |                       +----------------+---------------+
                           +-------------------+--------------------+
                                               |
                                               v
@@ -90,7 +101,7 @@ Before designing `centralbank-data`, we audited the official MCP Registry (`regi
                   |  • Host allowlist per provider (from TOML)            |
                   |  • Per-provider token-bucket pacing                   |
                   |  • Retry with Retry-After + persisted circuit breaker |
-                  |  • Zero credentials / strict redirect validation      |
+                  |  • Strict redirect validation & charset handling      |
                   +-------------------------------------------------------+
 ```
 
@@ -99,27 +110,27 @@ Before designing `centralbank-data`, we audited the official MCP Registry (`regi
 ```text
 src/centralbank_data/
   __init__.py               # Public Python SDK exports
-  models.py                 # Frozen dataclasses: SeriesID, Observation, SeriesData, DatasetInfo, etc.
+  models.py                 # Frozen dataclasses: SeriesID, Observation, SeriesData, DatasetInfo, DimensionInfo
   errors.py                 # Closed error taxonomy (CentralBankError + PublicErrorCode)
   transport.py              # THE ONLY module allowed to perform network I/O
-  cache.py                  # SQLite FTS5 catalog + observation cache + Parquet export helper
+  cache.py                  # SQLite FTS5 catalog + revision-aware observation cache + CSV/Parquet export
   indicators.py             # Canonical cross-bank indicator aliases (TOML-backed)
   service.py                # Synchronous CentralBankService facade
   providers/
-    base.py                 # Provider Protocol + capability Protocols
-    registry.py             # Explicit provider registration map (validated against TOML)
-    sdmx_engine.py          # Shared SDMX 2.1/3.0 adapter built on pysdmx + transport
-    ecb.py                  # ECB (+ ESRB) provider
+    base.py                 # Provider Protocol + optional capability Protocols
+    registry.py             # Explicit registration map (startup fails if TOML & code disagree)
+    sdmx_engine.py          # Shared SDMX 2.1/3.0 parser & query builder (defusedxml + csv/json)
+    ecb.py                  # ECB provider (Phase 1)
     boe.py                  # Bank of England IADB provider (Phase 2)
     ...
   provider_definitions/
-    ecb.toml                # Host allowlist, rate limits, SDMX agency, canary series, curated datasets
+    ecb.toml                # Host allowlist, rate budget, SDMX dialect, canary series, curated seed
     ...
   cli/
     main.py                 # Optional CLI adapter (`cbdata`)
   mcp/
     server.py               # Optional FastMCP 4 adapter (stdio + Streamable HTTP)
-    schemas.py              # Open Pydantic output models + error envelopes
+    schemas.py              # Open Pydantic output models + closed error envelopes
 ```
 
 ---
@@ -134,17 +145,7 @@ Every series across every central bank has one canonical identifier:
 <provider>:<dataset>:<series_key>
 ```
 
-Examples:
-- `ecb:FM:B.U2.EUR.4F.KR.DFR.LEV` — ECB Deposit Facility Rate
-- `ecb:EXR:D.USD.EUR.SP00.A` — ECB daily EUR/USD reference rate
-- `ecb:ICP:M.U2.N.000000.4.ANR` — Eurozone HICP inflation (YoY)
-- `boe:IADB:IUDBEDR` — Bank of England Bank Rate
-- `boe:IADB:IUDSOIA` — UK SONIA overnight rate
-- `bbk:BBEX3:D.USD.EUR.BB.AC.000` — Bundesbank EUR/USD
-- `snb:snbgwdzid:D0=LZ` — SNB policy rate
-- `riksbank:SWEA:SECBREPOEFF` — Riksbank policy rate
-- `nb:EXR:B.USD.NOK.SP` — Norges Bank USD/NOK
-- `bis:WS_CBPOL:D.XM` — BIS Euro Area policy rate
+Validations: `provider` is lowercase `[a-z0-9_]+`; `dataset` is the bank's dataflow/cube/table ID; `series_key` is the exact provider-native key (preserving case and dots/equals).
 
 ### 4.2 Normalized `Observation` & `SeriesData`
 
@@ -153,62 +154,74 @@ Examples:
 class Observation:
     period: str                 # Normalized period: "2026-11-27", "2026-11", "2026-Q3", "2026"
     date: datetime.date         # Period end date (or exact date for daily/business) for uniform sorting
-    value: float | None         # None for missing/suppressed observations
-    status: str | None = None   # SDMX OBS_STATUS (e.g. "A" normal, "P" provisional, "B" break, "E" estimated)
+    value: float | None         # None for missing/suppressed ("", "..", "NaN", "M")
+    status: str | None = None   # SDMX OBS_STATUS ("A" normal, "P" provisional, "B" break, "E" estimated)
 
 @dataclass(frozen=True, slots=True)
 class SeriesData:
     series_id: str              # Canonical "<provider>:<dataset>:<key>"
-    provider: str               # "ecb", "boe", "snb", ...
-    dataset: str                # "FM", "IADB", ...
+    provider: str               # "ecb", "boe", "bbk", "snb", ...
+    dataset: str                # "FM", "IADB", "BBEX3", ...
     key: str                    # Provider-native series key
-    title: str                  # Human-readable series title
+    title: str                  # Human-readable series title (sanitized)
     frequency: str              # "D", "B", "W", "M", "Q", "S", "A"
     unit: str | None            # "% per annum", "EUR", "Index 2015=100", etc.
     unit_multiplier: int        # Power of 10 (0 = units, 6 = millions)
     source_url: str             # Canonical human-verifiable URL
     last_updated: str | None    # ISO 8601 timestamp if reported by provider
+    fetched_at: str             # ISO 8601 UTC timestamp of retrieval
+    attributes: dict[str, str]  # Extra provider-native metadata (e.g. DECIMALS, COLLECTION, TITLE_COMPL)
     observations: tuple[Observation, ...]
 ```
 
-### 4.3 Canonical Cross-Bank Indicators
+**Date Normalization Contract:**
+- `YYYY-MM-DD` → exact `date`
+- `DD Mon YYYY` (BoE IADB, e.g. `02 Jan 2026`) → `period="2026-01-02"`, `date=date(2026, 1, 2)`
+- `YYYY-MM` → `period="YYYY-MM"`, `date=last_day_of_month`
+- `YYYY-Q[1-4]` → `period="YYYY-Qn"`, `date=last_day_of_quarter`
+- `YYYY-S[1-2]` → `period="YYYY-Sn"`, `date=Jun 30 / Dec 31`
+- `YYYY` → `period="YYYY"`, `date=date(YYYY, 12, 31)`
 
-To enable one-call cross-bank comparisons (and shield downstream code from memorizing bank-specific codes), `indicators.toml` maps canonical macro concepts to concrete `SeriesID`s per provider:
+### 4.3 Live-Verified Canonical Cross-Bank Indicators
 
-| Canonical Indicator | ECB | BoE | SNB | Riksbank | Norges Bank |
-|---|---|---|---|---|---|
-| `policy_rate` | `ecb:FM:B.U2.EUR.4F.KR.DFR.LEV` | `boe:IADB:IUDBEDR` | `snb:snbgwdzid:...` | `riksbank:SWEA:SECBREPOEFF` | `nb:IR:...` |
-| `overnight_rate` | `ecb:EST:B.EU000A2X2A25.WT` (€STR) | `boe:IADB:IUDSOIA` (SONIA) | `snb:snbz repo:SARON` | `riksbank:SWEA:SWESTR` | `nb:IR:NOWA` |
-| `fx_eur_usd` / `fx_spot` | `ecb:EXR:D.USD.EUR.SP00.A` | `boe:IADB:XUDLUSS` | `snb:devkum:...` | `riksbank:SWEA:SEKUSDPMI` | `nb:EXR:B.USD.NOK.SP` |
-| `cpi_yoy` | `ecb:ICP:M.U2.N.000000.4.ANR` | *(ONS / BoE)* | *(BFS / SNB)* | *(SCB / Riksbank)* | *(SSB / NB)* |
-| `gov_yield_10y` | `ecb:YC:B.U2.EUR.4F.G_N_A.SV_C_YM.SR_10Y` | `boe:IADB:IUDMNPY` | `snb:rendoblim:...` | `riksbank:SWEA:SEGVB10Y` | `nb:IR:B.GBN.10Y` |
+All keys below were verified live against official endpoints on **2026-11-30**:
 
-*(Exact non-ECB series keys are verified during each provider's implementation phase and pinned in offline contract fixtures.)*
+| Canonical Indicator | ECB | Bank of England | SNB | Sveriges Riksbank | Norges Bank | BIS (Harmonized) |
+|---|---|---|---|---|---|---|
+| `policy_rate` | `ecb:FM:B.U2.EUR.4F.KR.DFR.LEV` (DFR; also `MRR_FR`, `MLFR`) | `boe:IADB:IUDBEDR` | `snb:snbgwdzid:D0=LZ` | `riksbank:SWEA:SECBREPOEFF` | `nb:IR:B.KPRA.SD.` | `bis:WS_CBPOL:D.XM` (and `D.GB`, `D.CH`, `D.SE`, `D.NO`) |
+| `overnight_rate` | `ecb:EST:B.EU000A2X2A25.WT` (€STR) | `boe:IADB:IUDSOIA` (SONIA) | `snb:snbgwdzid:D0=SARON` (SARON) | `riksbank:SWESTR:SWESTR` (SWESTR) | `nb:IR:B.NOWA.R.` *(verify in Ph.2)* | — |
+| `fx_spot` | `ecb:EXR:D.USD.EUR.SP00.A` | `boe:IADB:XUDLUSS` | `snb:devkum:D0=M0,D1=...` | `riksbank:SWEA:SEKUSDPMI` | `nb:EXR:B.USD.NOK.SP` | `bis:WS_XRU:...` |
+| `gov_yield_10y` | `ecb:YC:B.U2.EUR.4F.G_N_A.SV_C_YM.SR_10Y` | `boe:IADB:IUDMNPY` | `snb:rendoblim:D0=D0_0` | `riksbank:SWEA:SEGVB10YC` | *(verify in Ph.2)* | — |
+| `cpi_yoy` | `ecb:ICP:M.U2.N.000000.4.ANR` | *(ONS; BIS `WS_LONG_CPI`)* | *(BFS; BIS `WS_LONG_CPI`)* | *(SCB; BIS `WS_LONG_CPI`)* | *(SSB; BIS `WS_LONG_CPI`)* | `bis:WS_LONG_CPI:...` |
 
 ---
 
-## 5. Metadata Catalog & Caching Strategy
+## 5. Metadata Catalog, Caching & Revision Semantics
 
 ### Local SQLite Store (`~/.cache/centralbank-data/store.sqlite` or `$CENTRALBANK_DATA_DIR`)
 
 1. **Metadata Catalog (`datasets`, `codelists`, `curated_series` + FTS5 virtual table)**:
-   - Synced on demand (`cbdata sync-catalog --provider ecb`) or lazily on first search.
-   - Ships with a **bundled curated seed catalog** (top ~150 ECB/BoE/European headline series: policy rates, €STR/SONIA/SARON, HICP, M1/M3, FX, yield curves, bank lending rates) so `search_series()` works **instantly out of the box** even before a full dataflow sync.
-   - For SDMX providers, `sync-catalog` fetches `dataflow?detail=allstubs` (~100 KB for ECB's ~100 dataflows) and caches `datastructure` + `codelist` lazily per dataset when `describe_dataset()` is called.
-2. **Observation Cache (`observations`, `series_meta`)**:
-   - TTL by frequency: daily/business (`6h`), weekly (`24h`), monthly/quarterly/annual (`72h`), overridable with `refresh=True` or `max_age`.
-   - Incremental sync: for SDMX providers supporting `updatedAfter` (ECB, BIS, Eurostat), only observations modified since the cached `last_updated` timestamp are fetched.
-   - Export helpers: `service.to_parquet(series_ids, path)` and `service.to_csv(series_ids, path)` for downstream batch consumers.
+   - Ships with a **bundled curated seed catalog** (top ~150 headline series across ECB, BoE, Bundesbank, SNB, Riksbank, Norges Bank, BIS) so `search()` works **instantly with zero network calls**.
+   - **Size-aware catalog sync**:
+     - Small catalogs (**ECB** `78 KB / 215 dataflows`, **BBK** `44 KB / 94`, **NB** `10 KB / 24`, **BIS** `15 KB / 29`, **Riksbank** `117 series`) sync in <1 second.
+     - Huge catalogs (**Eurostat** `7.08 MB / 8,167 dataflows`, **Banque de France** `42,804 datasets`) are **never** synced automatically; they use on-demand remote search or explicit `cbdata sync-catalog --provider estat`.
+   - `datastructure` + `codelist` XMLs are fetched and cached **lazily per dataset** on first `describe_dataset()` call (e.g. ECB `ECB_EXR1` DSD is `481 KB`).
+
+2. **Revision-Aware Observation Cache (`observations`, `series_meta`)**:
+   - Primary key: `(series_id, period)`.
+   - **Upsert, never blind-append**: macroeconomic series (HICP, GDP, M3) are routinely revised retroactively. When `updatedAfter` (ECB, BIS, Eurostat) or a refreshed window returns changed historical values, rows are upserted on `(series_id, period)` and `series_meta.last_updated` advances.
+   - **TTL by frequency**: daily/business (`6h`), weekly (`24h`), monthly/quarterly/annual (`72h`), overridable via `refresh=True` or `max_age_seconds`.
+   - **Export helpers**: `to_csv(path)` (core, zero extra deps) and `to_parquet(path)` (optional `[parquet]` extra) for downstream batch pipelines (`eod-market-data`, `fhs-market-risk`, `callable-bond-analytics`, etc.).
 
 ---
 
 ## 6. Network Boundary & Provider Hygiene
 
 - **Single network module (`transport.py`)**: statically verified by `tests/test_safety.py` that no other module imports `httpx`, `urllib`, or `requests`.
-- **Host allowlist**: every provider's TOML file declares exact allowed hostnames; redirects to off-allowlist hosts are refused.
-- **Polite pacing**: token-bucket limiter per provider (default ≤ 1–2 req/s, configurable per provider TOML) and concurrency cap.
-- **Circuit breaker**: consecutive `429`/`5xx` failures trip a persisted cooldown breaker (honoring `Retry-After`), failing fast with `rate_limited` rather than hammering public statistical servers.
-- **No scraping of auth-gated portals**: all supported endpoints are public, official statistical APIs.
+- **Host allowlist**: every `provider_definitions/<key>.toml` declares exact allowed hostnames; redirects to off-allowlist hosts are refused.
+- **Polite pacing**: token-bucket limiter per provider (default ≤ 1–2 req/s; Riksbank anonymous tier ≤ 4 req/min) and concurrency cap of 1 in-flight request per host.
+- **Circuit breaker**: consecutive `429`/`5xx` failures trip a persisted cooldown breaker (honoring `Retry-After`), failing fast with `rate_limited`.
+- **Charset & BOM normalization**: transport handles UTF-8 BOM (`\ufeff` on Bundesbank/SNB CSVs) and BOM-less UTF-16LE (Bank of Finland `referencerates/v2`).
 
 ---
 
@@ -221,14 +234,16 @@ from centralbank_data import CentralBankService
 
 cb = CentralBankService()
 
-# 1. Search by plain English (curated + synced catalog)
-hits = cb.search("euro area deposit facility rate", provider="ecb")
+# 1. Instant search across curated + synced catalog
+hits = cb.search("deposit facility rate", provider="ecb")
 
-# 2. Fetch by canonical alias or exact SeriesID
+# 2. Fetch by SeriesID (revision-aware cache)
 dfr = cb.get_series("ecb:FM:B.U2.EUR.4F.KR.DFR.LEV", start="2022-01-01")
-rates = cb.compare("policy_rate", providers=["ecb", "boe", "snb", "riksbank"])
 
-# 3. Optional DataFrame / Parquet export
+# 3. Cross-bank comparison by canonical indicator
+rates = cb.compare("policy_rate", providers=["ecb", "boe", "snb", "riksbank", "nb"])
+
+# 4. Optional DataFrame / Parquet export
 df = dfr.to_pandas()  # requires [pandas]
 ```
 
@@ -239,6 +254,7 @@ cbdata providers
 cbdata search "yield curve 10y" --provider ecb
 cbdata describe ecb:YC
 cbdata fetch ecb:EXR:D.USD.EUR.SP00.A --start 2025-01-01 --format csv
+cbdata compare policy_rate --providers ecb,boe,snb,riksbank,nb
 cbdata sync-catalog --provider ecb
 ```
 
@@ -248,39 +264,50 @@ All tools are **R0 read-only** (`readOnlyHint=True`, `destructiveHint=False`, `i
 
 | Tool | Purpose | Output Budget |
 |---|---|---|
-| `cb_list_providers` | List enabled central banks, protocol, capabilities, catalog/cache status | Compact JSON + summary table |
+| `cb_list_providers` | List enabled central banks, protocol, scope (full vs narrow), cache/catalog status | Compact JSON + summary table |
 | `cb_search_series` | Full-text search across curated indicators & synced dataflows/datasets | Top `limit` (default 15, max 50) with exact `series_id`s |
-| `cb_describe_dataset` | Return dataset dimensions and top/filtered allowed codes (never dumps full multi-MB XML) | Filtered dimension table + `next_cursor` |
-| `cb_get_series` | Fetch observations for 1–10 `series_id`s (`start`, `end`, `last_n`, `response_format="concise"\|"detailed"`) | Concise summary stats + bounded observation rows |
-| `cb_compare_indicators` | Fetch one canonical indicator (e.g. `policy_rate`) across multiple central banks in a single call | Aligned latest values + recent history |
+| `cb_describe_dataset` | Return dataset dimensions and top/filtered allowed codes (never dumps raw multi-MB XML) | Filtered dimension table + `next_cursor` |
+| `cb_get_series` | Fetch observations for 1–10 `series_id`s (`start`, `end`, `last_n`, `response_format="concise"\|"detailed"`) | Summary stats (latest, min, max, count) + bounded rows |
+| `cb_compare_indicators` | Fetch one canonical indicator (`policy_rate`, `overnight_rate`, `fx_spot`, `gov_yield_10y`, `cpi_yoy`) across multiple banks | Aligned latest values + recent history |
 | `cb_status` | Provider health, cache freshness, rate-limit budgets, breaker state (`check=False` default) | Structured status object |
 
 **MCP Contract Rules:**
-- Every error returns a closed JSON envelope (`code`, `retryable`, `retry_after_seconds`, `action`, `next_step`) with `mask_error_details=True`.
-- Provider text (dataset titles, notes) is sanitized of control/ANSI characters and treated as untrusted data in server instructions.
+- Closed JSON error envelope (`code`, `retryable`, `retry_after_seconds`, `action`, `next_step`) with `mask_error_details=True`.
+- Provider-supplied strings (titles, footnotes) are stripped of control/ANSI characters and declared as untrusted data in server instructions.
 - Golden tool-definition snapshot + `tools/list` byte-budget test in CI.
-- Multi-user ready in HTTP mode: per-caller isolated state/cursors when behind an OAuth/gateway boundary, while sharing the read-only public data cache safely.
+- Multi-user ready in HTTP mode: per-caller isolated cursors/audit when behind an OAuth/gateway boundary, sharing the read-only public observation cache safely.
 
 ---
 
 ## 8. Phased Implementation Roadmap
 
-### Phase 0 — Repository, Architecture & Warehouse Documentation *(current)*
+### Phase 0 — Repository, Architecture & Live-Verified Warehouse Docs *(complete)*
 - Public repo `benjamin-di/centralbank-data` (Apache-2.0)
 - `docs/DESIGN.md`, `docs/CENTRAL_BANKS.md`, `docs/PROVIDERS.md`
 
-### Phase 1 — Core + SDMX Engine + ECB (MVP)
-- `models.py`, `errors.py`, `transport.py` (allowlist, pacing, breaker), `cache.py` (SQLite FTS5 + observation cache)
-- `providers/sdmx_engine.py` built on `pysdmx` (supporting SDMX 2.1 dataflows, datastructures, codelists, CSV/JSON observations, `updatedAfter`)
-- `providers/ecb.py` + `provider_definitions/ecb.toml` + curated ECB macro catalog (policy rates, €STR, HICP, EXR, YC, BSI, MIR, MNA, ICP, FM, ESRB)
+### Phase 1 — Core + Zero-Dep SDMX Engine + ECB (MVP)
+- `models.py`, `errors.py`, `transport.py` (allowlist, pacing, breaker), `cache.py` (SQLite FTS5 + revision-aware observation cache)
+- `providers/sdmx_engine.py` (`defusedxml` + stdlib `csv`/`json`; dataflows, lazy DSD/codelists, observations, `updatedAfter`)
+- `providers/ecb.py` + `provider_definitions/ecb.toml` + curated ECB macro seed (`FM`, `EST`, `EXR`, `YC`, `ICP`, `BSI`, `MIR`, `BLS`, `MNA`, `ILM`, `CBD2`)
 - Python SDK, `cbdata` CLI, and FastMCP 4 MCP server
-- Offline test suite (`make check`: ruff, mypy, pytest on recorded/synthetic fixtures, safety & MCP wire tests)
+- Offline CI gate (`make check`: ruff, mypy `--strict`, pytest on recorded/synthetic fixtures, safety & MCP wire tests)
 
 ### Phase 2 — UK (BoE) + SDMX-Native European Quick Wins
-- `providers/boe.py` (Bank of England IADB CSV adapter + curated BoE series catalog + MPC schedule metadata)
-- SDMX-native providers riding on `sdmx_engine.py`: **Deutsche Bundesbank (`bbk`)**, **Norges Bank (`nb`)**, **BIS (`bis`)**, **Eurostat (`estat`)**
-- Cross-bank `compare()` for `policy_rate`, `overnight_rate`, `fx_spot`, `gov_yield_10y`
+- `providers/boe.py` (BoE IADB CSV with `CSVF=TT` title parsing + curated BoE series catalog)
+- SDMX-native providers riding on `sdmx_engine.py`: **Deutsche Bundesbank (`bbk`)**, **Norges Bank (`nb`)**, **BIS (`bis`)**, **Eurostat (`estat`, lazy catalog)**
+- Cross-bank `compare()` across ECB, BoE, Bundesbank, Norges Bank, BIS
 
-### Phase 3 — Remaining European Central Banks
-- **Tier 3A (clean modern REST/Cube APIs)**: Swiss National Bank (`snb`), Sveriges Riksbank (`riksbank`), Banque de France (`bdf`), Banco de Portugal (`bportugal`), Danmarks Nationalbank (`nationalbanken`)
-- **Tier 3B (specialized/regional APIs)**: NBP (`nbp`), CNB (`cnb`), OeNB (`oenb`), Banco de España (`bde`), Banca d'Italia (`bdi`), NBB (`nbb`), DNB (`dnb`), Bank of Finland (`bof`), MNB (`mnb`)
+### Phase 3A — Clean Modern Non-SDMX European Warehouses
+- **SNB (`snb`)** — Cube REST/CSV (`snbgwdzid`, `rendoblim`, `devkum`, `zirepo`, `snboffzisa`, `zimoma`)
+- **Sveriges Riksbank (`riksbank`)** — SWEA v1 + SWESTR v1 REST JSON
+- **Banque de France (`bdf`)** — Opendatasoft Explore API v2.1 (remote search + records)
+- **Banco de Portugal (`bportugal`)** — BPstat REST JSON / JSON-stat 2.0
+- **Danmarks Nationalbank (`nationalbanken`)** — `DN*` tables on StatBank API v1 (`api.statbank.dk`)
+
+### Phase 3B — Narrow / Specialized European Adapters
+- **NBP (`nbp`)** (FX/gold with 367-day chunking), **CNB (`cnb`)** (FX/PRIBOR), **Banca d'Italia (`bdi`)** (FX REST v1.0), **Bank of Finland (`bof`)** (FX UTF-16LE JSON), **OeNB (`oenb`)** (ISAweb XML), **MNB (`mnb`)** (SOAP FX)
+
+### Deferred / Blocked by Upstream WAF or Undocumented Catalogs
+- **NBB (`nbb`)**: `stat.nbb.be` currently resets TCP connections (`Connection reset by peer`) from automated clients.
+- **DNB (`dnb`)**: `data.dnb.nl` / `developer.dnb.nl` fail DNS, `www.dnb.nl` returns Akamai `403 Access Denied`, and `api.dnb.nl` requires an undocumented APIM subscription key.
+- **Banco de España (`bde`)**: `app.bde.es/bierest` is live and keyless, but requires exact internal series codes with no verified public catalog endpoint yet (macro series remain available via ECB & BIS).

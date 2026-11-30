@@ -30,8 +30,8 @@ classifiers = [
     "Programming Language :: Python :: 3.13",
 ]
 dependencies = [
+    "defusedxml>=0.7.1",
     "httpx[http2]>=0.28.0",
-    "pysdmx>=1.23.0",
 ]
 
 [project.optional-dependencies]
