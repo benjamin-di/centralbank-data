@@ -13,7 +13,7 @@ from centralbank_data.errors import CentralBankError, ErrorCode
 
 MAX_RESPONSE_BYTES = 16 * 1024 * 1024  # 16 MiB decoded streaming cap
 MAX_REDIRECT_HOPS = 5
-DEFAULT_USER_AGENT = "centralbank-data/0.3.0 (+https://github.com/benjamin-di/centralbank-data)"
+DEFAULT_USER_AGENT = "centralbank-data/0.3.1 (+https://github.com/benjamin-di/centralbank-data)"
 
 
 @dataclass(frozen=True, slots=True)

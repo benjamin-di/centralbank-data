@@ -1,0 +1,14 @@
+.git
+.github
+.venv
+.pytest_cache
+.mypy_cache
+.ruff_cache
+__pycache__
+dist
+tests
+docs
+*.db
+*.db-wal
+*.db-shm
+junit-python.xml

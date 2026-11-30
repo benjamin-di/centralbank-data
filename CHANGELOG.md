@@ -2,6 +2,12 @@
 
 All notable changes to `centralbank-data` will be documented in this file.
 
+## [0.3.1] - 2026-11-30
+
+### Added
+- Non-root, read-only-rootfs compatible `Dockerfile` (`centralbank-data-mcp --transport http --host 0.0.0.0 --port 8080 --cache-dir /state`) and `.github/workflows/docker.yml` publishing `ghcr.io/benjamin-di/centralbank-data` on tagged releases.
+- Real-wire Streamable HTTP TCP, stdio subprocess, and CLI subprocess E2E suite (`tests/test_e2e.py`).
+
 ## [0.3.0] - 2026-11-30
 
 ### Added
