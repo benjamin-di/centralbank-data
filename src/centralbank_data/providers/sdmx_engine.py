@@ -1,0 +1,484 @@
+"""Zero-bloat SDMX 2.1 XML structure and SDMX-CSV observation engine."""
+
+from __future__ import annotations
+
+import csv
+import datetime
+import io
+from typing import TYPE_CHECKING
+from xml.etree.ElementTree import Element
+
+import defusedxml.ElementTree as ET
+
+from centralbank_data.errors import CentralBankError, ErrorCode
+from centralbank_data.models import (
+    DatasetInfo,
+    DimensionInfo,
+    Observation,
+    SeriesData,
+    SeriesID,
+    normalize_period,
+    sanitize_text,
+)
+from centralbank_data.providers.base import ProviderConfig
+
+if TYPE_CHECKING:
+    from centralbank_data.transport import Transport
+
+_XML_LANG = "{http://www.w3.org/XML/1998/namespace}lang"
+
+
+def _local(tag: str) -> str:
+    return tag.rsplit("}", 1)[-1] if "}" in tag else tag
+
+
+def _pick_en_text(parent: Element, child_local: str) -> str:
+    fallback = ""
+    for child in parent:
+        if _local(child.tag) != child_local:
+            continue
+        text = sanitize_text(child.text)
+        if not text:
+            continue
+        lang = child.attrib.get(_XML_LANG, "")
+        if lang.lower().startswith("en"):
+            return text
+        if not fallback:
+            fallback = text
+    return fallback
+
+
+def parse_dataflows_xml(xml_bytes: bytes, provider: str) -> list[DatasetInfo]:
+    """Parse SDMX 2.1 Structure XML dataflows, preserving `<str:Structure>` DSD references."""
+    try:
+        root = ET.fromstring(xml_bytes)
+    except Exception as exc:
+        raise CentralBankError(
+            ErrorCode.INTERNAL_ERROR,
+            f"Failed to parse SDMX dataflow XML for {provider!r}: {exc}",
+        ) from exc
+
+    datasets: list[DatasetInfo] = []
+    seen: set[str] = set()
+    for el in root.iter():
+        if _local(el.tag) != "Dataflow":
+            continue
+        df_id = el.attrib.get("id", "").strip()
+        if not df_id or df_id in seen:
+            continue
+        seen.add(df_id)
+        agency = el.attrib.get("agencyID", "").strip()
+        version = el.attrib.get("version", "").strip()
+        name = _pick_en_text(el, "Name") or df_id
+        desc = _pick_en_text(el, "Description")
+        struct_id = ""
+        struct_agency = ""
+        for sub in el.iter():
+            if _local(sub.tag) == "Ref" and sub.attrib.get("class") == "DataStructure":
+                struct_id = sub.attrib.get("id", "").strip()
+                struct_agency = sub.attrib.get("agencyID", agency).strip()
+                break
+        datasets.append(
+            DatasetInfo(
+                provider=provider,
+                dataset_id=df_id,
+                agency_id=agency,
+                name=name,
+                version=version,
+                structure_id=struct_id,
+                structure_agency=struct_agency,
+                description=desc,
+            )
+        )
+    datasets.sort(key=lambda d: d.dataset_id)
+    return datasets
+
+
+def parse_dsd_xml(
+    xml_bytes: bytes,
+    *,
+    code_filter: str | None = None,
+    limit: int = 50,
+    offset: int = 0,
+) -> tuple[list[DimensionInfo], int]:
+    """Parse SDMX 2.1 DataStructure + referenced Codelists XML into DimensionInfo list."""
+    try:
+        root = ET.fromstring(xml_bytes)
+    except Exception as exc:
+        raise CentralBankError(
+            ErrorCode.INTERNAL_ERROR,
+            f"Failed to parse SDMX DSD XML: {exc}",
+        ) from exc
+
+    # 1. Collect all codelists: id -> [(code_id, code_name)]
+    codelists: dict[str, list[tuple[str, str]]] = {}
+    for el in root.iter():
+        if _local(el.tag) != "Codelist":
+            continue
+        cl_id = el.attrib.get("id", "").strip()
+        if not cl_id:
+            continue
+        items: list[tuple[str, str]] = []
+        for child in el:
+            if _local(child.tag) == "Code":
+                cid = child.attrib.get("id", "").strip()
+                cname = _pick_en_text(child, "Name") or cid
+                if cid:
+                    items.append((cid, cname))
+        codelists[cl_id] = items
+
+    # 2. Collect concept names: concept_id -> name
+    concepts: dict[str, str] = {}
+    for el in root.iter():
+        if _local(el.tag) == "Concept":
+            cid = el.attrib.get("id", "").strip()
+            cname = _pick_en_text(el, "Name")
+            if cid and cname:
+                concepts[cid] = cname
+
+    # 3. Parse Dimensions in position order
+    needle = code_filter.lower().strip() if code_filter else None
+    dims: list[DimensionInfo] = []
+    max_remaining = 0
+
+    for el in root.iter():
+        if _local(el.tag) != "Dimension":
+            continue
+        dim_id = el.attrib.get("id", "").strip()
+        if not dim_id:
+            continue
+        pos_raw = el.attrib.get("position", "0")
+        pos = int(pos_raw) if pos_raw.isdigit() else len(dims) + 1
+        cl_id = ""
+        concept_id = dim_id
+        for sub in el.iter():
+            if _local(sub.tag) == "Ref":
+                cls_attr = sub.attrib.get("class", "")
+                if cls_attr == "Codelist":
+                    cl_id = sub.attrib.get("id", "").strip()
+                elif cls_attr == "Concept":
+                    concept_id = sub.attrib.get("id", dim_id).strip()
+        all_codes = codelists.get(cl_id, [])
+        if needle:
+            filtered = [(c, n) for c, n in all_codes if needle in c.lower() or needle in n.lower()]
+        else:
+            filtered = all_codes
+        total = len(filtered)
+        page = filtered[offset : offset + limit]
+        if offset + limit < total:
+            max_remaining = max(max_remaining, total - (offset + limit))
+        dims.append(
+            DimensionInfo(
+                dimension_id=dim_id,
+                position=pos,
+                name=concepts.get(concept_id, dim_id),
+                codelist_id=cl_id,
+                codes=tuple(page),
+                total_codes=total,
+            )
+        )
+
+    dims.sort(key=lambda d: d.position)
+    return dims, max_remaining
+
+
+def _first_present(row: dict[str, str], candidates: tuple[str, ...]) -> str | None:
+    for col in candidates:
+        val = row.get(col)
+        if val is not None and val.strip() != "":
+            return val.strip()
+    return None
+
+
+def parse_sdmx_csv(
+    csv_text: str,
+    *,
+    config: ProviderConfig,
+    dataset: str,
+    expected_key: str | None,
+    source_url: str,
+    last_updated: str | None,
+    fetched_at: str,
+    curated_title: str | None = None,
+) -> list[SeriesData]:
+    """Parse an SDMX-CSV response into one or more normalized SeriesData objects."""
+    stripped = csv_text.lstrip("\ufeff").strip()
+    if not stripped:
+        if expected_key is None:
+            return []
+        return [
+            SeriesData(
+                series_id=f"{config.key}:{dataset}:{expected_key}",
+                provider=config.key,
+                dataset=dataset,
+                key=expected_key,
+                title=curated_title or expected_key,
+                frequency=expected_key.split(".", 1)[0].upper() if "." in expected_key else "D",
+                unit=None,
+                unit_multiplier=0,
+                source_url=source_url,
+                last_updated=last_updated,
+                fetched_at=fetched_at,
+                observations=(),
+            )
+        ]
+
+    reader = csv.DictReader(io.StringIO(stripped), delimiter=config.delimiter)
+    col_map = config.column_map
+    key_cols = col_map.get("key", ("KEY",))
+    period_cols = col_map.get("period", ("TIME_PERIOD",))
+    value_cols = col_map.get("value", ("OBS_VALUE",))
+    status_cols = col_map.get("status", ("OBS_STATUS", "OBS_FLAG"))
+    unit_cols = col_map.get("unit", ("UNIT", "UNIT_MEASURE"))
+    unit_mult_cols = col_map.get("unit_mult", ("UNIT_MULT",))
+    title_cols = col_map.get("title", ("TITLE", "TITLE_COMPL"))
+    freq_cols = col_map.get("freq", ("FREQ", "freq"))
+
+    grouped: dict[str, list[dict[str, str]]] = {}
+    for row in reader:
+        if not row:
+            continue
+        raw_period = _first_present(row, period_cols)
+        if not raw_period:
+            continue
+        if expected_key is not None:
+            s_key = expected_key
+        else:
+            raw_key = _first_present(row, key_cols) or ""
+            # ECB KEY column is "<DATAFLOW>.<SERIES_KEY>", strip leading "<DATAFLOW>."
+            prefix = f"{dataset}."
+            s_key = raw_key.removeprefix(prefix)
+            if not s_key:
+                continue
+        grouped.setdefault(s_key, []).append(row)
+
+    results: list[SeriesData] = []
+    for s_key, rows in grouped.items():
+        first = rows[0]
+        freq = (
+            _first_present(first, freq_cols) or (s_key.split(".", 1)[0] if "." in s_key else "D")
+        ).upper()
+        raw_title = _first_present(first, title_cols)
+        title = curated_title or sanitize_text(raw_title) or s_key
+        unit = _first_present(first, unit_cols)
+        mult_raw = _first_present(first, unit_mult_cols)
+        unit_mult = int(mult_raw) if mult_raw and mult_raw.lstrip("-").isdigit() else 0
+
+        attrs: dict[str, str] = {}
+        for attr_col in ("DECIMALS", "COLLECTION", "TITLE_COMPL"):
+            v = first.get(attr_col)
+            if v is not None and v.strip():
+                attrs[attr_col] = sanitize_text(v)
+
+        obs_list: list[Observation] = []
+        for row in rows:
+            raw_period = _first_present(row, period_cols)
+            if not raw_period:
+                continue
+            period, dt = normalize_period(raw_period, freq)
+            raw_val = _first_present(row, value_cols)
+            val: float | None
+            if raw_val is None or raw_val in config.missing_tokens:
+                val = None
+            else:
+                try:
+                    val = float(raw_val)
+                except ValueError:
+                    val = None
+            status = _first_present(row, status_cols)
+            obs_list.append(Observation(period=period, date=dt, value=val, status=status))
+
+        obs_list.sort(key=lambda o: (o.date, o.period))
+        results.append(
+            SeriesData(
+                series_id=f"{config.key}:{dataset}:{s_key}",
+                provider=config.key,
+                dataset=dataset,
+                key=s_key,
+                title=title,
+                frequency=freq,
+                unit=unit,
+                unit_multiplier=unit_mult,
+                source_url=source_url,
+                last_updated=last_updated,
+                fetched_at=fetched_at,
+                observations=tuple(obs_list),
+                attributes=attrs,
+            )
+        )
+    return results
+
+
+class SdmxEngine:
+    """Shared SDMX 2.1 engine driven by per-provider TOML dialect profiles."""
+
+    def __init__(self, config: ProviderConfig, transport: Transport) -> None:
+        self._config = config
+        self._transport = transport
+        self._seed_titles: dict[str, str] = {
+            f"{s.dataset}:{s.key}": s.title for s in config.seed_series
+        }
+
+    def list_dataflows(self) -> list[DatasetInfo]:
+        url = f"{self._config.base_url.rstrip('/')}/{self._config.dataflow_path.lstrip('/')}"
+        resp = self._transport.get(
+            url,
+            provider=self._config.key,
+            allowed_hosts=self._config.allowed_hosts,
+            headers={"Accept": "application/xml", **self._config.headers},
+        )
+        if resp.status_code != 200:
+            raise CentralBankError(
+                ErrorCode.PROVIDER_UNAVAILABLE,
+                f"Dataflow listing for {self._config.key!r} returned HTTP {resp.status_code}.",
+            )
+        return parse_dataflows_xml(resp.body, self._config.key)
+
+    def describe_dataset(
+        self,
+        dataset_info: DatasetInfo,
+        *,
+        code_filter: str | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> tuple[list[DimensionInfo], int]:
+        if not dataset_info.structure_id:
+            raise CentralBankError(
+                ErrorCode.NOT_FOUND,
+                f"Dataset {dataset_info.dataset_id!r} has no DSD structure reference.",
+            )
+        agency = dataset_info.structure_agency or dataset_info.agency_id
+        path = self._config.dsd_path_template.format(
+            agency=agency,
+            structure_id=dataset_info.structure_id,
+        )
+        url = f"{self._config.base_url.rstrip('/')}/{path.lstrip('/')}"
+        resp = self._transport.get(
+            url,
+            provider=self._config.key,
+            allowed_hosts=self._config.allowed_hosts,
+            headers={"Accept": "application/xml", **self._config.headers},
+            params={"references": "children"},
+        )
+        if resp.status_code == 404:
+            raise CentralBankError(
+                ErrorCode.NOT_FOUND,
+                f"DSD {dataset_info.structure_id!r} not found for {self._config.key!r}.",
+            )
+        if resp.status_code != 200:
+            raise CentralBankError(
+                ErrorCode.PROVIDER_UNAVAILABLE,
+                f"DSD fetch for {self._config.key!r} returned HTTP {resp.status_code}.",
+            )
+        return parse_dsd_xml(resp.body, code_filter=code_filter, limit=limit, offset=offset)
+
+    def _handle_data_status(self, status_code: int, target: str) -> None:
+        if status_code == 404:
+            raise CentralBankError(
+                ErrorCode.NOT_FOUND,
+                f"Series or dataset not found: {target}.",
+            )
+        if status_code == 400:
+            raise CentralBankError(
+                ErrorCode.INVALID_ARGUMENT,
+                f"Invalid series key or dimension count for {target}.",
+            )
+        if status_code != 200:
+            raise CentralBankError(
+                ErrorCode.PROVIDER_UNAVAILABLE,
+                f"Upstream {self._config.key!r} returned HTTP {status_code} for {target}.",
+            )
+
+    def fetch_series(
+        self,
+        series_id: SeriesID,
+        *,
+        if_modified_since: str | None = None,
+    ) -> tuple[SeriesData | None, str | None]:
+        path = self._config.data_path_template.format(
+            dataset=series_id.dataset,
+            key=series_id.key,
+        )
+        url = f"{self._config.base_url.rstrip('/')}/{path.lstrip('/')}"
+        headers = dict(self._config.headers)
+        if if_modified_since:
+            headers["If-Modified-Since"] = if_modified_since
+
+        resp = self._transport.get(
+            url,
+            provider=self._config.key,
+            allowed_hosts=self._config.allowed_hosts,
+            headers=headers,
+            params=dict(self._config.data_format_params),
+        )
+        if resp.status_code == 304:
+            return None, resp.headers.get("last-modified", if_modified_since)
+
+        self._handle_data_status(resp.status_code, str(series_id))
+        last_mod = resp.headers.get("last-modified")
+        fetched_at = datetime.datetime.now(datetime.UTC).isoformat()
+        source_url = self._config.source_url_template.format(
+            dataset=series_id.dataset,
+            key=series_id.key,
+        )
+        curated_title = self._seed_titles.get(f"{series_id.dataset}:{series_id.key}")
+        parsed = parse_sdmx_csv(
+            resp.text(),
+            config=self._config,
+            dataset=series_id.dataset,
+            expected_key=series_id.key,
+            source_url=source_url,
+            last_updated=last_mod,
+            fetched_at=fetched_at,
+            curated_title=curated_title,
+        )
+        if not parsed:
+            raise CentralBankError(
+                ErrorCode.NOT_FOUND, f"No observations returned for {series_id}."
+            )
+        return parsed[0], last_mod
+
+    def select_series(
+        self,
+        dataset: str,
+        key_pattern: str,
+        *,
+        start: datetime.date | None = None,
+        end: datetime.date | None = None,
+        last_n: int | None = None,
+    ) -> list[SeriesData]:
+        if start is None and last_n is None:
+            raise CentralBankError(
+                ErrorCode.INVALID_ARGUMENT,
+                "select() requires either start or last_n to bound response size.",
+            )
+        path = self._config.data_path_template.format(dataset=dataset, key=key_pattern)
+        url = f"{self._config.base_url.rstrip('/')}/{path.lstrip('/')}"
+        params = dict(self._config.data_format_params)
+        if start is not None:
+            params["startPeriod"] = start.isoformat()
+        if end is not None:
+            params["endPeriod"] = end.isoformat()
+        if last_n is not None:
+            params["lastNObservations"] = str(last_n)
+
+        resp = self._transport.get(
+            url,
+            provider=self._config.key,
+            allowed_hosts=self._config.allowed_hosts,
+            headers=dict(self._config.headers),
+            params=params,
+        )
+        self._handle_data_status(resp.status_code, f"{self._config.key}:{dataset}:{key_pattern}")
+        last_mod = resp.headers.get("last-modified")
+        fetched_at = datetime.datetime.now(datetime.UTC).isoformat()
+        source_url = self._config.source_url_template.format(dataset=dataset, key=key_pattern)
+        return parse_sdmx_csv(
+            resp.text(),
+            config=self._config,
+            dataset=dataset,
+            expected_key=None,
+            source_url=source_url,
+            last_updated=last_mod,
+            fetched_at=fetched_at,
+        )

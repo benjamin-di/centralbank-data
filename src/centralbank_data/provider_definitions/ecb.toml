@@ -1,0 +1,260 @@
+# European Central Bank (ECB Data Portal) SDMX 2.1 provider definition.
+# Live-verified 2026-11-30 against https://data-api.ecb.europa.eu/service/
+
+[provider]
+key = "ecb"
+name = "European Central Bank"
+protocol = "sdmx-2.1"
+base_url = "https://data-api.ecb.europa.eu/service"
+allowed_hosts = ["data-api.ecb.europa.eu"]
+lazy_catalog = false
+canary_series_id = "ecb:EXR:D.USD.EUR.SP00.A"
+source_url_template = "https://data.ecb.europa.eu/data/datasets/{dataset}/{dataset}.{key}"
+
+[sdmx]
+# Omit ?detail=allstubs so <str:Structure> DSD references are preserved (~147 KiB XML / 12.6 KiB gzip).
+dataflow_path = "/dataflow/all"
+dsd_path_template = "/datastructure/{agency}/{structure_id}"
+data_path_template = "/data/{dataset}/{key}"
+# Full CSV preserves OBS_STATUS, UNIT/UNIT_MEASURE, UNIT_MULT, and TITLE (~35-44 KiB gzip).
+data_format_params = { format = "csvdata" }
+headers = {}
+delimiter = ","
+has_key_col = true
+missing_tokens = ["", ".", "..", "NaN", "M"]
+
+[column_map]
+key = ["KEY"]
+period = ["TIME_PERIOD"]
+value = ["OBS_VALUE"]
+status = ["OBS_STATUS", "OBS_FLAG"]
+unit = ["UNIT", "UNIT_MEASURE"]
+unit_mult = ["UNIT_MULT"]
+title = ["TITLE", "TITLE_COMPL"]
+freq = ["FREQ", "freq"]
+
+# 28 live-verified curated ECB macro & market seed series (2026-11-30)
+
+[[seed_series]]
+dataset = "FM"
+key = "D.U2.EUR.4F.KR.DFR.LEV"
+title = "ECB Deposit Facility Rate (daily rate in force)"
+frequency = "D"
+unit = "PCPA"
+max_age_days = 10
+
+[[seed_series]]
+dataset = "FM"
+key = "D.U2.EUR.4F.KR.MRR_FR.LEV"
+title = "ECB Main Refinancing Operations Fixed Rate (daily)"
+frequency = "D"
+unit = "PCPA"
+max_age_days = 10
+
+[[seed_series]]
+dataset = "FM"
+key = "D.U2.EUR.4F.KR.MLFR.LEV"
+title = "ECB Marginal Lending Facility Rate (daily)"
+frequency = "D"
+unit = "PCPA"
+max_age_days = 10
+
+[[seed_series]]
+dataset = "EST"
+key = "B.EU000A2X2A25.WT"
+title = "Euro Short-Term Rate (€STR, volume-weighted trimmed mean)"
+frequency = "B"
+unit = "PCPA"
+max_age_days = 10
+
+[[seed_series]]
+dataset = "FM"
+key = "M.U2.EUR.RT.MM.EURIBOR3MD_.HSTA"
+title = "EURIBOR 3-month (monthly average)"
+frequency = "M"
+unit = "PCPA"
+max_age_days = 75
+
+[[seed_series]]
+dataset = "FM"
+key = "M.U2.EUR.RT.MM.EURIBOR1YD_.HSTA"
+title = "EURIBOR 12-month (monthly average)"
+frequency = "M"
+unit = "PCPA"
+max_age_days = 75
+
+[[seed_series]]
+dataset = "EXR"
+key = "D.USD.EUR.SP00.A"
+title = "EUR/USD ECB reference exchange rate (daily)"
+frequency = "D"
+unit = "USD"
+max_age_days = 10
+
+[[seed_series]]
+dataset = "EXR"
+key = "D.GBP.EUR.SP00.A"
+title = "EUR/GBP ECB reference exchange rate (daily)"
+frequency = "D"
+unit = "GBP"
+max_age_days = 10
+
+[[seed_series]]
+dataset = "EXR"
+key = "D.CHF.EUR.SP00.A"
+title = "EUR/CHF ECB reference exchange rate (daily)"
+frequency = "D"
+unit = "CHF"
+max_age_days = 10
+
+[[seed_series]]
+dataset = "EXR"
+key = "D.JPY.EUR.SP00.A"
+title = "EUR/JPY ECB reference exchange rate (daily)"
+frequency = "D"
+unit = "JPY"
+max_age_days = 10
+
+[[seed_series]]
+dataset = "EXR"
+key = "D.CNY.EUR.SP00.A"
+title = "EUR/CNY ECB reference exchange rate (daily)"
+frequency = "D"
+unit = "CNY"
+max_age_days = 10
+
+[[seed_series]]
+dataset = "EXR"
+key = "D.SEK.EUR.SP00.A"
+title = "EUR/SEK ECB reference exchange rate (daily)"
+frequency = "D"
+unit = "SEK"
+max_age_days = 10
+
+[[seed_series]]
+dataset = "EXR"
+key = "D.NOK.EUR.SP00.A"
+title = "EUR/NOK ECB reference exchange rate (daily)"
+frequency = "D"
+unit = "NOK"
+max_age_days = 10
+
+[[seed_series]]
+dataset = "EXR"
+key = "D.DKK.EUR.SP00.A"
+title = "EUR/DKK ECB reference exchange rate (daily)"
+frequency = "D"
+unit = "DKK"
+max_age_days = 10
+
+[[seed_series]]
+dataset = "YC"
+key = "B.U2.EUR.4F.G_N_A.SV_C_YM.SR_1Y"
+title = "Euro Area AAA 1-year government bond spot yield"
+frequency = "B"
+unit = "PCPA"
+max_age_days = 10
+
+[[seed_series]]
+dataset = "YC"
+key = "B.U2.EUR.4F.G_N_A.SV_C_YM.SR_2Y"
+title = "Euro Area AAA 2-year government bond spot yield"
+frequency = "B"
+unit = "PCPA"
+max_age_days = 10
+
+[[seed_series]]
+dataset = "YC"
+key = "B.U2.EUR.4F.G_N_A.SV_C_YM.SR_5Y"
+title = "Euro Area AAA 5-year government bond spot yield"
+frequency = "B"
+unit = "PCPA"
+max_age_days = 10
+
+[[seed_series]]
+dataset = "YC"
+key = "B.U2.EUR.4F.G_N_A.SV_C_YM.SR_10Y"
+title = "Euro Area AAA 10-year government bond spot yield"
+frequency = "B"
+unit = "PCPA"
+max_age_days = 10
+
+[[seed_series]]
+dataset = "YC"
+key = "B.U2.EUR.4F.G_N_A.SV_C_YM.SR_30Y"
+title = "Euro Area AAA 30-year government bond spot yield"
+frequency = "B"
+unit = "PCPA"
+max_age_days = 10
+
+[[seed_series]]
+dataset = "HICP"
+key = "M.U2.N.000000.4D0.ANR"
+title = "Euro Area HICP headline inflation (annual rate of change)"
+frequency = "M"
+unit = "PCCH"
+max_age_days = 75
+
+[[seed_series]]
+dataset = "HICP"
+key = "M.U2.N.XEF000.4D0.ANR"
+title = "Euro Area HICP core inflation excluding energy and food (YoY)"
+frequency = "M"
+unit = "PCCH"
+max_age_days = 75
+
+[[seed_series]]
+dataset = "HICP"
+key = "M.DE.N.000000.4D0.ANR"
+title = "Germany HICP headline inflation (annual rate of change)"
+frequency = "M"
+unit = "PCCH"
+max_age_days = 75
+
+[[seed_series]]
+dataset = "HICP"
+key = "M.FR.N.000000.4D0.ANR"
+title = "France HICP headline inflation (annual rate of change)"
+frequency = "M"
+unit = "PCCH"
+max_age_days = 75
+
+[[seed_series]]
+dataset = "BSI"
+key = "M.U2.Y.V.M30.X.1.U2.2300.Z01.E"
+title = "Euro Area M3 broad money stock (EUR millions)"
+frequency = "M"
+unit = "EUR"
+max_age_days = 75
+
+[[seed_series]]
+dataset = "BSI"
+key = "M.U2.Y.V.M30.X.I.U2.2300.Z01.A"
+title = "Euro Area M3 broad money annual growth rate"
+frequency = "M"
+unit = "PCCH"
+max_age_days = 75
+
+[[seed_series]]
+dataset = "BSI"
+key = "M.U2.Y.V.M10.X.I.U2.2300.Z01.A"
+title = "Euro Area M1 narrow money annual growth rate"
+frequency = "M"
+unit = "PCCH"
+max_age_days = 75
+
+[[seed_series]]
+dataset = "MIR"
+key = "M.U2.B.A2C.AM.R.A.2250.EUR.N"
+title = "Euro Area household mortgage lending rate (new business)"
+frequency = "M"
+unit = "PCPA"
+max_age_days = 75
+
+[[seed_series]]
+dataset = "MIR"
+key = "M.U2.B.A2A.A.R.A.2240.EUR.N"
+title = "Euro Area non-financial corporation loan rate (new business)"
+frequency = "M"
+unit = "PCPA"
+max_age_days = 75

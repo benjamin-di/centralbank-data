@@ -4,7 +4,31 @@ Unified **Python SDK**, **CLI**, **local metadata catalog & cache**, and **MCP s
 
 `centralbank-data` is built **library-first** with a **2-dependency pure-Python core** (`httpx` + `defusedxml`): downstream Python applications, risk/analytics pipelines, and notebooks can import the core package directly with zero MCP, pandas, pyarrow, or lxml overhead, while AI agents query the exact same normalized service through a compact, read-only MCP surface.
 
-> **Status:** Architecture, warehouse reference, and phased roadmap verified against live endpoints (pre-`0.1.0`). Implementation begins with Phase 1 (core engine, SDMX 2.1 dialect engine, ECB Data Portal, `cbdata` CLI, and 5-tool FastMCP 4 server).
+> **Status:** `v0.1.0` — Phase 1 (core Python SDK, zero-bloat SDMX 2.1 engine, ECB Data Portal with 28 curated macro/market seed series, `cbdata` CLI, and 5-tool FastMCP 4 MCP server) is implemented and verified.
+
+## Quick Start
+
+```bash
+# Core Python SDK + CLI (only httpx + defusedxml, Python >=3.11)
+uv add centralbank-data
+
+# With optional FastMCP 4 MCP server
+uv add "centralbank-data[mcp]"
+```
+
+```python
+from centralbank_data import CentralBankService
+
+cb = CentralBankService()
+hits = cb.search("EUR/USD")
+exr = cb.get_series("ecb:EXR:D.USD.EUR.SP00.A", last_n=5)
+```
+
+```bash
+cbdata search "Deposit Facility Rate"
+cbdata fetch ecb:FM:D.U2.EUR.4F.KR.DFR.LEV --last-n 5 --format csv
+centralbank-data-mcp --transport stdio
+```
 
 ## Why this exists
 
