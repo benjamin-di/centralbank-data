@@ -1,0 +1,72 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "centralbank-data"
+version = "0.0.1.dev0"
+description = "Unified Python SDK, CLI, local metadata catalog, and MCP server for European and UK central bank data warehouses."
+readme = "README.md"
+license = { text = "Apache-2.0" }
+requires-python = ">=3.12"
+keywords = [
+    "central-bank",
+    "ecb",
+    "bank-of-england",
+    "sdmx",
+    "macroeconomics",
+    "time-series",
+    "mcp",
+    "mcp-server",
+]
+classifiers = [
+    "Development Status :: 2 - Pre-Alpha",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Financial and Insurance Industry",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: Apache Software License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+]
+dependencies = [
+    "httpx[http2]>=0.28.0",
+    "pysdmx>=1.23.0",
+]
+
+[project.optional-dependencies]
+mcp = [
+    "fastmcp>=4.0.0",
+    "pydantic>=2.10.0",
+]
+pandas = [
+    "pandas>=2.2.0",
+]
+polars = [
+    "polars>=1.0.0",
+]
+parquet = [
+    "pyarrow>=18.0.0",
+]
+dev = [
+    "mypy>=1.14.0",
+    "pytest>=8.3.0",
+    "ruff>=0.9.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/benjamin-di/centralbank-data"
+Repository = "https://github.com/benjamin-di/centralbank-data"
+Documentation = "https://github.com/benjamin-di/centralbank-data/blob/main/docs/DESIGN.md"
+Issues = "https://github.com/benjamin-di/centralbank-data/issues"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/centralbank_data"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
