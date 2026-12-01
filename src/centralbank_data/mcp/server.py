@@ -723,6 +723,7 @@ def create_mcp_server(
                 "manifest_exercises": list(sup_st.manifest_exercises),
                 "synced_exercises": list(sup_st.synced_exercises),
                 "sync_in_progress": sync_in_prog,
+                "db_size_mb": sup_st.db_size_mb,
                 "exercises": [
                     {
                         "exercise": e.exercise,
@@ -900,6 +901,10 @@ def create_mcp_server(
         include_breakdowns: Annotated[
             bool, Field(description="Include non-default slices.")
         ] = False,
+        sort_by: Annotated[
+            Literal["default", "amount_desc"],
+            Field(description="Row order."),
+        ] = "default",
         limit: Annotated[int, Field(description="Max rows (1-2000).", ge=1, le=2000)] = 200,
     ) -> CallToolResult:
         """Fetch bank-level EBA/SSM supervisory facts (default slices only unless requested)."""
@@ -917,6 +922,7 @@ def create_mcp_server(
                 breakdown=breakdown,
                 counterparty_country=counterparty_country,
                 include_breakdowns=include_breakdowns,
+                sort_by=sort_by,
                 limit=limit,
             )
             banks_map: dict[str, dict[str, Any]] = {}
@@ -972,13 +978,21 @@ def create_mcp_server(
                     f"{r.value_text if r.value_text is not None else r.value_num}"
                     for r in res.rows[:25]
                 )
+            extra_meta: dict[str, Any] = {
+                "dataset": res.dataset,
+                "synced": res.synced,
+                "rows_returned": res.returned,
+                "truncated": res.truncated,
+            }
+            if breakdown is not None:
+                extra_meta["breakdown"] = breakdown
             return _finish_ok(
                 "cb_get_bank_facts",
                 t0,
                 metrics_ctx,
                 text,
                 out,
-                extra_meta={"rows_returned": res.returned, "truncated": res.truncated},
+                extra_meta=extra_meta,
             )
         except CentralBankError as exc:
             return _finish_error("cb_get_bank_facts", t0, metrics_ctx, exc)
@@ -1172,7 +1186,7 @@ def main(argv: list[str] | None = None) -> int:
     if sup_syncer is not None:
         sup_syncer.start()
     try:
-        uvicorn.run(app, host=args.host, port=args.port)
+        uvicorn.run(app, host=args.host, port=args.port, access_log=False)
     finally:
         if sup_syncer is not None:
             sup_syncer.stop()

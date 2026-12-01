@@ -22,6 +22,7 @@ from centralbank_data.supervisory.models import (
     ExerciseStatus,
     MetricDataset,
     MetricInfo,
+    SortBy,
     SupervisoryDataset,
     SupervisoryManifest,
     SupervisoryStatus,
@@ -530,6 +531,16 @@ class SupervisoryStore:
                     raise
             elif current_ver != SUPERVISORY_SCHEMA_VERSION:
                 _init_schema_on_conn(conn)
+
+            # Populate sqlite_stat1 on startup for already-synced stores missing statistics
+            has_stat1 = conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='sqlite_stat1'"
+            ).fetchone()
+            if (
+                has_stat1 is None
+                or conn.execute("SELECT 1 FROM sqlite_stat1 LIMIT 1").fetchone() is None
+            ) and conn.execute("SELECT 1 FROM synced_releases LIMIT 1").fetchone() is not None:
+                conn.execute("ANALYZE")
         except sqlite3.DatabaseError as exc:
             conn.close()
             for suffix in ("", "-wal", "-shm"):
@@ -591,6 +602,7 @@ class SupervisoryStore:
         finally:
             if committed:
                 try:
+                    conn.execute("ANALYZE")
                     conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
                 except sqlite3.DatabaseError:
                     pass
@@ -664,11 +676,17 @@ class SupervisoryStore:
                         tier2_synced_kinds=(),
                     )
                 )
+        db_size_mb = (
+            round(self._db_path.stat().st_size / (1024 * 1024), 2)
+            if self._db_path.exists()
+            else 0.0
+        )
         return SupervisoryStatus(
             db_path=str(self._db_path),
             manifest_exercises=tuple(manifest.exercises.keys()),
             synced_exercises=tuple(synced_names),
             exercises=tuple(statuses),
+            db_size_mb=db_size_mb,
         )
 
     def _historical_leis_map(
@@ -1042,6 +1060,7 @@ class SupervisoryStore:
         breakdown: BreakdownPreset | None = None,
         counterparty_country: str | None = None,
         include_breakdowns: bool = False,
+        sort_by: SortBy = "default",
         limit: int = 200,
     ) -> BankFactsResult:
         """Query bank-level supervisory facts with default-slice protection and Tier 2 presets."""
@@ -1049,6 +1068,11 @@ class SupervisoryStore:
             raise CentralBankError(
                 ErrorCode.INVALID_ARGUMENT,
                 f"Invalid dataset {dataset!r}; expected 'transparency', 'eba_stress_test', or 'ssm_stress_test'.",
+            )
+        if sort_by not in ("default", "amount_desc"):
+            raise CentralBankError(
+                ErrorCode.INVALID_ARGUMENT,
+                f"Invalid sort_by {sort_by!r}; expected 'default' or 'amount_desc'.",
             )
         if breakdown is not None:
             if breakdown not in _BREAKDOWN_REQUIRED_KINDS:
@@ -1116,6 +1140,7 @@ class SupervisoryStore:
                         periods=periods,
                         counterparty_country=counterparty_country,
                         include_breakdowns=include_breakdowns,
+                        sort_by=sort_by,
                         limit=limit,
                     )
                 if breakdown == "st_credit_by_stage":
@@ -1128,6 +1153,7 @@ class SupervisoryStore:
                         periods=periods,
                         scenario=scenario,
                         counterparty_country=counterparty_country,
+                        sort_by=sort_by,
                         limit=limit,
                     )
                 return self._query_credit_breakdown(
@@ -1140,6 +1166,7 @@ class SupervisoryStore:
                     periods=periods,
                     counterparty_country=counterparty_country,
                     include_breakdowns=include_breakdowns,
+                    sort_by=sort_by,
                     limit=limit,
                 )
 
@@ -1152,6 +1179,7 @@ class SupervisoryStore:
                     exercise=ex_norm,
                     periods=periods,
                     include_breakdowns=include_breakdowns,
+                    sort_by=sort_by,
                     limit=limit,
                 )
             if dataset == "eba_stress_test":
@@ -1163,6 +1191,7 @@ class SupervisoryStore:
                     exercise=ex_norm,
                     periods=periods,
                     scenario=scenario,
+                    sort_by=sort_by,
                     limit=limit,
                 )
             return self._query_ssm_st(
@@ -1185,6 +1214,7 @@ class SupervisoryStore:
         exercise: str | None,
         periods: Sequence[int] | None,
         include_breakdowns: bool,
+        sort_by: SortBy,
         limit: int,
     ) -> BankFactsResult:
         clauses: list[str] = []
@@ -1234,6 +1264,14 @@ class SupervisoryStore:
             clauses.append("f.is_default_slice = 1")
 
         where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        order_sql = (
+            "ORDER BY ABS(f.amount) DESC, f.exercise DESC, f.period DESC, i.name ASC, f.item_code ASC"
+            if sort_by == "amount_desc"
+            else (
+                "ORDER BY f.exercise DESC, f.period DESC, i.name ASC, f.item_code ASC, "
+                "f.portfolio ASC, f.exposure ASC, f.assets_stages ASC"
+            )
+        )
         sql = f"""
             SELECT
                 f.exercise, f.domain, f.bank_id, i.canonical_lei, i.name AS bank_name,
@@ -1248,8 +1286,7 @@ class SupervisoryStore:
              AND m.exercise = f.exercise
              AND m.item_code = f.item_code
             {where_sql}
-            ORDER BY f.exercise DESC, f.period DESC, i.name ASC, f.item_code ASC,
-                     f.portfolio ASC, f.exposure ASC, f.assets_stages ASC
+            {order_sql}
             LIMIT ?
         """
         raw_rows = conn.execute(sql, [*params, limit + 1]).fetchall()
@@ -1314,6 +1351,7 @@ class SupervisoryStore:
         exercise: str | None,
         periods: Sequence[int] | None,
         scenario: str | None,
+        sort_by: SortBy,
         limit: int,
     ) -> BankFactsResult:
         clauses: list[str] = []
@@ -1364,6 +1402,12 @@ class SupervisoryStore:
             params.append(scenario.strip().lower())
 
         where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        order_sql = (
+            "ORDER BY ABS(f.value_num) DESC, f.exercise DESC, f.period DESC, i.name ASC, "
+            "f.item_code ASC, f.scenario ASC"
+            if sort_by == "amount_desc"
+            else "ORDER BY f.exercise DESC, f.period DESC, i.name ASC, f.item_code ASC, f.scenario ASC"
+        )
         sql = f"""
             SELECT
                 f.exercise, f.bank_id, i.canonical_lei, i.name AS bank_name, i.country,
@@ -1376,7 +1420,7 @@ class SupervisoryStore:
              AND m.exercise = f.exercise
              AND m.item_code = f.item_code
             {where_sql}
-            ORDER BY f.exercise DESC, f.period DESC, i.name ASC, f.item_code ASC, f.scenario ASC
+            {order_sql}
             LIMIT ?
         """
         raw_rows = conn.execute(sql, [*params, limit + 1]).fetchall()
@@ -1536,6 +1580,7 @@ class SupervisoryStore:
         periods: Sequence[int] | None,
         counterparty_country: str | None,
         include_breakdowns: bool,
+        sort_by: SortBy,
         limit: int,
     ) -> BankFactsResult:
         dim_labels, country_info, iso_to_code = self._load_dim_codes(conn, "te")
@@ -1602,6 +1647,15 @@ class SupervisoryStore:
             params.append(cc)
 
         where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        order_sql = (
+            "ORDER BY ABS(f.amount) DESC, f.exercise DESC, f.period DESC, i.name ASC, "
+            "f.item_code ASC, f.country_code ASC"
+            if sort_by == "amount_desc"
+            else (
+                "ORDER BY f.exercise DESC, f.period DESC, i.name ASC, f.item_code ASC, "
+                "f.country_code ASC, f.maturity ASC, f.accounting_portfolio ASC"
+            )
+        )
         sql = f"""
             SELECT
                 f.exercise, f.bank_id, i.canonical_lei, i.name AS bank_name, i.country,
@@ -1614,8 +1668,7 @@ class SupervisoryStore:
              AND m.exercise = f.exercise
              AND m.item_code = f.item_code
             {where_sql}
-            ORDER BY f.exercise DESC, f.period DESC, i.name ASC, f.item_code ASC,
-                     f.country_code ASC, f.maturity ASC, f.accounting_portfolio ASC
+            {order_sql}
             LIMIT ?
         """
         raw_rows = conn.execute(sql, [*params, limit + 1]).fetchall()
@@ -1686,6 +1739,7 @@ class SupervisoryStore:
         periods: Sequence[int] | None,
         counterparty_country: str | None,
         include_breakdowns: bool,
+        sort_by: SortBy,
         limit: int,
     ) -> BankFactsResult:
         dim_labels, country_info, iso_to_code = self._load_dim_codes(conn, "te")
@@ -1756,6 +1810,17 @@ class SupervisoryStore:
             clauses.append("f.nace_code = 0")
 
         where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        # Preserve Performing + Non-Performing pairing order on npe_by_status so npl_ratio is never broken
+        order_sql = (
+            "ORDER BY ABS(f.amount) DESC, f.exercise DESC, f.period DESC, i.name ASC, "
+            "f.item_code ASC, f.exposure ASC, f.nace_code ASC"
+            if (sort_by == "amount_desc" and breakdown != "npe_by_status")
+            else (
+                "ORDER BY f.exercise DESC, f.period DESC, i.name ASC, f.item_code ASC, "
+                "f.portfolio ASC, f.exposure ASC, f.country_code ASC, "
+                "f.status ASC, f.nace_code ASC, f.perf_status ASC"
+            )
+        )
         sql = f"""
             SELECT
                 f.exercise, f.bank_id, i.canonical_lei, i.name AS bank_name, i.country,
@@ -1769,9 +1834,7 @@ class SupervisoryStore:
              AND m.exercise = f.exercise
              AND m.item_code = f.item_code
             {where_sql}
-            ORDER BY f.exercise DESC, f.period DESC, i.name ASC, f.item_code ASC,
-                     f.portfolio ASC, f.exposure ASC, f.country_code ASC,
-                     f.perf_status ASC, f.status ASC, f.nace_code ASC
+            {order_sql}
             LIMIT ?
         """
         raw_rows = conn.execute(sql, [*params, limit + 1]).fetchall()
@@ -1925,6 +1988,7 @@ class SupervisoryStore:
         periods: Sequence[int] | None,
         scenario: str | None,
         counterparty_country: str | None,
+        sort_by: SortBy,
         limit: int,
     ) -> BankFactsResult:
         dim_labels, country_info, iso_to_code = self._load_dim_codes(conn, "st")
@@ -1992,6 +2056,16 @@ class SupervisoryStore:
             params.append(cc)
 
         where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        order_sql = (
+            "ORDER BY ABS(f.amount) DESC, f.exercise DESC, f.period DESC, i.name ASC, "
+            "f.item_code ASC, f.approach ASC, f.scenario ASC"
+            if sort_by == "amount_desc"
+            else (
+                "ORDER BY f.exercise DESC, f.period DESC, i.name ASC, f.item_code ASC, "
+                "f.approach ASC, f.scenario ASC, f.ifrs9_stage ASC, "
+                "f.exposure ASC, f.country_code ASC, f.perf_status ASC"
+            )
+        )
         sql = f"""
             SELECT
                 f.exercise, f.bank_id, i.canonical_lei, i.name AS bank_name, i.country,
@@ -2005,9 +2079,7 @@ class SupervisoryStore:
              AND m.exercise = f.exercise
              AND m.item_code = f.item_code
             {where_sql}
-            ORDER BY f.exercise DESC, f.period DESC, i.name ASC, f.item_code ASC,
-                     f.approach ASC, f.scenario ASC, f.ifrs9_stage ASC,
-                     f.exposure ASC, f.country_code ASC, f.perf_status ASC
+            {order_sql}
             LIMIT ?
         """
         raw_rows = conn.execute(sql, [*params, limit + 1]).fetchall()

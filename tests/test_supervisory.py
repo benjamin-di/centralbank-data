@@ -1068,10 +1068,65 @@ def test_tier2_streaming_ingest_and_preset_breakdowns(
             assert "bank_name" not in r_sov.structured_content["rows"][0]
             assert "metric_label" not in r_sov.structured_content["rows"][0]
             assert r_sov.meta is not None
+            assert r_sov.meta["cbdata"]["dataset"] == "transparency"
+            assert r_sov.meta["cbdata"]["breakdown"] == "sovereign_by_country"
+            assert r_sov.meta["cbdata"]["synced"] is True
             assert r_sov.meta["cbdata"]["rows_returned"] == 2
             assert r_sov.meta["cbdata"]["truncated"] is False
+            assert r_stat.structured_content["supervisory"]["db_size_mb"] > 0
+
+            # sort_by="amount_desc" returns largest exposure first on sovereign_by_country
+            r_sov_desc = await client.call_tool(
+                "cb_get_bank_facts",
+                {
+                    "dataset": "transparency",
+                    "exercise": "TE2025",
+                    "breakdown": "sovereign_by_country",
+                    "counterparty_country": "IT",
+                    "sort_by": "amount_desc",
+                    "limit": 1,
+                },
+            )
+            assert not r_sov_desc.is_error
+            assert r_sov_desc.structured_content["rows"][0]["value_num"] == 1250.5
+            assert r_sov_desc.structured_content["truncated"] is True
+
+            # sort_by="amount_desc" preserves Performing + Non-Performing pairing on npe_by_status
+            r_npe_desc = await client.call_tool(
+                "cb_get_bank_facts",
+                {
+                    "dataset": "transparency",
+                    "banks": ["Alpha Bank"],
+                    "exercise": "TE2025",
+                    "breakdown": "npe_by_status",
+                    "counterparty_country": "IT",
+                    "sort_by": "amount_desc",
+                    "limit": 2,
+                },
+            )
+            assert not r_npe_desc.is_error
+            assert len(r_npe_desc.structured_content["rows"]) == 2
+            assert all(
+                r["npl_ratio"] == pytest.approx(0.1) for r in r_npe_desc.structured_content["rows"]
+            )
 
     asyncio.run(run_mcp())
+
+    # Verify ANALYZE populated sqlite_stat1 after sync and on startup when cleared
+    import sqlite3
+
+    with sqlite3.connect(svc.supervisory.db_path) as raw_conn:
+        stat1_rows = raw_conn.execute("SELECT tbl FROM sqlite_stat1").fetchall()
+        assert len(stat1_rows) > 0
+        raw_conn.execute("DELETE FROM sqlite_stat1")
+        raw_conn.commit()
+
+    from centralbank_data.supervisory.store import SupervisoryStore
+
+    _ = SupervisoryStore(cache_dir=tmp_path)
+    with sqlite3.connect(svc.supervisory.db_path) as raw_conn:
+        rebuilt_stat1 = raw_conn.execute("SELECT tbl FROM sqlite_stat1").fetchall()
+        assert len(rebuilt_stat1) > 0
 
 
 def test_metadata_xlsx_ignores_legacy_business_cards_sheets(tmp_path: Path) -> None:

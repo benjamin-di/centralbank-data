@@ -16,6 +16,7 @@ BreakdownPreset = Literal[
     "nace",
     "st_credit_by_stage",
 ]
+SortBy = Literal["default", "amount_desc"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -83,6 +84,7 @@ class SupervisoryStatus:
     manifest_exercises: tuple[str, ...]
     synced_exercises: tuple[str, ...]
     exercises: tuple[ExerciseStatus, ...]
+    db_size_mb: float = 0.0
 
 
 @dataclass(frozen=True, slots=True)

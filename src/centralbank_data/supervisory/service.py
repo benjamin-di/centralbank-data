@@ -21,6 +21,7 @@ from centralbank_data.supervisory.models import (
     MetricDataset,
     MetricInfo,
     ReleaseFileSpec,
+    SortBy,
     SupervisoryDataset,
     SupervisoryManifest,
     SupervisoryStatus,
@@ -279,6 +280,7 @@ class SupervisoryService:
         breakdown: BreakdownPreset | None = None,
         counterparty_country: str | None = None,
         include_breakdowns: bool = False,
+        sort_by: SortBy = "default",
         limit: int = 200,
     ) -> BankFactsResult:
         """Query bank-level supervisory facts (defaulting to non-overlapping slices)."""
@@ -294,5 +296,6 @@ class SupervisoryService:
             breakdown=breakdown,
             counterparty_country=counterparty_country,
             include_breakdowns=include_breakdowns,
+            sort_by=sort_by,
             limit=limit,
         )
