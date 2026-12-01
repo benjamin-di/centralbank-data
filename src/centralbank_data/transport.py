@@ -17,7 +17,7 @@ from centralbank_data.telemetry import current_metrics
 
 MAX_RESPONSE_BYTES = 16 * 1024 * 1024  # 16 MiB decoded streaming cap
 MAX_REDIRECT_HOPS = 5
-DEFAULT_USER_AGENT = "centralbank-data/0.7.0 (+https://github.com/benjamin-di/centralbank-data)"
+DEFAULT_USER_AGENT = "centralbank-data/0.8.0 (+https://github.com/benjamin-di/centralbank-data)"
 
 
 @dataclass(frozen=True, slots=True)

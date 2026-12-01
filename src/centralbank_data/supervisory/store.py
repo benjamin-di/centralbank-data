@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import datetime
 import json
-import os
 import re
 import sqlite3
 import unicodedata
@@ -552,54 +551,50 @@ class SupervisoryStore:
         finally:
             conn.close()
 
-    @contextmanager
-    def atomic_staging(self) -> Iterator[sqlite3.Connection]:
-        """Yield a staging SQLite connection inside $CBDATA_CACHE_DIR, atomically replacing on exit."""
-        self._dir.mkdir(parents=True, exist_ok=True)
+    def cleanup_stale_downloads(self) -> int:
+        """Remove any leftover partial download files from a prior interrupted sync."""
+        removed = 0
+        dl_dir = self._dir / ".downloads"
+        if dl_dir.exists():
+            for p in dl_dir.iterdir():
+                if p.is_file():
+                    p.unlink(missing_ok=True)
+                    removed += 1
         for suffix in ("", "-wal", "-shm"):
             p = Path(f"{self._staging_path}{suffix}")
             if p.exists():
-                p.unlink()
+                p.unlink(missing_ok=True)
+                removed += 1
+        return removed
 
-        src_conn = _connect_sqlite(self._db_path)
-        stg_conn = sqlite3.connect(self._staging_path, timeout=10.0, isolation_level=None)
+    @contextmanager
+    def atomic_staging(self) -> Iterator[sqlite3.Connection]:
+        """Yield a WAL-mode write transaction directly on supervisory.sqlite.
+
+        Uses SQLite WAL snapshot isolation (BEGIN IMMEDIATE ... COMMIT) so concurrent
+        MCP readers never see half-loaded state or suffer inode-swap WAL races, and
+        checkpoints the WAL cleanly after commit.
+        """
+        self._dir.mkdir(parents=True, exist_ok=True)
+        conn = _connect_sqlite(self._db_path)
+        conn.execute("BEGIN IMMEDIATE")
+        committed = False
         try:
-            src_conn.backup(stg_conn)
-        finally:
-            src_conn.close()
-
-        stg_conn.row_factory = sqlite3.Row
-        stg_conn.execute("PRAGMA journal_mode=DELETE")
-        stg_conn.execute("PRAGMA synchronous=NORMAL")
-        stg_conn.execute("PRAGMA busy_timeout=5000")
-
-        succeeded = False
-        try:
-            yield stg_conn
-            if stg_conn.in_transaction:
-                stg_conn.execute("COMMIT")
-            succeeded = True
+            yield conn
+            if conn.in_transaction:
+                conn.execute("COMMIT")
+            committed = True
         except Exception:
-            if stg_conn.in_transaction:
-                stg_conn.execute("ROLLBACK")
+            if conn.in_transaction:
+                conn.execute("ROLLBACK")
             raise
         finally:
-            stg_conn.close()
-            if succeeded:
-                # Remove stale WAL/SHM sidecars of target before atomic swap
-                for suffix in ("-wal", "-shm"):
-                    sidecar = Path(f"{self._db_path}{suffix}")
-                    if sidecar.exists():
-                        sidecar.unlink()
-                os.replace(self._staging_path, self._db_path)
-                # Re-enable WAL mode cleanly on the swapped DB
-                reopen = _connect_sqlite(self._db_path)
-                reopen.close()
-            else:
-                for suffix in ("", "-wal", "-shm"):
-                    p = Path(f"{self._staging_path}{suffix}")
-                    if p.exists():
-                        p.unlink()
+            if committed:
+                try:
+                    conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+                except sqlite3.DatabaseError:
+                    pass
+            conn.close()
 
     def synced_digests(self, exercise: str) -> dict[str, str]:
         """Return `{dataset_kind: sha256}` for already-synced files of an exercise."""

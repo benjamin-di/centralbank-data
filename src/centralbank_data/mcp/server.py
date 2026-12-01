@@ -170,6 +170,7 @@ def create_mcp_server(
     service: CentralBankService | None = None,
     *,
     cache_dir: Path | None = None,
+    sync_status_fn: Callable[[], tuple[bool, str | None]] | None = None,
 ) -> FastMCP:
     """Construct the 5-tool FastMCP 4 server over a shared CentralBankService."""
     svc = service or CentralBankService(cache_dir=cache_dir)
@@ -715,9 +716,13 @@ def create_mcp_server(
                 for p in svc.status(check=check)
             ]
             sup_st = svc.supervisory.status()
+            sync_in_prog, sync_err = (
+                sync_status_fn() if sync_status_fn is not None else (False, None)
+            )
             sup_summary: dict[str, Any] = {
                 "manifest_exercises": list(sup_st.manifest_exercises),
                 "synced_exercises": list(sup_st.synced_exercises),
+                "sync_in_progress": sync_in_prog,
                 "exercises": [
                     {
                         "exercise": e.exercise,
@@ -731,6 +736,8 @@ def create_mcp_server(
                     for e in sup_st.exercises
                 ],
             }
+            if sync_err:
+                sup_summary["last_sync_error"] = sync_err
             out = ProvidersOutput(providers=items, supervisory=sup_summary)
             lines = [
                 f"- {p.provider}: breaker={'OPEN' if p.breaker_open else 'closed'}, "
@@ -1119,8 +1126,30 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--cache-dir", type=Path, default=None)
     args = parser.parse_args(argv)
 
+    from centralbank_data.supervisory.background import (
+        BackgroundSupervisorySync,
+        parse_auto_sync_env,
+    )
+
+    sup_syncer: BackgroundSupervisorySync | None = None
+    auto_sync_cfg = parse_auto_sync_env() if args.transport == "http" else None
+    if auto_sync_cfg is not None:
+        sync_exercises, sync_granular = auto_sync_cfg
+        sup_syncer = BackgroundSupervisorySync(
+            cache_dir=args.cache_dir,
+            exercises=sync_exercises,
+            include_granular=sync_granular,
+        )
+
     svc = CentralBankService(cache_dir=args.cache_dir)
-    mcp = create_mcp_server(service=svc)
+    mcp = create_mcp_server(
+        service=svc,
+        sync_status_fn=(
+            (lambda: (sup_syncer.sync_in_progress, sup_syncer.last_error))
+            if sup_syncer is not None
+            else None
+        ),
+    )
     if args.transport == "stdio":
         try:
             mcp.run(transport="stdio")
@@ -1140,9 +1169,13 @@ def main(argv: list[str] | None = None) -> int:
     if os.environ.get("CBDATA_DISABLE_REVALIDATOR", "").strip().lower() not in {"1", "true", "yes"}:
         revalidator = BackgroundRevalidator(cache_dir=args.cache_dir)
         revalidator.start()
+    if sup_syncer is not None:
+        sup_syncer.start()
     try:
         uvicorn.run(app, host=args.host, port=args.port)
     finally:
+        if sup_syncer is not None:
+            sup_syncer.stop()
         if revalidator is not None:
             revalidator.stop()
         svc.close()

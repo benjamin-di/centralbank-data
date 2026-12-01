@@ -1113,3 +1113,93 @@ def test_metadata_xlsx_ignores_legacy_business_cards_sheets(tmp_path: Path) -> N
     assert by_lei["549300TRUWO2CD2G5692"] == ("UniCredit S.p.A.", "IT")
     assert "529900AXSJX810H93N02" not in by_lei
     assert idx_sql is not None and "period" in str(idx_sql["sql"])
+
+
+def test_wal_atomic_staging_snapshot_isolation_and_rollback(tmp_path: Path) -> None:
+    """Concurrent readers see pre-commit snapshot during WAL write; rollback preserves prior data."""
+    from centralbank_data.supervisory.store import SupervisoryStore, upsert_institution
+
+    store = SupervisoryStore(cache_dir=tmp_path)
+    with store.atomic_staging() as conn:
+        upsert_institution(
+            conn,
+            lei="7LTWFZYICNSX8D621K86",
+            exercise="TE2025",
+            name="Deutsche Bank AG",
+            country="DE",
+        )
+
+    # Concurrent read while a new write transaction is open sees committed row, never uncommitted row
+    with store.atomic_staging() as wconn:
+        upsert_institution(
+            wconn, lei="R0MUWSFPU8MPRO8K5P83", exercise="TE2025", name="BNP Paribas", country="FR"
+        )
+        hits_during = store.search_banks("Deutsche", limit=5)
+        assert len(hits_during) == 1
+        assert store.search_banks("BNP", limit=5) == []
+
+    # After commit, both rows are visible
+    assert len(store.search_banks("BNP", limit=5)) == 1
+
+    # Failed transaction rolls back cleanly without corrupting prior state
+    with pytest.raises(RuntimeError, match="boom"), store.atomic_staging() as wconn:
+        upsert_institution(
+            wconn, lei="549300TRUWO2CD2G5692", exercise="TE2025", name="UniCredit", country="IT"
+        )
+        raise RuntimeError("boom")
+    assert store.search_banks("UniCredit", limit=5) == []
+    assert len(store.search_banks("Deutsche", limit=5)) == 1
+
+
+def test_background_supervisory_sync_and_env_parsing(tmp_path: Path) -> None:
+    """BackgroundSupervisorySync cleans stale downloads, syncs Tier 1 -> Tier 2, and parses env."""
+    from centralbank_data.supervisory.background import (
+        BackgroundSupervisorySync,
+        parse_auto_sync_env,
+    )
+    from centralbank_data.supervisory.service import SupervisoryService
+
+    assert parse_auto_sync_env({}) is None
+    assert parse_auto_sync_env({"CBDATA_SUPERVISORY_AUTO_SYNC": "off"}) is None
+    assert parse_auto_sync_env(
+        {"CBDATA_SUPERVISORY_AUTO_SYNC": "all", "CBDATA_SUPERVISORY_GRANULAR": "1"}
+    ) == (None, True)
+    assert parse_auto_sync_env({"CBDATA_SUPERVISORY_AUTO_SYNC": "te2025, ST2025"}) == (
+        ["TE2025", "ST2025"],
+        False,
+    )
+
+    # Plant a stale partial download file to verify startup cleanup
+    dl_dir = tmp_path / ".downloads"
+    dl_dir.mkdir(parents=True, exist_ok=True)
+    stale = dl_dir / "interrupted.csv.part"
+    stale.write_bytes(b"partial")
+
+    fixtures = _make_tier2_fixtures()
+    transport = _make_mock_transport(fixtures)
+    syncer = BackgroundSupervisorySync(
+        cache_dir=tmp_path,
+        exercises=["TE2025"],
+        include_granular=True,
+        grace_seconds=0.0,
+        retry_delays=(),
+        verify_sha256=False,
+        service_factory=lambda: SupervisoryService(
+            cache_dir=tmp_path,
+            transport=transport,
+        ),
+    )
+    syncer.start()
+    assert syncer._thread is not None
+    syncer._thread.join(timeout=10.0)
+    syncer.stop(timeout=2.0)
+    assert syncer.sync_in_progress is False
+    assert syncer.last_error is None
+    assert not stale.exists()
+
+    verify_svc = SupervisoryService(cache_dir=tmp_path, transport=transport)
+    st = verify_svc.status()
+    assert "TE2025" in st.synced_exercises
+    te_st = next(e for e in st.exercises if e.exercise == "TE2025")
+    assert "tr_sov" in te_st.tier2_synced_kinds
+    assert "tr_cre" in te_st.tier2_synced_kinds

@@ -962,7 +962,9 @@ def ingest_tier2_file(
     synced_at: str,
 ) -> int:
     """Stream-ingest one Tier 2 granular CSV file from disk inside an active staging DB."""
-    conn.execute("BEGIN IMMEDIATE")
+    own_tx = not conn.in_transaction
+    if own_tx:
+        conn.execute("BEGIN IMMEDIATE")
     try:
         bank_cache = _load_bank_cache_from_db(conn)
         before_count = len(bank_cache)
@@ -1005,10 +1007,11 @@ def ingest_tier2_file(
         )
         if len(bank_cache) > before_count:
             rebuild_institutions_fts(conn)
-        conn.execute("COMMIT")
+        if own_tx:
+            conn.execute("COMMIT")
         return rows_loaded
     except Exception:
-        if conn.in_transaction:
+        if own_tx and conn.in_transaction:
             conn.execute("ROLLBACK")
         raise
 
@@ -1022,7 +1025,9 @@ def ingest_exercise_payloads(
     synced_at: str,
 ) -> int:
     """Ingest downloaded Tier 1 file payloads for one exercise inside an active staging DB transaction."""
-    conn.execute("BEGIN IMMEDIATE")
+    own_tx = not conn.in_transaction
+    if own_tx:
+        conn.execute("BEGIN IMMEDIATE")
     try:
         total_rows = 0
         rows_by_kind: dict[str, int] = {}
@@ -1125,10 +1130,11 @@ def ingest_exercise_payloads(
 
         rebuild_institutions_fts(conn)
         rebuild_metrics_fts(conn)
-        conn.execute("COMMIT")
+        if own_tx:
+            conn.execute("COMMIT")
         return total_rows
     except Exception:
-        if conn.in_transaction:
+        if own_tx and conn.in_transaction:
             conn.execute("ROLLBACK")
         raise
 
