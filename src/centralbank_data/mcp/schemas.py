@@ -174,4 +174,7 @@ class GetBankFactsOutput(OpenModel):
     returned: int
     truncated: bool
     notes: str | None = None
+    npl_ratio_formula: str | None = None
+    banks: dict[str, dict[str, Any]] | None = None
+    metrics: dict[str, dict[str, Any]] | None = None
     rows: list[dict[str, Any]] = []

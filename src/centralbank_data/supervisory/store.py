@@ -57,7 +57,7 @@ _TIER2_DDL: list[str] = [
     ) WITHOUT ROWID
     """,
     "CREATE INDEX IF NOT EXISTS idx_tsov_bank ON transparency_sovereign_facts(bank_id, exercise, period)",
-    "CREATE INDEX IF NOT EXISTS idx_tsov_ex_country ON transparency_sovereign_facts(exercise, country_code, maturity)",
+    "CREATE INDEX IF NOT EXISTS idx_tsov_ex_country ON transparency_sovereign_facts(exercise, country_code, maturity, period)",
     """
     CREATE TABLE IF NOT EXISTS transparency_credit_facts (
         exercise TEXT NOT NULL,

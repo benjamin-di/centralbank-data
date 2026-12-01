@@ -1062,4 +1062,54 @@ def test_tier2_streaming_ingest_and_preset_breakdowns(
             assert "tr_sov" in exs["TE2025"]["tier2_synced_kinds"]
             assert "tra_cre_irb" in exs["ST2025"]["tier2_synced_kinds"]
 
+            # Verify hoisted banks/metrics lookup maps and _meta telemetry on cb_get_bank_facts
+            assert "banks" in r_sov.structured_content
+            assert "metrics" in r_sov.structured_content
+            assert "bank_name" not in r_sov.structured_content["rows"][0]
+            assert "metric_label" not in r_sov.structured_content["rows"][0]
+            assert r_sov.meta is not None
+            assert r_sov.meta["cbdata"]["rows_returned"] == 2
+            assert r_sov.meta["cbdata"]["truncated"] is False
+
     asyncio.run(run_mcp())
+
+
+def test_metadata_xlsx_ignores_legacy_business_cards_sheets(tmp_path: Path) -> None:
+    """Extra legacy sheets like 'BusinessCards 19apr18' must not overwrite ISO-2 countries."""
+    from centralbank_data.supervisory.ingest import _parse_metadata_xlsx
+    from centralbank_data.supervisory.store import SupervisoryStore
+
+    meta_xlsx = _build_xlsx(
+        {
+            "ListOfBanks": [
+                {0: "Country", 1: "Desc_country", 2: "LEI_Code", 3: "Name"},
+                {0: "AT", 1: "Austria", 2: "PQOH26KWDF7CG10L6792", 3: "Erste Group Bank AG"},
+                {0: "IT", 1: "Italy", 2: "549300TRUWO2CD2G5692", 3: "UniCredit S.p.A."},
+            ],
+            "BusinessCards 19apr18": [
+                {0: "Country", 1: "LEI_Code", 2: "Name"},
+                {0: "AUSTRIA", 1: "PQOH26KWDF7CG10L6792", 2: "Erste Group Bank AG"},
+                {0: "MALTA", 1: "529900AXSJX810H93N02", 2: "Zombie Subsidiary Malta Ltd"},
+            ],
+            "FI_BusinessCards_2018": [
+                {0: "Country", 1: "LEI", 2: "Name"},
+                {0: "ITALY", 1: "549300TRUWO2CD2G5692", 2: "UniCredit S.p.A."},
+            ],
+        }
+    )
+
+    store = SupervisoryStore(cache_dir=tmp_path)
+    with store.atomic_staging() as conn:
+        _parse_metadata_xlsx(conn, meta_xlsx, exercise="ST2025", exercise_family="st")
+        rows = conn.execute(
+            "SELECT canonical_lei, name, country FROM institutions ORDER BY canonical_lei"
+        ).fetchall()
+        idx_sql = conn.execute(
+            "SELECT sql FROM sqlite_master WHERE type='index' AND name='idx_tsov_ex_country'"
+        ).fetchone()
+
+    by_lei = {r["canonical_lei"]: (r["name"], r["country"]) for r in rows}
+    assert by_lei["PQOH26KWDF7CG10L6792"] == ("Erste Group Bank AG", "AT")
+    assert by_lei["549300TRUWO2CD2G5692"] == ("UniCredit S.p.A.", "IT")
+    assert "529900AXSJX810H93N02" not in by_lei
+    assert idx_sql is not None and "period" in str(idx_sql["sql"])

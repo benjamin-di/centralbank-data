@@ -117,16 +117,20 @@ def _finish_ok(
     metrics: CallMetrics,
     text: str,
     model_obj: Any,
+    *,
+    extra_meta: dict[str, Any] | None = None,
 ) -> CallToolResult:
     structured = model_obj.model_dump(exclude_none=True)
     struct_bytes = len(json.dumps(structured, separators=(",", ":")).encode("utf-8"))
     payload_bytes = len(text.encode("utf-8")) + struct_bytes
     duration_ms = round((time.monotonic() - t0) * 1000.0, 2)
-    meta = {
+    meta: dict[str, Any] = {
         "duration_ms": duration_ms,
         "payload_bytes": payload_bytes,
         **metrics.to_dict(),
     }
+    if extra_meta:
+        meta.update(extra_meta)
     _log_call(tool, "ok", meta)
     return CallToolResult(
         content=[TextContent(type="text", text=text)],
@@ -782,7 +786,14 @@ def create_mcp_server(
                 if items
                 else f"No banks matched {query!r}."
             )
-            return _finish_ok("cb_search_banks", t0, metrics, text, out)
+            return _finish_ok(
+                "cb_search_banks",
+                t0,
+                metrics,
+                text,
+                out,
+                extra_meta={"rows_returned": len(items), "truncated": len(items) >= limit},
+            )
         except CentralBankError as exc:
             return _finish_error("cb_search_banks", t0, metrics, exc)
         finally:
@@ -836,7 +847,14 @@ def create_mcp_server(
                 if items
                 else "No matching supervisory metrics."
             )
-            return _finish_ok("cb_list_bank_metrics", t0, metrics, text, out)
+            return _finish_ok(
+                "cb_list_bank_metrics",
+                t0,
+                metrics,
+                text,
+                out,
+                extra_meta={"rows_returned": len(items), "truncated": len(items) >= limit},
+            )
         except CentralBankError as exc:
             return _finish_error("cb_list_bank_metrics", t0, metrics, exc)
         finally:
@@ -894,7 +912,37 @@ def create_mcp_server(
                 include_breakdowns=include_breakdowns,
                 limit=limit,
             )
-            rows_dicts = [r.to_dict() for r in res.rows]
+            banks_map: dict[str, dict[str, Any]] = {}
+            metrics_map: dict[str, dict[str, Any]] = {}
+            npl_formula: str | None = None
+            rows_dicts: list[dict[str, Any]] = []
+            for r in res.rows:
+                rd = r.to_dict()
+                rd.pop("dataset", None)
+                if r.canonical_lei:
+                    if r.canonical_lei not in banks_map:
+                        b_info: dict[str, Any] = {"name": r.bank_name}
+                        if r.country:
+                            b_info["country"] = r.country
+                        banks_map[r.canonical_lei] = b_info
+                    rd.pop("bank_name", None)
+                    rd.pop("country", None)
+                    rd.pop("bank_id", None)
+                if r.item_code:
+                    if r.item_code not in metrics_map:
+                        m_info: dict[str, Any] = {}
+                        if r.metric_label:
+                            m_info["label"] = r.metric_label
+                        if r.unit:
+                            m_info["unit"] = r.unit
+                        if m_info:
+                            metrics_map[r.item_code] = m_info
+                    rd.pop("metric_label", None)
+                    rd.pop("unit", None)
+                if r.npl_ratio_formula:
+                    npl_formula = r.npl_ratio_formula
+                    rd.pop("npl_ratio_formula", None)
+                rows_dicts.append(rd)
             out = GetBankFactsOutput(
                 dataset=res.dataset,
                 exercise=res.exercise,
@@ -902,6 +950,9 @@ def create_mcp_server(
                 returned=res.returned,
                 truncated=res.truncated,
                 notes=res.notes,
+                npl_ratio_formula=npl_formula,
+                banks=banks_map or None,
+                metrics=metrics_map or None,
                 rows=rows_dicts,
             )
             if not res.synced:
@@ -914,7 +965,14 @@ def create_mcp_server(
                     f"{r.value_text if r.value_text is not None else r.value_num}"
                     for r in res.rows[:25]
                 )
-            return _finish_ok("cb_get_bank_facts", t0, metrics_ctx, text, out)
+            return _finish_ok(
+                "cb_get_bank_facts",
+                t0,
+                metrics_ctx,
+                text,
+                out,
+                extra_meta={"rows_returned": res.returned, "truncated": res.truncated},
+            )
         except CentralBankError as exc:
             return _finish_error("cb_get_bank_facts", t0, metrics_ctx, exc)
         finally:

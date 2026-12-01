@@ -181,6 +181,11 @@ def _pick(row: dict[str, str], *candidates: str) -> str:
     return ""
 
 
+_INSTITUTION_SHEETS = frozenset(
+    {"list of institutions", "listofbanks", "list of banks", "institutions", "banks"}
+)
+
+
 def _parse_metadata_xlsx(
     conn: sqlite3.Connection,
     data: bytes,
@@ -188,24 +193,29 @@ def _parse_metadata_xlsx(
     exercise: str,
     exercise_family: str = "te",
 ) -> dict[str, int]:
-    """Parse TR_Metadata.xlsx / Metadata_TR.xlsx (institutions + dim_codes), skipping 'Other banks'."""
+    """Parse TR_Metadata.xlsx / Metadata_TR.xlsx (institutions + dim_codes), skipping extra/legacy sheets."""
     all_sheets = list_xlsx_sheets(data)
     allowed = [s for s in all_sheets if s.strip().lower() not in _SKIP_METADATA_SHEETS]
+    has_named_inst_sheet = any(s.strip().lower() in _INSTITUTION_SHEETS for s in allowed)
     lei_to_bank_id: dict[str, int] = {}
 
     for sheet_name, row_iter in iter_xlsx_rows(data, sheet_names=allowed):
         rows = list(row_iter)
         if not rows:
             continue
-        # Find header row containing LEI_Code / LEI
+        is_inst_sheet = (
+            sheet_name.strip().lower() in _INSTITUTION_SHEETS if has_named_inst_sheet else True
+        )
+        # Find header row containing LEI_Code / LEI only on institution sheets
         header_idx = -1
         headers: list[str] = []
-        for idx, r in enumerate(rows[:10]):
-            normed = [_norm_header(c) for c in r]
-            if any(h in {"lei_code", "lei", "lei_code_te25", "lei_code_st25"} for h in normed):
-                header_idx = idx
-                headers = normed
-                break
+        if is_inst_sheet:
+            for idx, r in enumerate(rows[:10]):
+                normed = [_norm_header(c) for c in r]
+                if any(h in {"lei_code", "lei", "lei_code_te25", "lei_code_st25"} for h in normed):
+                    header_idx = idx
+                    headers = normed
+                    break
         if header_idx < 0:
             _ingest_dim_sheet(conn, sheet_name, rows, exercise_family=exercise_family)
             continue
