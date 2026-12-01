@@ -24,6 +24,7 @@ from centralbank_data.models import (
 )
 from centralbank_data.providers.base import Provider
 from centralbank_data.providers.registry import build_providers
+from centralbank_data.supervisory.service import SupervisoryService
 from centralbank_data.telemetry import current_metrics, map_with_context
 from centralbank_data.transport import Transport
 
@@ -135,12 +136,25 @@ class CentralBankService:
         self._transport = transport or Transport()
         self._clock = clock or (lambda: datetime.datetime.now(datetime.UTC))
         self._cache = CacheStore(cache_dir=cache_dir, clock=self._clock)
+        self._cache_dir = cache_dir
+        self._supervisory: SupervisoryService | None = None
         self._providers: dict[str, Provider] = build_providers(
             self._transport,
             enabled=list(enabled_providers) if enabled_providers is not None else None,
         )
         for key, prov in self._providers.items():
             self._cache.ensure_seed_indexed(key, prov.seed_hits())
+
+    @property
+    def supervisory(self) -> SupervisoryService:
+        """Lazy Tier 1 bank-level supervisory service sharing transport and cache dir."""
+        if self._supervisory is None:
+            self._supervisory = SupervisoryService(
+                cache_dir=self._cache_dir,
+                transport=self._transport,
+                clock=self._clock,
+            )
+        return self._supervisory
 
     def close(self) -> None:
         if self._owns_transport:

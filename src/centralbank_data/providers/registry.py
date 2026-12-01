@@ -89,7 +89,7 @@ def load_provider_configs() -> dict[str, ProviderConfig]:
     pkg = resources.files("centralbank_data.provider_definitions")
     configs: dict[str, ProviderConfig] = {}
     for entry in pkg.iterdir():
-        if not entry.name.endswith(".toml"):
+        if not entry.name.endswith(".toml") or entry.name.startswith("supervisory_"):
             continue
         raw = tomllib.loads(entry.read_text(encoding="utf-8"))
         cfg = _parse_provider_toml(raw)

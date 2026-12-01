@@ -25,6 +25,7 @@ class ProviderItem(OpenModel):
 
 class ProvidersOutput(OpenModel):
     providers: list[ProviderItem]
+    supervisory: dict[str, Any] | None = None
 
 
 class SearchHitItem(OpenModel):
@@ -131,3 +132,46 @@ class CompareIndicatorsOutput(OpenModel):
     compare_to: str | None = None
     step_fill: bool
     entries: list[CompareEntryItem]
+
+
+class BankHitItem(OpenModel):
+    bank_id: int
+    canonical_lei: str
+    name: str
+    country: str
+    nsa: str | None = None
+    kind: str
+    historical_leis: list[str] = []
+
+
+class SearchBanksOutput(OpenModel):
+    query: str
+    count: int
+    banks: list[BankHitItem]
+
+
+class BankMetricItem(OpenModel):
+    dataset: Literal["transparency", "eba_stress_test"]
+    exercise: str
+    item_code: str
+    template: str
+    category: str
+    label: str
+    unit: str
+    prev_items: list[str] = []
+
+
+class ListBankMetricsOutput(OpenModel):
+    dataset: Literal["transparency", "eba_stress_test"]
+    count: int
+    metrics: list[BankMetricItem]
+
+
+class GetBankFactsOutput(OpenModel):
+    dataset: Literal["transparency", "eba_stress_test", "ssm_stress_test"]
+    exercise: str | None = None
+    synced: bool
+    returned: int
+    truncated: bool
+    notes: str | None = None
+    rows: list[dict[str, Any]] = []

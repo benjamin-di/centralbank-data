@@ -1,0 +1,195 @@
+# Live-verified Tier 1 Supervisory Releases Manifest (EBA Transparency, EBA Stress Test, ECB SSM Stress Test)
+allowed_hosts = [
+    "www.eba.europa.eu",
+    "www.bankingsupervision.europa.eu",
+]
+
+[exercises.TE2025]
+family = "te"
+dataset = "transparency"
+year = 2025
+
+[[exercises.TE2025.files]]
+kind = "tr_oth"
+url = "https://www.eba.europa.eu/assets/TE2025/Full_database/883401/tr_oth.csv"
+size_bytes = 15110064
+sha256 = "1785417e172907b3a49623eb13e2cc6c7af26a02ae982bfe2ba3a70f782e4104"
+max_bytes = 25165824
+
+[[exercises.TE2025.files]]
+kind = "tr_mrk"
+url = "https://www.eba.europa.eu/assets/TE2025/Full_database/883401/tr_mrk.csv"
+size_bytes = 3806290
+sha256 = "61df1e82d48c0179437e688ac8c3dbdf37000de9b662db0911d8dd917fce84bc"
+max_bytes = 8388608
+
+[[exercises.TE2025.files]]
+kind = "metadata"
+url = "https://www.eba.europa.eu/assets/TE2025/Full_database/883401/TR_Metadata.xlsx"
+size_bytes = 2782361
+sha256 = "8110aea2ed614bc86cb5e00058787e8fe2b5e1ce816a5ec1f9346647668eb5df"
+max_bytes = 8388608
+
+[[exercises.TE2025.files]]
+kind = "sdd"
+url = "https://www.eba.europa.eu/assets/TE2025/Full_database/883401/SDD.xlsx"
+size_bytes = 58751
+sha256 = "8b7fdf40bacb79d0bd51564c4cc157f68261a2290a209db18df9fa8eb6ee66cb"
+max_bytes = 1048576
+
+[exercises.TE2024]
+family = "te"
+dataset = "transparency"
+year = 2024
+
+[[exercises.TE2024.files]]
+kind = "tr_oth"
+url = "https://www.eba.europa.eu/assets/TE2024/Full_database/256109/tr_oth.csv"
+size_bytes = 17977156
+sha256 = "e2c6d0b9ddb887f96ff0af7a51bbbd7d8e7b467a9e9e1110514660aecbcaa584"
+max_bytes = 25165824
+
+[[exercises.TE2024.files]]
+kind = "tr_mrk"
+url = "https://www.eba.europa.eu/assets/TE2024/Full_database/256109/tr_mrk.csv"
+size_bytes = 4234789
+sha256 = "ccc2ab76570ae535ea7478852cf5c45b6550687f10eb888a62d4d09696ca4f77"
+max_bytes = 8388608
+
+[[exercises.TE2024.files]]
+kind = "metadata"
+url = "https://www.eba.europa.eu/assets/TE2024/Full_database/256109/TR_Metadata.xlsx"
+size_bytes = 2790861
+sha256 = "ecd488dffa578dabb89594ccc00409303b14446e7b0eaebab2bdaa7a65e7bc21"
+max_bytes = 8388608
+
+[[exercises.TE2024.files]]
+kind = "sdd"
+url = "https://www.eba.europa.eu/assets/TE2024/Full_database/256109/SDD.xlsx"
+size_bytes = 56448
+sha256 = "9f350211b2d54ae7a273526a0402ab43965822ff527dc2e587149c98bd13d6a9"
+max_bytes = 1048576
+
+[exercises.TE2023]
+family = "te"
+dataset = "transparency"
+year = 2023
+
+[[exercises.TE2023.files]]
+kind = "tr_oth"
+url = "https://www.eba.europa.eu/assets/TE2023/Full_database/837203/tr_oth.csv"
+size_bytes = 17950303
+sha256 = "841b5a6ee3823194118eaebde77447e2afc8158e8db4616b615a07e7f99f9e73"
+max_bytes = 25165824
+
+[[exercises.TE2023.files]]
+kind = "tr_mrk"
+url = "https://www.eba.europa.eu/assets/TE2023/Full_database/837203/tr_mrk.csv"
+size_bytes = 4205555
+sha256 = "1f441e12bf75daf04c85712ce1d87266a178750127ff02f5c48712e5cc1e62f9"
+max_bytes = 8388608
+
+[[exercises.TE2023.files]]
+kind = "metadata"
+url = "https://www.eba.europa.eu/assets/TE2023/Full_database/837203/TR_Metadata.xlsx"
+size_bytes = 143450
+sha256 = "ae3ca2c744dd403de6743242801906e251d2e1ab12ac5251adddc51e6f1bde92"
+max_bytes = 8388608
+
+[[exercises.TE2023.files]]
+kind = "sdd"
+url = "https://www.eba.europa.eu/assets/TE2023/Full_database/837203/SDD.xlsx"
+size_bytes = 39045
+sha256 = "9225586072e3e206f268a508280c706ce7953243e0d914c8d1de9658148c10ae"
+max_bytes = 1048576
+
+[exercises.ST2025]
+family = "st"
+dataset = "eba_stress_test"
+year = 2025
+
+[[exercises.ST2025.files]]
+kind = "tra_oth"
+url = "https://www.eba.europa.eu/assets/st25/full_database/763451/TRA_OTH.csv"
+size_bytes = 6223488
+sha256 = "e7a48b99984d8728b5b24285d9b00aed94b605a7855705f04b41c5b21da5378a"
+max_bytes = 8388608
+
+[[exercises.ST2025.files]]
+kind = "metadata"
+url = "https://www.eba.europa.eu/assets/st25/full_database/763451/Metadata_TR.xlsx"
+size_bytes = 114960
+sha256 = "5f3fab231e4a3d254abfdf246e701f1860e12f6850bec29b771dbd52436e6274"
+max_bytes = 8388608
+
+[[exercises.ST2025.files]]
+kind = "dictionary"
+url = "https://www.eba.europa.eu/assets/st25/full_database/763451/Data_Dictionary.xlsx"
+size_bytes = 27210
+sha256 = "46ea6eb59eec41e57ed6fb4c327aa147ce49d4fed6c99d29c537be7f5d94fa22"
+max_bytes = 1048576
+
+[exercises.ST2023]
+family = "st"
+dataset = "eba_stress_test"
+year = 2023
+
+[[exercises.ST2023.files]]
+kind = "tra_oth"
+url = "https://www.eba.europa.eu/assets/st23/full_database/TRA_OTH.csv"
+size_bytes = 6780048
+sha256 = "ce70f67e352b233c85ce75b0ffe094d63cd7947fa040bed305a26b332c469bfb"
+max_bytes = 8388608
+
+[[exercises.ST2023.files]]
+kind = "metadata"
+url = "https://www.eba.europa.eu/assets/st23/full_database/Metadata_TR.xlsx"
+size_bytes = 45399
+sha256 = "ec0e860c70b8efbd13d9797db39a5b14540bcf6c493c657aedecf89f9bf2a8bc"
+max_bytes = 8388608
+
+[[exercises.ST2023.files]]
+kind = "dictionary"
+url = "https://www.eba.europa.eu/assets/st23/full_database/Data_Dictionary.xlsx"
+size_bytes = 20079
+sha256 = "1de587faf5301914ebe17b8cfea4c3a61b81011472eb5bfc14f028ae128f6340"
+max_bytes = 1048576
+
+[exercises.SSM2025]
+family = "ssm"
+dataset = "ssm_stress_test"
+year = 2025
+llp_delta_sign = "pnl_impact"
+
+[[exercises.SSM2025.files]]
+kind = "results"
+url = "https://www.bankingsupervision.europa.eu/ecb/pub/pdf/ssm.2025_Stress_Test_Individual_bank-level_results_202508.en.xlsx"
+size_bytes = 23978
+sha256 = "359b38af7670b165a409b6f9f55f2b1d7dbd62594fc586e63a292c2e6220bdfa"
+max_bytes = 1048576
+
+[exercises.SSM2023]
+family = "ssm"
+dataset = "ssm_stress_test"
+year = 2023
+llp_delta_sign = "loss_magnitude"
+
+[[exercises.SSM2023.files]]
+kind = "results"
+url = "https://www.bankingsupervision.europa.eu/ecb/pub/pdf/ssm.2023_Stress_Test_Individual_bank-level_results~a9b8824c65.en.xlsx"
+size_bytes = 19332
+sha256 = "9ccb502ff2a1f26a0a6d849d084c4a6d029ad4ad105b584f9d62323ea4bf9797"
+max_bytes = 1048576
+
+[exercises.SSM2021]
+family = "ssm"
+dataset = "ssm_stress_test"
+year = 2021
+llp_delta_sign = "loss_magnitude"
+
+[[exercises.SSM2021.files]]
+kind = "results"
+url = "https://www.bankingsupervision.europa.eu/press/pr/date/2021/html/ssm.pr210730_individual_results~7aadaace0e.en.xlsx"
+size_bytes = 21709
+sha256 = "889b9e5a2b0ff9e3850baffde66d48dab6e45666abb2303edcab7442579384d2"
+max_bytes = 1048576

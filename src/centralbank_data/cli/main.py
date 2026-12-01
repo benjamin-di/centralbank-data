@@ -65,6 +65,48 @@ def _build_parser() -> argparse.ArgumentParser:
     p_cmp.add_argument("--refresh", action="store_true")
     p_cmp.add_argument("--format", choices=["json", "table"], default="table")
 
+    p_banks = sub.add_parser("banks", help="Tier 1 bank-level supervisory panel (EBA/SSM).")
+    banks_sub = p_banks.add_subparsers(dest="banks_command", required=True)
+
+    pb_sync = banks_sub.add_parser("sync", help="Sync pinned supervisory releases into SQLite.")
+    pb_sync.add_argument(
+        "--exercises",
+        default=None,
+        help="Comma-separated exercise keys (e.g. TE2025,ST2025,SSM2025). Default: all.",
+    )
+    pb_sync.add_argument("--no-verify-sha256", action="store_true")
+    pb_sync.add_argument("--format", choices=["json", "table"], default="table")
+
+    pb_search = banks_sub.add_parser("search", help="Search banks by name or LEI.")
+    pb_search.add_argument("query", help="Bank name, canonical LEI, historical LEI, or pseudo-LEI.")
+    pb_search.add_argument("--country", default=None)
+    pb_search.add_argument("--include-aggregates", action="store_true")
+    pb_search.add_argument("--limit", type=int, default=20)
+    pb_search.add_argument("--format", choices=["json", "table"], default="table")
+
+    pb_metrics = banks_sub.add_parser("metrics", help="List or search supervisory metrics.")
+    pb_metrics.add_argument("dataset", choices=["transparency", "eba_stress_test"])
+    pb_metrics.add_argument("--exercise", default=None)
+    pb_metrics.add_argument("--query", default=None)
+    pb_metrics.add_argument("--template", default=None)
+    pb_metrics.add_argument("--limit", type=int, default=25)
+    pb_metrics.add_argument("--format", choices=["json", "table"], default="table")
+
+    pb_fetch = banks_sub.add_parser("fetch", help="Fetch bank-level supervisory facts.")
+    pb_fetch.add_argument("dataset", choices=["transparency", "eba_stress_test", "ssm_stress_test"])
+    pb_fetch.add_argument("--banks", default=None, help="Comma-separated bank names or LEIs.")
+    pb_fetch.add_argument("--country", default=None)
+    pb_fetch.add_argument("--metrics", default=None, help="Comma-separated item codes.")
+    pb_fetch.add_argument("--exercise", default=None)
+    pb_fetch.add_argument("--periods", default=None, help="Comma-separated YYYYMM periods.")
+    pb_fetch.add_argument("--scenario", default=None)
+    pb_fetch.add_argument("--include-breakdowns", action="store_true")
+    pb_fetch.add_argument("--limit", type=int, default=200)
+    pb_fetch.add_argument("--format", choices=["json", "table"], default="table")
+
+    pb_status = banks_sub.add_parser("status", help="Show supervisory manifest vs synced state.")
+    pb_status.add_argument("--format", choices=["json", "table"], default="table")
+
     return parser
 
 
@@ -293,6 +335,203 @@ def main(argv: Sequence[str] | None = None, *, service: CentralBankService | Non
                     else:
                         sys.stdout.write(f"  {e.provider:8s}  ERROR: {e.error}\n")
             return 0
+
+        if args.command == "banks":
+            sup = svc.supervisory
+            if args.banks_command == "sync":
+                ex_list = (
+                    [e.strip() for e in args.exercises.split(",") if e.strip()]
+                    if args.exercises
+                    else None
+                )
+                synced = sup.sync(ex_list, verify_sha256=not args.no_verify_sha256)
+                if args.format == "json":
+                    sys.stdout.write(
+                        json.dumps(
+                            [
+                                {
+                                    "exercise": r.exercise,
+                                    "dataset": r.dataset,
+                                    "files_synced": r.files_synced,
+                                    "rows_loaded": r.rows_loaded,
+                                    "skipped_unchanged": r.skipped_unchanged,
+                                    "synced_at": r.synced_at,
+                                }
+                                for r in synced
+                            ],
+                            indent=2,
+                        )
+                        + "\n"
+                    )
+                else:
+                    for r in synced:
+                        tag = "skipped" if r.skipped_unchanged else f"rows={r.rows_loaded}"
+                        sys.stdout.write(f"{r.exercise:8s}  {r.dataset:16s}  {tag}\n")
+                return 0
+
+            if args.banks_command == "search":
+                bank_hits = sup.search_banks(
+                    args.query,
+                    country=args.country,
+                    include_aggregates=args.include_aggregates,
+                    limit=args.limit,
+                )
+                if args.format == "json":
+                    sys.stdout.write(
+                        json.dumps(
+                            [
+                                {
+                                    "bank_id": b.bank_id,
+                                    "canonical_lei": b.canonical_lei,
+                                    "name": b.name,
+                                    "country": b.country,
+                                    "nsa": b.nsa,
+                                    "kind": b.kind,
+                                    "historical_leis": list(b.historical_leis),
+                                }
+                                for b in bank_hits
+                            ],
+                            indent=2,
+                        )
+                        + "\n"
+                    )
+                else:
+                    for b in bank_hits:
+                        sys.stdout.write(
+                            f"{b.canonical_lei:20s}  {b.country:4s}  {b.name} [{b.kind}]\n"
+                        )
+                return 0
+
+            if args.banks_command == "metrics":
+                metric_hits = sup.list_metrics(
+                    args.dataset,
+                    exercise=args.exercise,
+                    query=args.query,
+                    template=args.template,
+                    limit=args.limit,
+                )
+                if args.format == "json":
+                    sys.stdout.write(
+                        json.dumps(
+                            [
+                                {
+                                    "dataset": m.dataset,
+                                    "exercise": m.exercise,
+                                    "item_code": m.item_code,
+                                    "template": m.template,
+                                    "category": m.category,
+                                    "label": m.label,
+                                    "unit": m.unit,
+                                    "prev_items": list(m.prev_items),
+                                }
+                                for m in metric_hits
+                            ],
+                            indent=2,
+                        )
+                        + "\n"
+                    )
+                else:
+                    for m in metric_hits:
+                        sys.stdout.write(
+                            f"{m.exercise:6s}  {m.item_code:10s}  {m.unit:7s}  "
+                            f"{m.template:14s}  {m.label}\n"
+                        )
+                return 0
+
+            if args.banks_command == "fetch":
+                banks_arg = (
+                    [b.strip() for b in args.banks.split(",") if b.strip()] if args.banks else None
+                )
+                metrics_arg = (
+                    [m.strip() for m in args.metrics.split(",") if m.strip()]
+                    if args.metrics
+                    else None
+                )
+                periods_arg: list[int] | None = None
+                if args.periods:
+                    try:
+                        periods_arg = [int(p.strip()) for p in args.periods.split(",") if p.strip()]
+                    except ValueError as exc:
+                        raise CentralBankError(
+                            ErrorCode.INVALID_ARGUMENT,
+                            f"Invalid --periods value {args.periods!r}: expected integers.",
+                        ) from exc
+                res = sup.get_facts(
+                    args.dataset,
+                    banks=banks_arg,
+                    country=args.country,
+                    metrics=metrics_arg,
+                    exercise=args.exercise,
+                    periods=periods_arg,
+                    scenario=args.scenario,
+                    include_breakdowns=args.include_breakdowns,
+                    limit=args.limit,
+                )
+                if args.format == "json":
+                    sys.stdout.write(
+                        json.dumps(
+                            {
+                                "dataset": res.dataset,
+                                "exercise": res.exercise,
+                                "synced": res.synced,
+                                "returned": res.returned,
+                                "truncated": res.truncated,
+                                "notes": res.notes,
+                                "rows": [r.to_dict() for r in res.rows],
+                            },
+                            indent=2,
+                        )
+                        + "\n"
+                    )
+                else:
+                    if not res.synced:
+                        sys.stdout.write(f"unsynced: {res.notes}\n")
+                    else:
+                        for row in res.rows:
+                            val = (
+                                row.value_text
+                                if row.value_text is not None
+                                else (
+                                    row.max_cet1_depletion_fl
+                                    if row.dataset == "ssm_stress_test"
+                                    else row.value_num
+                                )
+                            )
+                            sys.stdout.write(
+                                f"{row.exercise:7s}  {row.bank_name:28s}  "
+                                f"{row.item_code or row.sample or '':10s}  {val}\n"
+                            )
+                return 0
+
+            if args.banks_command == "status":
+                st = sup.status()
+                if args.format == "json":
+                    sys.stdout.write(
+                        json.dumps(
+                            {
+                                "db_path": st.db_path,
+                                "manifest_exercises": list(st.manifest_exercises),
+                                "synced_exercises": list(st.synced_exercises),
+                                "exercises": [
+                                    {
+                                        "exercise": ex.exercise,
+                                        "dataset": ex.dataset,
+                                        "synced": ex.synced,
+                                        "row_count": ex.row_count,
+                                        "synced_at": ex.synced_at,
+                                    }
+                                    for ex in st.exercises
+                                ],
+                            },
+                            indent=2,
+                        )
+                        + "\n"
+                    )
+                else:
+                    for ex in st.exercises:
+                        state = f"synced ({ex.row_count} rows)" if ex.synced else "unsynced"
+                        sys.stdout.write(f"{ex.exercise:8s}  {ex.dataset:16s}  {state}\n")
+                return 0
 
         return 2
     except CentralBankError as exc:

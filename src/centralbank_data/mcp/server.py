@@ -20,15 +20,20 @@ from pydantic import Field
 
 from centralbank_data.errors import CentralBankError, ErrorCode
 from centralbank_data.mcp.schemas import (
+    BankHitItem,
+    BankMetricItem,
     CompareEntryItem,
     CompareIndicatorsOutput,
     DescribeDatasetOutput,
     DimensionCodeItem,
     DimensionItem,
+    GetBankFactsOutput,
     GetSeriesOutput,
+    ListBankMetricsOutput,
     ObservationConcise,
     ProviderItem,
     ProvidersOutput,
+    SearchBanksOutput,
     SearchHitItem,
     SearchOutput,
     SeriesResultItem,
@@ -705,15 +710,195 @@ def create_mcp_server(
                 )
                 for p in svc.status(check=check)
             ]
-            out = ProvidersOutput(providers=items)
+            sup_st = svc.supervisory.status()
+            sup_summary: dict[str, Any] = {
+                "manifest_exercises": list(sup_st.manifest_exercises),
+                "synced_exercises": list(sup_st.synced_exercises),
+                "exercises": [
+                    {
+                        "exercise": e.exercise,
+                        "dataset": e.dataset,
+                        "synced": e.synced,
+                        "row_count": e.row_count,
+                        "synced_at": e.synced_at,
+                    }
+                    for e in sup_st.exercises
+                ],
+            }
+            out = ProvidersOutput(providers=items, supervisory=sup_summary)
             lines = [
                 f"- {p.provider}: breaker={'OPEN' if p.breaker_open else 'closed'}, "
                 f"datasets={p.catalog_datasets}, canary={p.canary_ok}"
                 for p in items
             ]
+            lines.append(
+                f"- supervisory: {len(sup_st.synced_exercises)}/{len(sup_st.manifest_exercises)} "
+                f"exercises synced ({', '.join(sup_st.synced_exercises) or 'none'})"
+            )
             return _finish_ok("cb_status", t0, metrics, "\n".join(lines), out)
         except CentralBankError as exc:
             return _finish_error("cb_status", t0, metrics, exc)
+        finally:
+            reset_call_metrics(m_tok)
+
+    @mcp.tool(
+        name="cb_search_banks",
+        title="Search supervisory banks",
+        annotations=READ_ONLY_ANNOTATIONS,
+    )
+    def cb_search_banks(
+        query: Annotated[str, Field(description="Bank name or LEI.")],
+        country: Annotated[str | None, Field(description="ISO-2 country.")] = None,
+        include_aggregates: Annotated[bool, Field(description="Include aggregates.")] = False,
+        limit: Annotated[int, Field(description="Max rows (1-100).", ge=1, le=100)] = 20,
+    ) -> CallToolResult:
+        """Search EBA/SSM banks by name, canonical LEI, historical LEI, or pseudo-LEI."""
+        t0 = time.monotonic()
+        metrics, m_tok = start_call_metrics()
+        try:
+            hits = svc.supervisory.search_banks(
+                query,
+                country=country,
+                include_aggregates=include_aggregates,
+                limit=limit,
+            )
+            items = [
+                BankHitItem(
+                    bank_id=b.bank_id,
+                    canonical_lei=b.canonical_lei,
+                    name=b.name,
+                    country=b.country,
+                    nsa=b.nsa,
+                    kind=b.kind,
+                    historical_leis=list(b.historical_leis),
+                )
+                for b in hits
+            ]
+            out = SearchBanksOutput(query=query, count=len(items), banks=items)
+            text = (
+                "\n".join(f"- {b.canonical_lei} ({b.country}): {b.name}" for b in items)
+                if items
+                else f"No banks matched {query!r}."
+            )
+            return _finish_ok("cb_search_banks", t0, metrics, text, out)
+        except CentralBankError as exc:
+            return _finish_error("cb_search_banks", t0, metrics, exc)
+        finally:
+            reset_call_metrics(m_tok)
+
+    @mcp.tool(
+        name="cb_list_bank_metrics",
+        title="List supervisory bank metrics",
+        annotations=READ_ONLY_ANNOTATIONS,
+    )
+    def cb_list_bank_metrics(
+        dataset: Annotated[
+            Literal["transparency", "eba_stress_test"],
+            Field(description="Dataset: transparency or eba_stress_test."),
+        ],
+        exercise: Annotated[str | None, Field(description="Exercise (e.g. TE2025).")] = None,
+        query: Annotated[str | None, Field(description="Metric search text or item code.")] = None,
+        template: Annotated[str | None, Field(description="Template filter.")] = None,
+        limit: Annotated[int, Field(description="Max rows (1-200).", ge=1, le=200)] = 25,
+    ) -> CallToolResult:
+        """List or search EBA Transparency / Stress Test metrics and units."""
+        t0 = time.monotonic()
+        metrics, m_tok = start_call_metrics()
+        try:
+            found = svc.supervisory.list_metrics(
+                dataset,
+                exercise=exercise,
+                query=query,
+                template=template,
+                limit=limit,
+            )
+            items = [
+                BankMetricItem(
+                    dataset=m.dataset,
+                    exercise=m.exercise,
+                    item_code=m.item_code,
+                    template=m.template,
+                    category=m.category,
+                    label=m.label,
+                    unit=m.unit,
+                    prev_items=list(m.prev_items),
+                )
+                for m in found
+            ]
+            out = ListBankMetricsOutput(dataset=dataset, count=len(items), metrics=items)
+            text = (
+                "\n".join(
+                    f"- {m.exercise} {m.item_code} [{m.unit}] {m.template}: {m.label}"
+                    for m in items
+                )
+                if items
+                else "No matching supervisory metrics."
+            )
+            return _finish_ok("cb_list_bank_metrics", t0, metrics, text, out)
+        except CentralBankError as exc:
+            return _finish_error("cb_list_bank_metrics", t0, metrics, exc)
+        finally:
+            reset_call_metrics(m_tok)
+
+    @mcp.tool(
+        name="cb_get_bank_facts",
+        title="Get supervisory bank facts",
+        annotations=READ_ONLY_ANNOTATIONS,
+    )
+    def cb_get_bank_facts(
+        dataset: Annotated[
+            Literal["transparency", "eba_stress_test", "ssm_stress_test"],
+            Field(description="Dataset."),
+        ],
+        banks: Annotated[list[str] | None, Field(description="Bank names or LEIs.")] = None,
+        country: Annotated[str | None, Field(description="ISO-2 country.")] = None,
+        metrics: Annotated[list[str] | None, Field(description="Item codes.")] = None,
+        exercise: Annotated[str | None, Field(description="Exercise key.")] = None,
+        periods: Annotated[list[int] | None, Field(description="YYYYMM periods.")] = None,
+        scenario: Annotated[str | None, Field(description="ST scenario.")] = None,
+        include_breakdowns: Annotated[
+            bool, Field(description="Include non-default slices.")
+        ] = False,
+        limit: Annotated[int, Field(description="Max rows (1-2000).", ge=1, le=2000)] = 200,
+    ) -> CallToolResult:
+        """Fetch bank-level EBA/SSM supervisory facts (default slices only unless requested)."""
+        t0 = time.monotonic()
+        metrics_ctx, m_tok = start_call_metrics()
+        try:
+            res = svc.supervisory.get_facts(
+                dataset,
+                banks=banks,
+                country=country,
+                metrics=metrics,
+                exercise=exercise,
+                periods=periods,
+                scenario=scenario,
+                include_breakdowns=include_breakdowns,
+                limit=limit,
+            )
+            rows_dicts = [r.to_dict() for r in res.rows]
+            out = GetBankFactsOutput(
+                dataset=res.dataset,
+                exercise=res.exercise,
+                synced=res.synced,
+                returned=res.returned,
+                truncated=res.truncated,
+                notes=res.notes,
+                rows=rows_dicts,
+            )
+            if not res.synced:
+                text = res.notes or f"{dataset} is not synced locally."
+            elif not res.rows:
+                text = f"No rows matched for {dataset}."
+            else:
+                text = "\n".join(
+                    f"- {r.exercise} {r.bank_name} {r.item_code or r.sample or ''}: "
+                    f"{r.value_text if r.value_text is not None else r.value_num}"
+                    for r in res.rows[:25]
+                )
+            return _finish_ok("cb_get_bank_facts", t0, metrics_ctx, text, out)
+        except CentralBankError as exc:
+            return _finish_error("cb_get_bank_facts", t0, metrics_ctx, exc)
         finally:
             reset_call_metrics(m_tok)
 

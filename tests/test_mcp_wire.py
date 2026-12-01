@@ -19,8 +19,11 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 EXPECTED_TOOLS = [
     "cb_compare_indicators",
     "cb_describe_dataset",
+    "cb_get_bank_facts",
     "cb_get_series",
+    "cb_list_bank_metrics",
     "cb_list_providers",
+    "cb_search_banks",
     "cb_search_series",
     "cb_status",
 ]
@@ -40,8 +43,8 @@ def test_mcp_tool_surface_budget_annotations_and_docs_parity(tmp_path: Path) -> 
     assert names == EXPECTED_TOOLS
 
     serialized = json.dumps([t.model_dump(mode="json") for t in tools])
-    assert len(serialized.encode("utf-8")) < 14 * 1024, (
-        f"tools/list exceeded 14 KiB budget: {len(serialized)} bytes"
+    assert len(serialized.encode("utf-8")) < 12 * 1024, (
+        f"tools/list exceeded 12 KiB budget: {len(serialized)} bytes"
     )
 
     for tool in tools:

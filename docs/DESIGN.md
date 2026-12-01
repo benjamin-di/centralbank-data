@@ -216,7 +216,7 @@ All tools are **R0 read-only** (`readOnlyHint=True`, `destructiveHint=False`, `i
    - Per-ID failures sit in that series' `error` field; the overall tool call returns `isError: true` only when arguments are invalid or **all** requested IDs fail.
 5. `cb_status` — provider health, cache freshness, in-memory breaker state (`check=False` default).
 
-*(Phase 2 adds a 6th tool: `cb_compare_indicators` with step/forward-fill alignment, explicit unit/direction metadata, shared deadline, and per-provider partial-failure status.)*
+*(Phase 2 adds a 6th tool: `cb_compare_indicators` with step/forward-fill alignment, explicit unit/direction metadata, shared deadline, and per-provider partial-failure status, plus 3 Tier 1 bank-level supervisory tools: `cb_search_banks`, `cb_list_bank_metrics`, and `cb_get_bank_facts`, with `cb_status` reporting supervisory manifest-vs-synced state.)*
 
 **MCP Rules:**
 - Errors return `isError: true` with a closed JSON envelope (`code`, `retryable`, `retry_after_seconds`, `action`, `next_step`), `mask_error_details=True`, and **no `structuredContent`**.

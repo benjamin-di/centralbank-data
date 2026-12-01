@@ -10,17 +10,26 @@
     "sdk:CentralBankService.sync_catalog",
     "sdk:CentralBankService.compare_indicators",
     "sdk:CentralBankService.status",
+    "sdk:SupervisoryService.sync",
+    "sdk:SupervisoryService.status",
+    "sdk:SupervisoryService.search_banks",
+    "sdk:SupervisoryService.list_metrics",
+    "sdk:SupervisoryService.get_facts",
     "cli:providers",
     "cli:search",
     "cli:describe",
     "cli:fetch",
     "cli:sync-catalog",
     "cli:compare",
+    "cli:banks",
     "mcp:cb_list_providers",
     "mcp:cb_search_series",
     "mcp:cb_describe_dataset",
     "mcp:cb_get_series",
     "mcp:cb_compare_indicators",
-    "mcp:cb_status"
+    "mcp:cb_status",
+    "mcp:cb_search_banks",
+    "mcp:cb_list_bank_metrics",
+    "mcp:cb_get_bank_facts"
   ]
 }

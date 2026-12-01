@@ -1,0 +1,102 @@
+# Explicit reviewed unit classification for EBA supervisory items.
+# NO label regex guessing is performed anywhere in code.
+#
+# Allowed unit values:
+#   - "eur_mn" : EUR millions
+#   - "ratio"  : decimal fraction (e.g. 0.177 = 17.7%)
+#   - "code"   : categorical / text code (Fact_char)
+#   - "count"  : integer count
+#
+# Resolution order:
+#   1. [exact] match on full item_code (e.g. "2531017")
+#   2. [suffix] match on 5-digit suffix of 7-digit EBA item_code "<YY><suffix>"
+#   3. [template_defaults] match on lowercased template name
+#   4. "eur_mn" fallback is NEVER inferred from labels; unmapped items get "unknown".
+
+[exact]
+"2531017" = "code"
+
+[suffix]
+# EBA Transparency Exercise (TE) capital & leverage ratios (decimal fractions: 0.177 = 17.7%)
+"20140" = "ratio"  # CET1 capital ratio (transitional)
+"20141" = "ratio"  # Tier 1 capital ratio (transitional)
+"20142" = "ratio"  # Total capital ratio (transitional)
+"20143" = "ratio"  # CET1 capital ratio (fully loaded)
+"20144" = "ratio"  # Tier 1 capital ratio (fully loaded)
+"20145" = "ratio"  # Total capital ratio (fully loaded)
+"20146" = "ratio"  # Combined buffer requirement ratio
+"20147" = "ratio"  # Capital conservation buffer ratio
+"20148" = "ratio"  # Countercyclical capital buffer ratio
+"20149" = "ratio"  # Systemic risk buffer ratio
+"20150" = "ratio"  # O-SII / G-SII buffer ratio
+"20151" = "ratio"  # Pillar 2 requirement (P2R) ratio
+"20152" = "ratio"  # Pillar 2 guidance (P2G) ratio
+"20401" = "ratio"  # Leverage ratio (transitional)
+"20402" = "ratio"  # Leverage ratio (fully loaded)
+"20403" = "ratio"  # Leverage ratio (excl. central bank exposures)
+
+# Explicit TE monetary items (EUR mn) whose labels may mention ratios/percentages
+"20215" = "eur_mn"
+"20216" = "eur_mn"
+"20217" = "eur_mn"
+"20218" = "eur_mn"
+"20331" = "eur_mn"
+"20332" = "eur_mn"
+"20333" = "eur_mn"
+"20334" = "eur_mn"
+"20901" = "eur_mn"
+"20903" = "eur_mn"
+"20904" = "eur_mn"
+"21008" = "eur_mn"
+"21207" = "eur_mn"
+"21215" = "eur_mn"
+
+# EBA Stress Test (ST) categorical / code items
+"31017" = "code"
+
+# EBA Stress Test (ST) monetary items (EUR mn)
+"31011" = "eur_mn"
+"35005" = "eur_mn"
+"37073" = "eur_mn"
+"37074" = "eur_mn"
+
+# EBA Stress Test (ST) ratios (decimal fractions: 0.177 = 17.7%)
+"37061" = "ratio"  # CET1 capital ratio (transitional)
+"37062" = "ratio"  # CET1 capital ratio (fully loaded)
+"37063" = "ratio"  # Tier 1 capital ratio (transitional)
+"37064" = "ratio"  # Tier 1 capital ratio (fully loaded)
+"37065" = "ratio"  # Total capital ratio (transitional)
+"37066" = "ratio"  # Total capital ratio (fully loaded)
+"37077" = "ratio"
+"37078" = "ratio"
+"37079" = "ratio"
+"37080" = "ratio"
+"37081" = "ratio"
+"37082" = "ratio"
+"37083" = "ratio"
+"37084" = "ratio"
+"37085" = "ratio"
+"37086" = "ratio"
+"37087" = "ratio"
+"37088" = "ratio"
+"37089" = "ratio"
+"37100" = "ratio"
+"37101" = "ratio"
+
+[template_defaults]
+"capital" = "eur_mn"
+"p&l" = "eur_mn"
+"profit and loss" = "eur_mn"
+"market risk" = "eur_mn"
+"credit risk" = "eur_mn"
+"sovereign" = "eur_mn"
+"sovereign exposures" = "eur_mn"
+"npe" = "eur_mn"
+"forborne" = "eur_mn"
+"collateral" = "eur_mn"
+"financial assets" = "eur_mn"
+"leverage" = "eur_mn"
+"rea" = "eur_mn"
+"risk exposure amounts" = "eur_mn"
+"assets" = "eur_mn"
+"summary" = "eur_mn"
