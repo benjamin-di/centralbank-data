@@ -483,3 +483,278 @@ title = "Cyprus household mortgage lending rate (new business)"
 frequency = "M"
 unit = "PCPA"
 max_age_days = 75
+
+# ECB Supervisory Banking Statistics (SUP) — Significant Institutions (SIs)
+# Live-verified 2026-12-01 against data-api.ecb.europa.eu (latest 2026-Q2).
+
+[[seed_series]]
+dataset = "SUP"
+key = "Q.B01.W0._Z.I4008._T.SII._Z._Z._Z.PCT.C"
+title = "Euro Area Significant Institutions CET1 ratio (ECB SUP quarterly)"
+frequency = "Q"
+unit = "PCT"
+max_age_days = 200
+
+[[seed_series]]
+dataset = "SUP"
+key = "Q.B01.W0._Z.KSV12._T.SII._Z._Z._Z.PCT.C"
+title = "Euro Area Significant Institutions Leverage ratio, fully phased-in (ECB SUP quarterly)"
+frequency = "Q"
+unit = "PCT"
+max_age_days = 200
+
+[[seed_series]]
+dataset = "SUP"
+key = "Q.B01.W0._Z.I7000._T.SII._Z._Z._Z.PCT.C"
+title = "Euro Area Significant Institutions NPL ratio incl. cash balances (ECB SUP quarterly)"
+frequency = "Q"
+unit = "PCT"
+max_age_days = 200
+
+[[seed_series]]
+dataset = "SUP"
+key = "Q.B01.W0._Z.I7005._T.SII._Z._Z._Z.PCT.C"
+title = "Euro Area Significant Institutions NPL ratio excl. cash balances (ECB SUP quarterly)"
+frequency = "Q"
+unit = "PCT"
+max_age_days = 200
+
+[[seed_series]]
+dataset = "SUP"
+key = "Q.B01.W0._Z.I2003._T.SII._Z._Z._Z.PCT.C"
+title = "Euro Area Significant Institutions Return on equity RoE (ECB SUP quarterly)"
+frequency = "Q"
+unit = "PCT"
+max_age_days = 200
+
+[[seed_series]]
+dataset = "SUP"
+key = "Q.B01.W0._Z.I2100._T.SII._Z._Z._Z.PCT.C"
+title = "Euro Area Significant Institutions Cost-to-income ratio (ECB SUP quarterly)"
+frequency = "Q"
+unit = "PCT"
+max_age_days = 200
+
+[[seed_series]]
+dataset = "SUP"
+key = "Q.B01.W0._Z.I2110._T.SII._Z._Z._Z.PCT.C"
+title = "Euro Area Significant Institutions Cost of risk (ECB SUP quarterly)"
+frequency = "Q"
+unit = "PCT"
+max_age_days = 200
+
+[[seed_series]]
+dataset = "SUP"
+key = "Q.B01.W0._Z.I2120._T.SII._Z._Z._Z.PCT.C"
+title = "Euro Area Significant Institutions Net interest margin NIM (ECB SUP quarterly)"
+frequency = "Q"
+unit = "PCT"
+max_age_days = 200
+
+[[seed_series]]
+dataset = "SUP"
+key = "Q.B01.W0._Z.I3017._T.SII._Z._Z._Z.PCT.C"
+title = "Euro Area Significant Institutions Liquidity coverage ratio LCR (ECB SUP quarterly)"
+frequency = "Q"
+unit = "PCT"
+max_age_days = 200
+
+[[seed_series]]
+dataset = "SUP"
+key = "Q.B01.W0._Z.I3214._T.SII._Z._Z._Z.PCT.C"
+title = "Euro Area Significant Institutions Net stable funding ratio NSFR (ECB SUP quarterly)"
+frequency = "Q"
+unit = "PCT"
+max_age_days = 200
+
+[[seed_series]]
+dataset = "SUP"
+key = "Q.AT.W0._Z.I4008._T.SII._Z._Z._Z.PCT.C"
+title = "Austria Significant Institutions CET1 ratio (ECB SUP quarterly)"
+frequency = "Q"
+unit = "PCT"
+max_age_days = 200
+
+[[seed_series]]
+dataset = "SUP"
+key = "Q.AT.W0._Z.I7005._T.SII._Z._Z._Z.PCT.C"
+title = "Austria Significant Institutions NPL ratio excl. cash balances (ECB SUP quarterly)"
+frequency = "Q"
+unit = "PCT"
+max_age_days = 200
+
+[[seed_series]]
+dataset = "SUP"
+key = "Q.AT.W0._Z.I2003._T.SII._Z._Z._Z.PCT.C"
+title = "Austria Significant Institutions Return on equity RoE (ECB SUP quarterly)"
+frequency = "Q"
+unit = "PCT"
+max_age_days = 200
+
+[[seed_series]]
+dataset = "SUP"
+key = "Q.DE.W0._Z.I4008._T.SII._Z._Z._Z.PCT.C"
+title = "Germany Significant Institutions CET1 ratio (ECB SUP quarterly)"
+frequency = "Q"
+unit = "PCT"
+max_age_days = 200
+
+[[seed_series]]
+dataset = "SUP"
+key = "Q.DE.W0._Z.I7005._T.SII._Z._Z._Z.PCT.C"
+title = "Germany Significant Institutions NPL ratio excl. cash balances (ECB SUP quarterly)"
+frequency = "Q"
+unit = "PCT"
+max_age_days = 200
+
+[[seed_series]]
+dataset = "SUP"
+key = "Q.DE.W0._Z.I2003._T.SII._Z._Z._Z.PCT.C"
+title = "Germany Significant Institutions Return on equity RoE (ECB SUP quarterly)"
+frequency = "Q"
+unit = "PCT"
+max_age_days = 200
+
+[[seed_series]]
+dataset = "SUP"
+key = "Q.ES.W0._Z.I4008._T.SII._Z._Z._Z.PCT.C"
+title = "Spain Significant Institutions CET1 ratio (ECB SUP quarterly)"
+frequency = "Q"
+unit = "PCT"
+max_age_days = 200
+
+[[seed_series]]
+dataset = "SUP"
+key = "Q.ES.W0._Z.I7005._T.SII._Z._Z._Z.PCT.C"
+title = "Spain Significant Institutions NPL ratio excl. cash balances (ECB SUP quarterly)"
+frequency = "Q"
+unit = "PCT"
+max_age_days = 200
+
+[[seed_series]]
+dataset = "SUP"
+key = "Q.ES.W0._Z.I2003._T.SII._Z._Z._Z.PCT.C"
+title = "Spain Significant Institutions Return on equity RoE (ECB SUP quarterly)"
+frequency = "Q"
+unit = "PCT"
+max_age_days = 200
+
+[[seed_series]]
+dataset = "SUP"
+key = "Q.FR.W0._Z.I4008._T.SII._Z._Z._Z.PCT.C"
+title = "France Significant Institutions CET1 ratio (ECB SUP quarterly)"
+frequency = "Q"
+unit = "PCT"
+max_age_days = 200
+
+[[seed_series]]
+dataset = "SUP"
+key = "Q.FR.W0._Z.I7005._T.SII._Z._Z._Z.PCT.C"
+title = "France Significant Institutions NPL ratio excl. cash balances (ECB SUP quarterly)"
+frequency = "Q"
+unit = "PCT"
+max_age_days = 200
+
+[[seed_series]]
+dataset = "SUP"
+key = "Q.FR.W0._Z.I2003._T.SII._Z._Z._Z.PCT.C"
+title = "France Significant Institutions Return on equity RoE (ECB SUP quarterly)"
+frequency = "Q"
+unit = "PCT"
+max_age_days = 200
+
+[[seed_series]]
+dataset = "SUP"
+key = "Q.GR.W0._Z.I4008._T.SII._Z._Z._Z.PCT.C"
+title = "Greece Significant Institutions CET1 ratio (ECB SUP quarterly)"
+frequency = "Q"
+unit = "PCT"
+max_age_days = 200
+
+[[seed_series]]
+dataset = "SUP"
+key = "Q.GR.W0._Z.I7005._T.SII._Z._Z._Z.PCT.C"
+title = "Greece Significant Institutions NPL ratio excl. cash balances (ECB SUP quarterly)"
+frequency = "Q"
+unit = "PCT"
+max_age_days = 200
+
+[[seed_series]]
+dataset = "SUP"
+key = "Q.GR.W0._Z.I2003._T.SII._Z._Z._Z.PCT.C"
+title = "Greece Significant Institutions Return on equity RoE (ECB SUP quarterly)"
+frequency = "Q"
+unit = "PCT"
+max_age_days = 200
+
+[[seed_series]]
+dataset = "SUP"
+key = "Q.IE.W0._Z.I4008._T.SII._Z._Z._Z.PCT.C"
+title = "Ireland Significant Institutions CET1 ratio (ECB SUP quarterly)"
+frequency = "Q"
+unit = "PCT"
+max_age_days = 200
+
+[[seed_series]]
+dataset = "SUP"
+key = "Q.IE.W0._Z.I7005._T.SII._Z._Z._Z.PCT.C"
+title = "Ireland Significant Institutions NPL ratio excl. cash balances (ECB SUP quarterly)"
+frequency = "Q"
+unit = "PCT"
+max_age_days = 200
+
+[[seed_series]]
+dataset = "SUP"
+key = "Q.IE.W0._Z.I2003._T.SII._Z._Z._Z.PCT.C"
+title = "Ireland Significant Institutions Return on equity RoE (ECB SUP quarterly)"
+frequency = "Q"
+unit = "PCT"
+max_age_days = 200
+
+[[seed_series]]
+dataset = "SUP"
+key = "Q.IT.W0._Z.I4008._T.SII._Z._Z._Z.PCT.C"
+title = "Italy Significant Institutions CET1 ratio (ECB SUP quarterly)"
+frequency = "Q"
+unit = "PCT"
+max_age_days = 200
+
+[[seed_series]]
+dataset = "SUP"
+key = "Q.IT.W0._Z.I7005._T.SII._Z._Z._Z.PCT.C"
+title = "Italy Significant Institutions NPL ratio excl. cash balances (ECB SUP quarterly)"
+frequency = "Q"
+unit = "PCT"
+max_age_days = 200
+
+[[seed_series]]
+dataset = "SUP"
+key = "Q.IT.W0._Z.I2003._T.SII._Z._Z._Z.PCT.C"
+title = "Italy Significant Institutions Return on equity RoE (ECB SUP quarterly)"
+frequency = "Q"
+unit = "PCT"
+max_age_days = 200
+
+[[seed_series]]
+dataset = "SUP"
+key = "Q.NL.W0._Z.I4008._T.SII._Z._Z._Z.PCT.C"
+title = "Netherlands Significant Institutions CET1 ratio (ECB SUP quarterly)"
+frequency = "Q"
+unit = "PCT"
+max_age_days = 200
+
+[[seed_series]]
+dataset = "SUP"
+key = "Q.NL.W0._Z.I7005._T.SII._Z._Z._Z.PCT.C"
+title = "Netherlands Significant Institutions NPL ratio excl. cash balances (ECB SUP quarterly)"
+frequency = "Q"
+unit = "PCT"
+max_age_days = 200
+
+[[seed_series]]
+dataset = "SUP"
+key = "Q.NL.W0._Z.I2003._T.SII._Z._Z._Z.PCT.C"
+title = "Netherlands Significant Institutions Return on equity RoE (ECB SUP quarterly)"
+frequency = "Q"
+unit = "PCT"
+max_age_days = 200

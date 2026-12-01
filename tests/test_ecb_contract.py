@@ -30,7 +30,7 @@ def test_sdk_list_providers(tmp_path: Path) -> None:
         "snb",
     }
     ecb = next(p for p in provs if p.provider == "ecb")
-    assert ecb.seed_series == 56
+    assert ecb.seed_series == 90
 
 
 @pytest.mark.surface("sdk:CentralBankService.sync_catalog")
