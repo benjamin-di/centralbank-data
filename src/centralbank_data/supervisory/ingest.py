@@ -307,21 +307,35 @@ def _ingest_te_csv(
     domain: str,
     bank_cache: dict[str, int],
 ) -> int:
-    """Ingest tr_oth.csv or tr_mrk.csv into transparency_facts + item_slices."""
-    text = raw_bytes.decode("utf-8-sig", errors="replace")
-    reader = csv.DictReader(io.StringIO(text))
+    """Stream-ingest tr_oth.csv or tr_mrk.csv into transparency_facts + item_slices."""
+    stream = io.TextIOWrapper(io.BytesIO(raw_bytes), encoding="utf-8-sig", errors="replace")
+    reader = csv.DictReader(stream)
     if reader.fieldnames is None:
         return 0
     header_map = {h: _norm_header(h) for h in reader.fieldnames}
 
-    parsed_rows: list[tuple[Any, ...]] = []
     observed_dims: dict[str, set[tuple[int, ...]]] = {}
-
     dim_names: tuple[str, ...]
     if domain == "oth":
         dim_names = ("assets_fv", "assets_stages", "exposure", "fin_inst")
     else:
         dim_names = ("portfolio", "mkt_modprod", "mkt_risk")
+
+    conn.execute(
+        "DELETE FROM transparency_facts WHERE exercise = ? AND domain = ?",
+        (exercise, domain),
+    )
+
+    insert_sql = """
+        INSERT OR REPLACE INTO transparency_facts (
+            exercise, domain, bank_id, period, item_code,
+            assets_fv, assets_stages, exposure, fin_inst,
+            portfolio, mkt_modprod, mkt_risk,
+            amount, n_quarters, fin_year_end, is_default_slice
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
+    """
+    batch: list[tuple[Any, ...]] = []
+    total_rows = 0
 
     for raw_row in reader:
         rec = {header_map[k]: (v or "").strip() for k, v in raw_row.items() if k is not None}
@@ -352,7 +366,7 @@ def _ingest_te_csv(
             d_tuple = (portfolio, mkt_modprod, mkt_risk)
         observed_dims.setdefault(item_code, set()).add(d_tuple)
 
-        parsed_rows.append(
+        batch.append(
             (
                 exercise,
                 domain,
@@ -369,16 +383,19 @@ def _ingest_te_csv(
                 amount,
                 n_quarters,
                 fin_year_end,
-                d_tuple,
             )
         )
+        total_rows += 1
+        if len(batch) >= 5000:
+            conn.executemany(insert_sql, batch)
+            batch.clear()
+
+    if batch:
+        conn.executemany(insert_sql, batch)
+        batch.clear()
 
     default_tuples, default_json = _compute_default_slices_for_domain(observed_dims, dim_names)
 
-    conn.execute(
-        "DELETE FROM transparency_facts WHERE exercise = ? AND domain = ?",
-        (exercise, domain),
-    )
     conn.executemany(
         """
         INSERT INTO item_slices (dataset, exercise, item_code, default_dims_json)
@@ -388,38 +405,34 @@ def _ingest_te_csv(
         """,
         [(exercise, ic, js) for ic, js in default_json.items()],
     )
-    conn.executemany(
+    update_params: list[tuple[Any, ...]]
+    if domain == "oth":
+        update_sql = """
+            UPDATE transparency_facts
+            SET is_default_slice = 1
+            WHERE exercise = ? AND domain = 'oth' AND item_code = ?
+              AND assets_fv = ? AND assets_stages = ? AND exposure = ? AND fin_inst = ?
         """
-        INSERT OR REPLACE INTO transparency_facts (
-            exercise, domain, bank_id, period, item_code,
-            assets_fv, assets_stages, exposure, fin_inst,
-            portfolio, mkt_modprod, mkt_risk,
-            amount, n_quarters, fin_year_end, is_default_slice
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """,
-        [
-            (
-                r[0],
-                r[1],
-                r[2],
-                r[3],
-                r[4],
-                r[5],
-                r[6],
-                r[7],
-                r[8],
-                r[9],
-                r[10],
-                r[11],
-                r[12],
-                r[13],
-                r[14],
-                1 if r[15] in default_tuples[r[4]] else 0,
-            )
-            for r in parsed_rows
-        ],
-    )
-    return len(parsed_rows)
+        update_params = [
+            (exercise, ic, t[0], t[1], t[2], t[3])
+            for ic, tuples in default_tuples.items()
+            for t in tuples
+        ]
+    else:
+        update_sql = """
+            UPDATE transparency_facts
+            SET is_default_slice = 1
+            WHERE exercise = ? AND domain = 'mrk' AND item_code = ?
+              AND portfolio = ? AND mkt_modprod = ? AND mkt_risk = ?
+        """
+        update_params = [
+            (exercise, ic, t[0], t[1], t[2])
+            for ic, tuples in default_tuples.items()
+            for t in tuples
+        ]
+    if update_params:
+        conn.executemany(update_sql, update_params)
+    return total_rows
 
 
 def _ingest_st_csv(
@@ -429,14 +442,21 @@ def _ingest_st_csv(
     exercise: str,
     bank_cache: dict[str, int],
 ) -> int:
-    """Ingest EBA Stress Test TRA_OTH.csv into eba_stress_test_facts."""
-    text = raw_bytes.decode("utf-8-sig", errors="replace")
-    reader = csv.DictReader(io.StringIO(text))
+    """Stream-ingest EBA Stress Test TRA_OTH.csv into eba_stress_test_facts."""
+    stream = io.TextIOWrapper(io.BytesIO(raw_bytes), encoding="utf-8-sig", errors="replace")
+    reader = csv.DictReader(stream)
     if reader.fieldnames is None:
         return 0
     header_map = {h: _norm_header(h) for h in reader.fieldnames}
 
-    rows_to_insert: list[tuple[Any, ...]] = []
+    conn.execute("DELETE FROM eba_stress_test_facts WHERE exercise = ?", (exercise,))
+    insert_sql = """
+        INSERT OR REPLACE INTO eba_stress_test_facts (
+            exercise, bank_id, period, item_code, scenario, value_num, value_text
+        ) VALUES (?, ?, ?, ?, ?, ?, ?)
+    """
+    batch: list[tuple[Any, ...]] = []
+    total_rows = 0
     for raw_row in reader:
         rec = {header_map[k]: (v or "").strip() for k, v in raw_row.items() if k is not None}
         lei = _pick(rec, "lei_code", "lei").upper()
@@ -453,20 +473,16 @@ def _ingest_st_csv(
         value_num = _parse_optional_float(_pick(rec, "amount"))
         raw_char = sanitize_cell_text(_pick(rec, "fact_char", "value_text"))
         value_text = raw_char if raw_char else None
-        rows_to_insert.append(
-            (exercise, bank_id, period, item_code, scenario, value_num, value_text)
-        )
+        batch.append((exercise, bank_id, period, item_code, scenario, value_num, value_text))
+        total_rows += 1
+        if len(batch) >= 5000:
+            conn.executemany(insert_sql, batch)
+            batch.clear()
 
-    conn.execute("DELETE FROM eba_stress_test_facts WHERE exercise = ?", (exercise,))
-    conn.executemany(
-        """
-        INSERT OR REPLACE INTO eba_stress_test_facts (
-            exercise, bank_id, period, item_code, scenario, value_num, value_text
-        ) VALUES (?, ?, ?, ?, ?, ?, ?)
-        """,
-        rows_to_insert,
-    )
-    return len(rows_to_insert)
+    if batch:
+        conn.executemany(insert_sql, batch)
+        batch.clear()
+    return total_rows
 
 
 def _match_ssm_column(header_norm: str) -> str | None:
@@ -496,15 +512,15 @@ def _match_ssm_column(header_norm: str) -> str | None:
         and ("tr" in h or "trans" in h)
     ):
         return "min_lr_tr"
-    if "crr3" in h and ("fl" in h or "fully" in h):
+    if "crr3" in h and ("restatement" in h or "effect" in h) and ("fl" in h or "fully" in h):
         return "crr3_effect_fl"
-    if "crr3" in h and ("tr" in h or "trans" in h):
+    if "crr3" in h and ("restatement" in h or "effect" in h) and ("tr" in h or "trans" in h):
         return "crr3_effect_tr"
-    if "cet1" in h and "ratio" in h and ("start" in h or "202" in h or "initial" in h):
+    if "cet1" in h and "ratio" in h and "depletion" not in h and "min" not in h:
         return "cet1_ratio_start"
-    if "cet1" in h and "capital" in h:
+    if "cet1" in h and "capital" in h and "ratio" not in h:
         return "cet1_capital_eur_mn"
-    if ("lr" in h or "leverage" in h) and ("start" in h or "202" in h or "initial" in h):
+    if ("lr" in h or "leverage" in h) and "min" not in h:
         return "lr_start"
     if ("delta" in h or "change" in h or "contribution" in h or "pp" in h) and "nii" in h:
         return "delta_nii_pp"
@@ -520,7 +536,7 @@ def _match_ssm_column(header_norm: str) -> str | None:
         return "nii_eur_mn"
     if "llp" in h or "loan_loss" in h or "impairment" in h:
         return "llp_eur_mn"
-    if "pnl" in h or "p_l" in h or "net_profit" in h:
+    if "pnl" in h or "p_l" in h or "net_profit" in h or "profit_loss" in h:
         return "pnl_eur_mn"
     return None
 

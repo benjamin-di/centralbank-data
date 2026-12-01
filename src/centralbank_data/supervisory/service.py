@@ -65,7 +65,7 @@ class SupervisoryService:
         results: list[SyncResult] = []
         now_iso = self._clock().isoformat()
 
-        pending_ingests: list[tuple[str, dict[str, tuple[bytes, str]]]] = []
+        exercises_to_fetch: list[str] = []
         for ex_key in target_keys:
             spec = self._manifest.exercises[ex_key]
             existing = self._store.synced_digests(ex_key)
@@ -80,35 +80,35 @@ class SupervisoryService:
                         synced_at=now_iso,
                     )
                 )
-                continue
+            else:
+                exercises_to_fetch.append(ex_key)
 
-            payloads: dict[str, tuple[bytes, str]] = {}
-            for fspec in spec.files:
-                resp = self._transport.get(
-                    fspec.url,
-                    provider="supervisory",
-                    allowed_hosts=self._manifest.allowed_hosts,
-                    max_bytes=fspec.max_bytes,
-                )
-                if resp.status_code != 200:
-                    raise CentralBankError(
-                        ErrorCode.PROVIDER_UNAVAILABLE,
-                        f"Supervisory release fetch failed with HTTP {resp.status_code} "
-                        f"for {fspec.url}",
-                    )
-                digest = hashlib.sha256(resp.body).hexdigest()
-                if verify_sha256 and digest != fspec.sha256:
-                    raise CentralBankError(
-                        ErrorCode.INTERNAL_ERROR,
-                        f"SHA-256 mismatch for {fspec.url}: expected {fspec.sha256}, got {digest}",
-                    )
-                payloads[fspec.kind] = (resp.body, digest)
-            pending_ingests.append((ex_key, payloads))
-
-        if pending_ingests:
+        if exercises_to_fetch:
             with self._store.atomic_staging() as stg_conn:
-                for ex_key, payloads in pending_ingests:
+                for ex_key in exercises_to_fetch:
                     spec = self._manifest.exercises[ex_key]
+                    payloads: dict[str, tuple[bytes, str]] = {}
+                    for fspec in spec.files:
+                        resp = self._transport.get(
+                            fspec.url,
+                            provider="supervisory",
+                            allowed_hosts=self._manifest.allowed_hosts,
+                            max_bytes=fspec.max_bytes,
+                        )
+                        if resp.status_code != 200:
+                            raise CentralBankError(
+                                ErrorCode.PROVIDER_UNAVAILABLE,
+                                f"Supervisory release fetch failed with HTTP {resp.status_code} "
+                                f"for {fspec.url}",
+                            )
+                        digest = hashlib.sha256(resp.body).hexdigest()
+                        if verify_sha256 and digest != fspec.sha256:
+                            raise CentralBankError(
+                                ErrorCode.INTERNAL_ERROR,
+                                f"SHA-256 mismatch for {fspec.url}: expected {fspec.sha256}, "
+                                f"got {digest}",
+                            )
+                        payloads[fspec.kind] = (resp.body, digest)
                     rows_loaded = ingest_exercise_payloads(
                         stg_conn,
                         spec,
@@ -116,11 +116,13 @@ class SupervisoryService:
                         unit_map=self._units,
                         synced_at=now_iso,
                     )
+                    file_count = len(payloads)
+                    payloads.clear()
                     results.append(
                         SyncResult(
                             exercise=ex_key,
                             dataset=spec.dataset,
-                            files_synced=len(payloads),
+                            files_synced=file_count,
                             rows_loaded=rows_loaded,
                             skipped_unchanged=False,
                             synced_at=now_iso,
