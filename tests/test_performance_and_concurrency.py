@@ -553,3 +553,165 @@ def test_sdmx_single_dim_union_batching_and_fallback(tmp_path: Path) -> None:
         asyncio.run(run())
     finally:
         svc.close()
+
+
+def test_compare_indicators_countries_filter_union_and_frequency(tmp_path: Path) -> None:
+    """countries filter enables extended EU sovereigns via 1-call SDMX union without changing defaults."""
+    import httpx
+
+    from centralbank_data.indicators import CANONICAL_INDICATORS
+
+    # Invariant: no duplicate countries in gov_yield_10y
+    y10_countries = [m.country for m in CANONICAL_INDICATORS["gov_yield_10y"].members]
+    assert len(y10_countries) == len(set(y10_countries))
+
+    seen_paths: list[str] = []
+    irs_union_csv = (
+        b"KEY,FREQ,TIME_PERIOD,OBS_VALUE\n"
+        b"IRS.M.FR.L.L40.CI.0000.EUR.N.Z,M,2026-10,3.15\n"
+        b"IRS.M.IT.L.L40.CI.0000.EUR.N.Z,M,2026-10,3.55\n"
+        b"IRS.M.CY.L.L40.CI.0000.EUR.N.Z,M,2026-10,4.04\n"
+    )
+    yc_csv = (
+        b"KEY,FREQ,TIME_PERIOD,OBS_VALUE\nYC.B.U2.EUR.4F.G_N_A.SV_C_YM.SR_10Y,B,2026-11-28,2.60\n"
+    )
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen_paths.append(request.url.path)
+        if "FR+IT+CY" in request.url.path:
+            return httpx.Response(200, content=irs_union_csv, request=request)
+        if "/YC/" in request.url.path:
+            return httpx.Response(200, content=yc_csv, request=request)
+        return httpx.Response(404, request=request)
+
+    tr = Transport(
+        min_interval_seconds=0.0,
+        client=httpx.Client(transport=httpx.MockTransport(handler)),
+    )
+    svc = CentralBankService(cache_dir=tmp_path, enabled_providers=["ecb"], transport=tr)
+    mcp = create_mcp_server(service=svc)
+
+    async def run() -> None:
+        async with Client(mcp) as client:
+            # Default providers=["ecb"] keeps exact 1 Euro Area entry
+            r_def = await client.call_tool(
+                "cb_compare_indicators", {"indicator": "gov_yield_10y", "providers": ["ecb"]}
+            )
+            assert r_def.structured_content is not None
+            assert len(r_def.structured_content["entries"]) == 1
+            assert r_def.structured_content["entries"][0]["country"] == "EA"
+            assert r_def.structured_content["entries"][0]["frequency"] == "B"
+
+            # countries=["FR","IT","CY"] batches into 1 union HTTP call & labels each country+freq
+            r_ext = await client.call_tool(
+                "cb_compare_indicators",
+                {"indicator": "gov_yield_10y", "countries": ["FR", "IT", "CY"]},
+            )
+            assert r_ext.meta is not None
+            assert r_ext.meta["cbdata"]["upstream_calls"] == 1
+            assert r_ext.structured_content is not None
+            entries = r_ext.structured_content["entries"]
+            assert [(e["country"], e["frequency"], e["latest_value"]) for e in entries] == [
+                ("FR", "M", 3.15),
+                ("IT", "M", 3.55),
+                ("CY", "M", 4.04),
+            ]
+            txt = getattr(r_ext.content[0], "text", "")
+            assert "- FR (ecb, M):" in txt and "- CY (ecb, M):" in txt
+
+    try:
+        asyncio.run(run())
+    finally:
+        svc.close()
+
+
+def test_search_series_include_latest_read_through_with_units(tmp_path: Path) -> None:
+    """include_latest=True fetches top series hits read-through with unit, multiplier, and stale."""
+    import httpx
+
+    bsi_csv = (
+        b"KEY,FREQ,TIME_PERIOD,OBS_VALUE,UNIT,UNIT_MULT\n"
+        b"BSI.M.U2.Y.V.M30.X.1.U2.2300.Z01.E,M,2026-10,16500.5,EUR,6\n"
+    )
+    calls: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request.url.path)
+        if "/BSI/" in request.url.path:
+            return httpx.Response(200, content=bsi_csv, request=request)
+        return httpx.Response(404, request=request)
+
+    tr = Transport(
+        min_interval_seconds=0.0,
+        client=httpx.Client(transport=httpx.MockTransport(handler)),
+    )
+    svc = CentralBankService(cache_dir=tmp_path, enabled_providers=["ecb"], transport=tr)
+    mcp = create_mcp_server(service=svc)
+
+    async def run() -> None:
+        async with Client(mcp) as client:
+            # Default include_latest=False: 0 HTTP calls
+            q_m3 = "ecb:BSI:M.U2.Y.V.M30.X.1.U2.2300.Z01.E"
+            r0 = await client.call_tool("cb_search_series", {"query": q_m3})
+            assert len(calls) == 0
+            assert r0.structured_content is not None
+            assert "latest_value" not in r0.structured_content["hits"][0]
+
+            # Opt-in include_latest=True: read-through with unit + ×10^6 multiplier
+            r1 = await client.call_tool("cb_search_series", {"query": q_m3, "include_latest": True})
+            assert len(calls) == 1
+            assert r1.structured_content is not None
+            hit = r1.structured_content["hits"][0]
+            assert hit["latest_value"] == 16500.5
+            assert hit["latest_period"] == "2026-10"
+            assert hit["unit"] == "EUR"
+            assert hit["unit_multiplier"] == 6
+            assert hit["stale"] is False
+            txt = getattr(r1.content[0], "text", "")
+            assert "16500.5 EUR ×10^6 (2026-10)" in txt
+
+    try:
+        asyncio.run(run())
+    finally:
+        svc.close()
+
+
+def test_revalidate_series_and_decoupled_cadence(tmp_path: Path) -> None:
+    """revalidate_series sends conditional headers even when unexpired; cadence is decoupled."""
+    import httpx
+
+    from centralbank_data.revalidator import BackgroundRevalidator
+
+    rev = BackgroundRevalidator(cache_dir=tmp_path)
+    assert rev.interval_for("ecb", "D") == 1200.0
+    assert rev.interval_for("bis", "D") == 1200.0
+    assert rev.interval_for("boe", "D") == 6 * 3600 * 0.8
+
+    clock_dt = [datetime.datetime(2026, 11, 1, 12, 0, tzinfo=datetime.UTC)]
+    csv_body = b"KEY,FREQ,TIME_PERIOD,OBS_VALUE\nFM.D.U2.EUR.4F.KR.DFR.LEV,D,2026-10-01,2.5\n"
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.headers.get("if-none-match") == '"e1"':
+            return httpx.Response(304, headers={"ETag": '"e1"'}, request=request)
+        return httpx.Response(200, content=csv_body, headers={"ETag": '"e1"'}, request=request)
+
+    tr = Transport(
+        min_interval_seconds=0.0,
+        client=httpx.Client(transport=httpx.MockTransport(handler)),
+    )
+    svc = CentralBankService(
+        cache_dir=tmp_path,
+        enabled_providers=["ecb"],
+        transport=tr,
+        clock=lambda: clock_dt[0],
+    )
+    try:
+        sid = "ecb:FM:D.U2.EUR.4F.KR.DFR.LEV"
+        assert svc.revalidate_series(sid) == "200"
+        # Only 20 min later (still well within 6h TTL), revalidate_series still checks via 304
+        clock_dt[0] = datetime.datetime(2026, 11, 1, 12, 20, tzinfo=datetime.UTC)
+        assert svc.revalidate_series(sid) == "304"
+        s = svc.get_series(sid, last_n=1)
+        assert s.fetched_at == "2026-11-01T12:20:00+00:00"
+    finally:
+        svc.close()

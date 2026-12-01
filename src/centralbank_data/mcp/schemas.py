@@ -33,6 +33,13 @@ class SearchHitItem(OpenModel):
     id: str
     dataset: str
     title: str
+    frequency: str | None = None
+    unit: str | None = None
+    unit_multiplier: int | None = None
+    latest_period: str | None = None
+    latest_value: float | None = None
+    fetched_at: str | None = None
+    stale: bool | None = None
 
 
 class SearchOutput(OpenModel):
@@ -101,6 +108,8 @@ class CompareEntryItem(OpenModel):
     ok: bool
     unit: str
     notes: str = ""
+    country: str | None = None
+    frequency: str | None = None
     as_of_period: str | None = None
     as_of_value: float | None = None
     compare_to_period: str | None = None

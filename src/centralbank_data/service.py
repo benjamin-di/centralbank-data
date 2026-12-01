@@ -496,11 +496,41 @@ class CentralBankService:
             last_n=last_n,
         )
 
+    def revalidate_series(self, series_id: str) -> str:
+        """Conditionally revalidate one series upstream (preserving validators even if unexpired)."""
+        sid = SeriesID.parse(series_id)
+        prov = self._get_provider(sid.provider)
+        cached = self._cache.get_series(str(sid), last_n=1)
+        last_mod = cached[1] if cached is not None else None
+        cached_etag = cached[2] if cached is not None else None
+        fetched, new_last_mod, new_etag = prov.fetch_series(
+            sid,
+            if_modified_since=last_mod,
+            etag=cached_etag,
+        )
+        now_iso = self._clock().isoformat()
+        if fetched is None and cached is not None:
+            self._cache.touch_series_fetched_at(str(sid), now_iso)
+            return "304"
+        if fetched is None:
+            raise CentralBankError(
+                ErrorCode.PROVIDER_UNAVAILABLE,
+                f"Provider returned 304 for uncached series {sid}.",
+            )
+        stamped = replace(fetched, fetched_at=now_iso, stale=False)
+        self._cache.put_series(
+            stamped,
+            last_modified_header=new_last_mod,
+            etag_header=new_etag,
+        )
+        return "200"
+
     def compare_indicators(
         self,
         indicator: str,
         *,
         providers: Sequence[str] | None = None,
+        countries: Sequence[str] | None = None,
         as_of: str | datetime.date | None = None,
         compare_to: str | datetime.date | None = None,
         refresh: bool = False,
@@ -520,20 +550,41 @@ class CentralBankService:
             parse_iso_date(compare_to, field_name="compare_to") if compare_to is not None else None
         )
         wanted = {p.strip().lower() for p in providers} if providers is not None else None
-        selected = [
-            member
-            for member in ind_def.members
-            if (wanted is None or member.provider in wanted) and member.provider in self._providers
-        ]
+        if countries is None:
+            selected = [
+                member
+                for member in ind_def.members
+                if member.default_member
+                and (wanted is None or member.provider in wanted)
+                and member.provider in self._providers
+            ]
+        else:
+            norm_countries = {c.strip().upper() for c in countries if c.strip()}
+            include_all = "ALL" in norm_countries or "*" in norm_countries
+            selected = [
+                member
+                for member in ind_def.members
+                if (include_all or member.country.upper() in norm_countries)
+                and (wanted is None or member.provider in wanted)
+                and member.provider in self._providers
+            ]
         if not selected:
             raise CentralBankError(
                 ErrorCode.NOT_FOUND,
-                f"No enabled providers matched indicator {ind_key!r} with filter {providers!r}.",
+                f"No enabled providers matched indicator {ind_key!r} with filter "
+                f"providers={providers!r}, countries={countries!r}.",
             )
+
+        prefetched = (
+            self.prefetch_sdmx_unions([m.series_id for m in selected], refresh=refresh)
+            if len(selected) >= 2
+            else {}
+        )
 
         def _fetch_member(member: IndicatorMember) -> IndicatorComparisonEntry:
             try:
-                if not refresh:
+                series = prefetched.get(member.series_id)
+                if series is None and not refresh:
                     pts = self._cache.get_series_points(
                         member.series_id,
                         as_of=as_of_dt,
@@ -559,6 +610,8 @@ class CentralBankService:
                                 ok=True,
                                 unit=member.unit,
                                 notes=member.notes,
+                                country=member.country or None,
+                                frequency=member.frequency,
                                 as_of_period=aligned.period if aligned else None,
                                 as_of_value=aligned.value if aligned else None,
                                 compare_to_period=cmp_aligned.period if cmp_aligned else None,
@@ -570,7 +623,8 @@ class CentralBankService:
                                 stale=False,
                             )
 
-                series = self.get_series(member.series_id, refresh=refresh)
+                if series is None:
+                    series = self.get_series(member.series_id, refresh=refresh)
                 non_null = [o for o in series.observations if o.value is not None]
                 latest = non_null[-1] if non_null else None
                 aligned = align_as_of(series.observations, as_of_dt, step_fill=ind_def.step_fill)
@@ -593,6 +647,8 @@ class CentralBankService:
                     ok=True,
                     unit=member.unit,
                     notes=member.notes,
+                    country=member.country or None,
+                    frequency=member.frequency,
                     as_of_period=aligned.period if aligned else None,
                     as_of_value=aligned.value if aligned else None,
                     compare_to_period=cmp_aligned.period if cmp_aligned else None,
@@ -610,6 +666,8 @@ class CentralBankService:
                     ok=False,
                     unit=member.unit,
                     notes=member.notes,
+                    country=member.country or None,
+                    frequency=member.frequency,
                     error=exc.to_envelope()["error"],
                 )
 

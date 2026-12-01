@@ -296,6 +296,8 @@ class IndicatorComparisonEntry:
     ok: bool
     unit: str
     notes: str = ""
+    country: str | None = None
+    frequency: str | None = None
     as_of_period: str | None = None
     as_of_value: float | None = None
     compare_to_period: str | None = None
