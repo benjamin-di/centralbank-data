@@ -393,6 +393,9 @@ def test_unit_map_no_regex_false_positives() -> None:
     assert units.resolve("2320140", template="Capital") == "ratio"
     assert units.resolve("2537061", template="Capital") == "ratio"
     assert units.resolve("2337061", template="Capital") == "ratio"
+    for code in ("2531001", "2531002", "2531003", "2531004", "2531006", "2531007"):
+        assert units.resolve(code, template="TRA_SUM") == "eur_mn"
+        assert units.resolve(code, template="") == "eur_mn"
     assert units.resolve("9999999", template="UnmappedTemplate") == "unknown"
 
 
@@ -704,3 +707,359 @@ def test_sync_skips_unchanged_when_sha256_matches(tmp_path: Path) -> None:
     second = sup.sync(["SSM2025"], verify_sha256=True)
     assert second[0].skipped_unchanged is True
     assert second[0].files_synced == 0
+
+
+def _make_tier2_fixtures() -> dict[str, bytes]:
+    """Extend base fixtures with metadata dim_codes sheets and Tier 2 granular CSVs."""
+    url_map = _make_fixtures()
+    manifest = load_supervisory_manifest()
+
+    # Enriched TE2025 TR_Metadata.xlsx with dimension lookup sheets
+    te25_meta = _build_xlsx(
+        {
+            "Banks": [
+                {0: "LEI_Code", 1: "Name", 2: "Country", 3: "NSA", 8: "LEI_Code_TE24"},
+                {
+                    0: "213800DBQIB6VBNU5C64",
+                    1: "Alpha Bank S.A.",
+                    2: "GR",
+                    3: "Bank of Greece",
+                    8: "5299009N55YRQC69CN08",
+                },
+                {
+                    0: "PSNL19R2RXX5U3QWHI44",
+                    1: "Mediobanca - Banca di Credito Finanziario S.p.A.",
+                    2: "IT",
+                    3: "Banca d'Italia",
+                },
+            ],
+            "Country": [
+                {0: "Country", 1: "ISO_code", 2: "Label"},
+                {0: "0", 1: "ALL", 2: "Total / All countries"},
+                {0: "11", 1: "IT", 2: "Italy"},
+                {0: "6", 1: "DE", 2: "Germany"},
+            ],
+            "Maturity": [
+                {0: "Maturity", 1: "Label"},
+                {0: "1", 1: "0 - 3 months"},
+                {0: "8", 1: "Total"},
+            ],
+            "Accounting_portfolio": [
+                {0: "Accounting_portfolio", 1: "Label"},
+                {0: "1", 1: "Amortised cost"},
+            ],
+            "Portfolio": [
+                {0: "Portfolio", 1: "Label"},
+                {0: "1", 1: "Standardised Approach (SA)"},
+                {0: "2", 1: "Internal Ratings Based (IRB)"},
+            ],
+            "Exposure": [
+                {0: "Exposure", 1: "Label"},
+                {0: "101", 1: "Central governments or central banks"},
+                {0: "201", 1: "Corporates"},
+            ],
+            "Status": [
+                {0: "Status", 1: "Label"},
+                {0: "0", 1: "Total"},
+                {0: "1", 1: "Defaulted"},
+            ],
+            "Perf_status": [
+                {0: "Perf_status", 1: "Label"},
+                {0: "1", 1: "Performing"},
+                {0: "2", 1: "Non-performing"},
+            ],
+            "NACE_codes": [
+                {0: "NACE_codes", 1: "Label"},
+                {0: "3", 1: "Manufacturing"},
+                {0: "6", 1: "Construction"},
+            ],
+            "Other banks": [],
+        },
+        raw_sheet_xml={"Other banks": "<broken-xml<<"},
+    )
+
+    # Enriched ST2025 Metadata_TR.xlsx with ST-family dim_codes (different codes from TE!)
+    st25_meta = _build_xlsx(
+        {
+            "Banks": [
+                {0: "LEI_Code", 1: "Name", 2: "Country", 3: "NSA"},
+                {
+                    0: "5299009N55YRQC69CN08",
+                    1: "Alpha Services and Holdings S.A.",
+                    2: "GR",
+                    3: "BoG",
+                },
+            ],
+            "Country": [
+                {0: "Country", 1: "ISO_code", 2: "Label"},
+                {0: "380", 1: "IT", 2: "Italy (ST)"},
+                {0: "300", 1: "GR", 2: "Greece (ST)"},
+            ],
+            "IFRS9_Stages": [
+                {0: "IFRS9_Stages", 1: "Label"},
+                {0: "1", 1: "Stage 1"},
+                {0: "2", 1: "Stage 2"},
+                {0: "3", 1: "Stage 3"},
+            ],
+            "Exposure": [
+                {0: "Exposure", 1: "Label"},
+                {0: "110", 1: "ST Corporates"},
+                {0: "120", 1: "ST Retail"},
+            ],
+            "Perf_status": [
+                {0: "Perf_status", 1: "Label"},
+                {0: "1", 1: "ST Performing"},
+                {0: "2", 1: "ST Non-performing"},
+            ],
+        }
+    )
+
+    # Tier 2 TE2025 tr_sov.csv:
+    # - Maturity=8 (Total) vs Maturity=1 (0-3m)
+    # - Italy (11) with explicit 0.0 vs Germany (6) with NULL ("")
+    te25_sov = (
+        b"LEI_Code,NSA,Period,Item,Country,Maturity,Accounting_portfolio,Amount\n"
+        b"213800DBQIB6VBNU5C64,GR,202506,2521215,11,8,1,1250.5\n"
+        b"213800DBQIB6VBNU5C64,GR,202506,2521215,11,1,1,300.0\n"
+        b"213800DBQIB6VBNU5C64,GR,202506,2521215,6,8,1,\n"
+        b"PSNL19R2RXX5U3QWHI44,IT,202506,2521215,11,8,1,0.0\n"
+    )
+
+    # Tier 2 TE2025 tr_cre.csv:
+    # - Performing (perf_status=1, 900.0) & Non-performing (perf_status=2, 100.0) -> NPL ratio = 0.1
+    # - NACE rows (nace_code=3 Manufacturing, 6 Construction)
+    te25_cre = (
+        b"LEI_Code,NSA,Period,Item,Portfolio,Country,Exposure,Status,Perf_status,NACE_codes,Country_rank,Amount\n"
+        b"213800DBQIB6VBNU5C64,GR,202506,2521215,2,11,201,0,1,0,1,900.0\n"
+        b"213800DBQIB6VBNU5C64,GR,202506,2521215,2,11,201,0,2,0,1,100.0\n"
+        b"213800DBQIB6VBNU5C64,GR,202506,2521215,2,11,201,0,1,3,1,450.0\n"
+        b"213800DBQIB6VBNU5C64,GR,202506,2521215,1,6,101,0,1,6,2,250.0\n"
+    )
+
+    # Tier 2 ST2025 TRA_CRE_IRB.csv & TRA_CRE_STA.csv
+    st25_cre_irb = (
+        b"LEI_Code,NSA,Period,Item,Scenario,Portfolio,IFRS9_Stages,Exposure,Country,Perf_status,Country_rank,Amount\n"
+        b"5299009N55YRQC69CN08,GR,202412,2531001,11,1,1,110,300,1,1,5000.0\n"
+        b"5299009N55YRQC69CN08,GR,202712,2531001,2,1,2,110,300,1,1,4800.0\n"
+        b"5299009N55YRQC69CN08,GR,202712,2531001,3,1,3,110,300,2,1,620.0\n"
+    )
+    st25_cre_sta = (
+        b"LEI_Code,NSA,Period,Item,Scenario,Portfolio,IFRS9_Stages,Exposure,Country,Perf_status,Country_rank,Amount\n"
+        b"5299009N55YRQC69CN08,GR,202712,2531001,3,1,3,120,380,2,2,180.0\n"
+    )
+
+    te25_files = {f.kind: f.url for f in manifest.exercises["TE2025"].files}
+    url_map[te25_files["metadata"]] = te25_meta
+    url_map[te25_files["tr_sov"]] = te25_sov
+    url_map[te25_files["tr_cre"]] = te25_cre
+
+    st25_files = {f.kind: f.url for f in manifest.exercises["ST2025"].files}
+    url_map[st25_files["metadata"]] = st25_meta
+    url_map[st25_files["tra_cre_irb"]] = st25_cre_irb
+    url_map[st25_files["tra_cre_sta"]] = st25_cre_sta
+    return url_map
+
+
+def test_tier2_streaming_ingest_and_preset_breakdowns(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """End-to-end offline Tier 2 streaming ingest, preset breakdowns, CLI, and MCP wire."""
+    fixtures = _make_tier2_fixtures()
+    svc = CentralBankService(
+        cache_dir=tmp_path, enabled_providers=["ecb"], transport=_make_mock_transport(fixtures)
+    )
+    sup = svc.supervisory
+
+    # 1. Tier 1 sync only (default include_granular=False)
+    t1_res = sup.sync(["TE2025", "ST2025"], verify_sha256=False)
+    assert len(t1_res) == 2
+
+    # Unsynced Tier 2 returns synced=False cleanly with --granular guidance
+    unsynced_sov = sup.get_facts(
+        "transparency", exercise="TE2025", breakdown="sovereign_by_country"
+    )
+    assert unsynced_sov.synced is False
+    assert unsynced_sov.notes is not None and "--granular" in unsynced_sov.notes
+
+    # 2. Tier 2 granular sync (streams to $CBDATA_CACHE_DIR/.downloads and unlinks immediately)
+    t2_res = sup.sync(["TE2025", "ST2025"], verify_sha256=False, include_granular=True)
+    assert len(t2_res) == 2
+    dl_dir = tmp_path / ".downloads"
+    if dl_dir.exists():
+        assert list(dl_dir.iterdir()) == []
+
+    # Status reports Tier 1 + Tier 2 synced file kinds
+    st = sup.status()
+    by_ex = {e.exercise: e for e in st.exercises}
+    assert set(by_ex["TE2025"].tier2_synced_kinds) == {"tr_cre", "tr_sov"}
+    assert set(by_ex["ST2025"].tier2_synced_kinds) == {"tra_cre_irb", "tra_cre_sta"}
+
+    # 3. sovereign_by_country: Maturity=8 default, ISO 'IT' filter, 0.0 distinct from NULL
+    sov_default = sup.get_facts("transparency", exercise="TE2025", breakdown="sovereign_by_country")
+    assert sov_default.synced is True
+    assert all((r.dimensions or {}).get("maturity") == 8 for r in sov_default.rows)
+    assert all((r.dimension_labels or {}).get("maturity") == "Total" for r in sov_default.rows)
+
+    sov_it = sup.get_facts(
+        "transparency",
+        exercise="TE2025",
+        breakdown="sovereign_by_country",
+        counterparty_country="IT",
+    )
+    assert len(sov_it.rows) == 2
+    by_bank = {r.canonical_lei: r for r in sov_it.rows}
+    assert by_bank["213800DBQIB6VBNU5C64"].value_num == 1250.5
+    assert by_bank["213800DBQIB6VBNU5C64"].dimension_labels is not None
+    assert by_bank["213800DBQIB6VBNU5C64"].dimension_labels["country"] == "Italy"
+    assert by_bank["213800DBQIB6VBNU5C64"].dimension_labels["country_iso"] == "IT"
+    # Mediobanca explicit 0.0 preserved distinct from NULL
+    assert by_bank["PSNL19R2RXX5U3QWHI44"].value_num == 0.0
+
+    sov_de = sup.get_facts(
+        "transparency",
+        exercise="TE2025",
+        breakdown="sovereign_by_country",
+        counterparty_country="DE",
+    )
+    assert len(sov_de.rows) == 1
+    assert sov_de.rows[0].value_num is None  # NULL distinct from 0.0
+
+    # 4. npe_by_status: computes explicit npl_ratio = 100 / (900 + 100) = 0.1 + formula
+    npe = sup.get_facts(
+        "transparency",
+        banks=["Alpha Bank"],
+        exercise="TE2025",
+        breakdown="npe_by_status",
+        counterparty_country="IT",
+    )
+    assert npe.synced is True
+    assert len(npe.rows) >= 2
+    assert npe.notes is not None and "non_performing / (performing + non_performing)" in npe.notes
+    non_nace_rows = [r for r in npe.rows if "nace_code" not in (r.dimensions or {})]
+    assert len(non_nace_rows) == 2
+    assert all(r.npl_ratio == pytest.approx(0.1) for r in non_nace_rows)
+    assert all(
+        r.npl_ratio_formula == "non_performing / (performing + non_performing)"
+        for r in non_nace_rows
+    )
+
+    # 5. credit_by_exposure and nace decoded labels
+    cre_exp = sup.get_facts(
+        "transparency",
+        banks=["Alpha Bank"],
+        exercise="TE2025",
+        breakdown="credit_by_exposure",
+    )
+    assert len(cre_exp.rows) == 2
+    assert cre_exp.rows[0].dimension_labels is not None
+    assert cre_exp.rows[0].dimension_labels["portfolio"] == "Internal Ratings Based (IRB)"
+    assert cre_exp.rows[0].dimension_labels["exposure"] == "Corporates"
+    assert cre_exp.rows[0].dimension_labels["country"] == "Italy"
+
+    nace_rows = sup.get_facts(
+        "transparency",
+        banks=["Alpha Bank"],
+        exercise="TE2025",
+        breakdown="nace",
+    )
+    assert len(nace_rows.rows) == 2
+    nace_labels = {(r.dimension_labels or {}).get("nace") for r in nace_rows.rows}
+    assert nace_labels == {"Manufacturing", "Construction"}
+
+    # 6. st_credit_by_stage with restated/baseline/adverse and ST-family dim_codes
+    st_cre = sup.get_facts(
+        "eba_stress_test",
+        banks=["213800DBQIB6VBNU5C64"],
+        exercise="ST2025",
+        breakdown="st_credit_by_stage",
+    )
+    assert st_cre.synced is True
+    assert len(st_cre.rows) == 4
+    scenarios = {r.scenario for r in st_cre.rows}
+    assert scenarios == {"restated", "baseline", "adverse"}
+    approaches = {(r.dimension_labels or {}).get("approach") for r in st_cre.rows}
+    assert approaches == {"irb", "sta"}
+    stages = {(r.dimension_labels or {}).get("ifrs9_stage") for r in st_cre.rows}
+    assert stages == {"Stage 1", "Stage 2", "Stage 3"}
+    st_countries = {(r.dimension_labels or {}).get("country") for r in st_cre.rows}
+    assert st_countries == {"Greece (ST)", "Italy (ST)"}
+
+    # 7. CLI --granular + --datasets + --breakdown + --counterparty-country
+    rc = cli_main(
+        [
+            "banks",
+            "sync",
+            "--exercise",
+            "TE2025",
+            "--granular",
+            "--datasets",
+            "sov",
+            "--no-verify-sha256",
+            "--format",
+            "json",
+        ],
+        service=svc,
+    )
+    assert rc == 0
+    _ = json.loads(capsys.readouterr().out)
+
+    rc = cli_main(
+        [
+            "banks",
+            "fetch",
+            "transparency",
+            "--exercise",
+            "TE2025",
+            "--breakdown",
+            "sovereign_by_country",
+            "--counterparty-country",
+            "IT",
+            "--format",
+            "json",
+        ],
+        service=svc,
+    )
+    assert rc == 0
+    cli_sov = json.loads(capsys.readouterr().out)
+    assert cli_sov["synced"] is True
+    assert len(cli_sov["rows"]) == 2
+    assert cli_sov["rows"][0]["dimension_labels"]["country_iso"] == "IT"
+
+    # 8. MCP cb_get_bank_facts(breakdown=...) and cb_status tier2_synced_kinds wire roundtrip
+    mcp = create_mcp_server(service=svc)
+
+    async def run_mcp() -> None:
+        async with Client(mcp) as client:
+            r_sov = await client.call_tool(
+                "cb_get_bank_facts",
+                {
+                    "dataset": "transparency",
+                    "exercise": "TE2025",
+                    "breakdown": "sovereign_by_country",
+                    "counterparty_country": "IT",
+                },
+            )
+            assert not r_sov.is_error
+            assert r_sov.structured_content["synced"] is True
+            assert len(r_sov.structured_content["rows"]) == 2
+            assert r_sov.structured_content["rows"][0]["dimension_labels"]["country"] == "Italy"
+
+            r_st = await client.call_tool(
+                "cb_get_bank_facts",
+                {
+                    "dataset": "eba_stress_test",
+                    "exercise": "ST2025",
+                    "breakdown": "st_credit_by_stage",
+                    "scenario": "adverse",
+                },
+            )
+            assert not r_st.is_error
+            assert len(r_st.structured_content["rows"]) == 2
+
+            r_stat = await client.call_tool("cb_status", {})
+            assert not r_stat.is_error
+            exs = {e["exercise"]: e for e in r_stat.structured_content["supervisory"]["exercises"]}
+            assert "tr_sov" in exs["TE2025"]["tier2_synced_kinds"]
+            assert "tra_cre_irb" in exs["ST2025"]["tier2_synced_kinds"]
+
+    asyncio.run(run_mcp())

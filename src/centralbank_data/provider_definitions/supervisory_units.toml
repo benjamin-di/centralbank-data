@@ -55,6 +55,12 @@
 "31017" = "code"
 
 # EBA Stress Test (ST) monetary items (EUR mn)
+"31001" = "eur_mn"
+"31002" = "eur_mn"
+"31003" = "eur_mn"
+"31004" = "eur_mn"
+"31006" = "eur_mn"
+"31007" = "eur_mn"
 "31011" = "eur_mn"
 "35005" = "eur_mn"
 "37073" = "eur_mn"

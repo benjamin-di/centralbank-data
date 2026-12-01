@@ -71,8 +71,20 @@ def _build_parser() -> argparse.ArgumentParser:
     pb_sync = banks_sub.add_parser("sync", help="Sync pinned supervisory releases into SQLite.")
     pb_sync.add_argument(
         "--exercises",
+        "--exercise",
+        dest="exercises",
         default=None,
         help="Comma-separated exercise keys (e.g. TE2025,ST2025,SSM2025). Default: all.",
+    )
+    pb_sync.add_argument(
+        "--granular",
+        action="store_true",
+        help="Also stream-download and ingest Tier 2 heavy granular datasets.",
+    )
+    pb_sync.add_argument(
+        "--datasets",
+        default=None,
+        help="Comma-separated Tier 2 dataset kinds/aliases (e.g. sov,cre,st_cre).",
     )
     pb_sync.add_argument("--no-verify-sha256", action="store_true")
     pb_sync.add_argument("--format", choices=["json", "table"], default="table")
@@ -100,6 +112,23 @@ def _build_parser() -> argparse.ArgumentParser:
     pb_fetch.add_argument("--exercise", default=None)
     pb_fetch.add_argument("--periods", default=None, help="Comma-separated YYYYMM periods.")
     pb_fetch.add_argument("--scenario", default=None)
+    pb_fetch.add_argument(
+        "--breakdown",
+        choices=[
+            "sovereign_by_country",
+            "credit_by_exposure",
+            "npe_by_status",
+            "nace",
+            "st_credit_by_stage",
+        ],
+        default=None,
+        help="Preset Tier 2 breakdown query.",
+    )
+    pb_fetch.add_argument(
+        "--counterparty-country",
+        default=None,
+        help="Counterparty ISO-2 country code (e.g. IT) or numeric code for Tier 2 breakdowns.",
+    )
     pb_fetch.add_argument("--include-breakdowns", action="store_true")
     pb_fetch.add_argument("--limit", type=int, default=200)
     pb_fetch.add_argument("--format", choices=["json", "table"], default="table")
@@ -344,7 +373,17 @@ def main(argv: Sequence[str] | None = None, *, service: CentralBankService | Non
                     if args.exercises
                     else None
                 )
-                synced = sup.sync(ex_list, verify_sha256=not args.no_verify_sha256)
+                ds_list = (
+                    [d.strip() for d in args.datasets.split(",") if d.strip()]
+                    if args.datasets
+                    else None
+                )
+                synced = sup.sync(
+                    ex_list,
+                    verify_sha256=not args.no_verify_sha256,
+                    include_granular=bool(args.granular or ds_list),
+                    granular_kinds=ds_list,
+                )
                 if args.format == "json":
                     sys.stdout.write(
                         json.dumps(
@@ -464,6 +503,8 @@ def main(argv: Sequence[str] | None = None, *, service: CentralBankService | Non
                     exercise=args.exercise,
                     periods=periods_arg,
                     scenario=args.scenario,
+                    breakdown=args.breakdown,
+                    counterparty_country=args.counterparty_country,
                     include_breakdowns=args.include_breakdowns,
                     limit=args.limit,
                 )
@@ -519,6 +560,8 @@ def main(argv: Sequence[str] | None = None, *, service: CentralBankService | Non
                                         "synced": ex.synced,
                                         "row_count": ex.row_count,
                                         "synced_at": ex.synced_at,
+                                        "synced_kinds": list(ex.synced_kinds),
+                                        "tier2_synced_kinds": list(ex.tier2_synced_kinds),
                                     }
                                     for ex in st.exercises
                                 ],

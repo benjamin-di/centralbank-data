@@ -721,6 +721,8 @@ def create_mcp_server(
                         "synced": e.synced,
                         "row_count": e.row_count,
                         "synced_at": e.synced_at,
+                        "synced_kinds": list(e.synced_kinds),
+                        "tier2_synced_kinds": list(e.tier2_synced_kinds),
                     }
                     for e in sup_st.exercises
                 ],
@@ -856,6 +858,20 @@ def create_mcp_server(
         exercise: Annotated[str | None, Field(description="Exercise key.")] = None,
         periods: Annotated[list[int] | None, Field(description="YYYYMM periods.")] = None,
         scenario: Annotated[str | None, Field(description="ST scenario.")] = None,
+        breakdown: Annotated[
+            Literal[
+                "sovereign_by_country",
+                "credit_by_exposure",
+                "npe_by_status",
+                "nace",
+                "st_credit_by_stage",
+            ]
+            | None,
+            Field(description="Tier 2 preset breakdown."),
+        ] = None,
+        counterparty_country: Annotated[
+            str | None, Field(description="Counterparty ISO-2 or code.")
+        ] = None,
         include_breakdowns: Annotated[
             bool, Field(description="Include non-default slices.")
         ] = False,
@@ -873,6 +889,8 @@ def create_mcp_server(
                 exercise=exercise,
                 periods=periods,
                 scenario=scenario,
+                breakdown=breakdown,
+                counterparty_country=counterparty_country,
                 include_breakdowns=include_breakdowns,
                 limit=limit,
             )

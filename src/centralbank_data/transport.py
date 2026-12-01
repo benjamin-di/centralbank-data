@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import hashlib
 import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 from urllib.parse import urljoin, urlparse
 
 import httpx
@@ -30,6 +32,17 @@ class HttpResponse:
     def text(self, encoding: str = "utf-8") -> str:
         decoded = self.body.decode(encoding, errors="replace")
         return decoded.lstrip("\ufeff")
+
+
+@dataclass(frozen=True, slots=True)
+class StreamDownloadResult:
+    """Normalized streaming download result returned by Transport.stream_to_file()."""
+
+    status_code: int
+    url: str
+    headers: dict[str, str]
+    bytes_written: int
+    sha256: str
 
 
 @dataclass
@@ -246,6 +259,143 @@ class Transport:
             except CentralBankError:
                 raise
             except (httpx.TimeoutException, httpx.NetworkError, httpx.HTTPError) as exc:
+                self._record_failure(provider)
+                raise CentralBankError(
+                    ErrorCode.PROVIDER_UNAVAILABLE,
+                    f"Network error contacting provider {provider!r}: {type(exc).__name__}",
+                    retryable=True,
+                ) from exc
+            finally:
+                metrics = current_metrics()
+                if metrics is not None:
+                    metrics.record_upstream(
+                        (self._clock() - req_t0) * 1000.0,
+                        bytes_read,
+                    )
+
+        raise CentralBankError(
+            ErrorCode.PROVIDER_UNAVAILABLE,
+            f"Provider {provider!r} exceeded maximum redirect hops ({MAX_REDIRECT_HOPS}).",
+            retryable=False,
+        )
+
+    def stream_to_file(
+        self,
+        url: str,
+        dest_path: Path,
+        *,
+        provider: str,
+        allowed_hosts: frozenset[str],
+        headers: dict[str, str] | None = None,
+        max_bytes: int | None = None,
+        allow_redirects: bool = True,
+    ) -> StreamDownloadResult:
+        """Stream an allowlisted, paced, byte-capped HTTPS GET directly to disk with SHA-256."""
+        is_open, retry_after = self.breaker_status(provider)
+        if is_open:
+            raise CentralBankError(
+                ErrorCode.RATE_LIMITED,
+                f"Provider {provider!r} circuit breaker is open.",
+                retryable=True,
+                retry_after_seconds=retry_after,
+            )
+
+        cap = max_bytes if max_bytes is not None else self._max_response_bytes
+        current_url = url
+        req_headers = {"User-Agent": DEFAULT_USER_AGENT, **(headers or {})}
+
+        for _hop in range(MAX_REDIRECT_HOPS + 1):
+            host = self._validate_url(current_url, allowed_hosts)
+            self._pace(host)
+
+            req_t0 = self._clock()
+            bytes_read = 0
+            try:
+                with self._client.stream(
+                    "GET",
+                    current_url,
+                    headers=req_headers,
+                    timeout=self._timeout,
+                ) as resp:
+                    status = resp.status_code
+                    resp_headers = {k.lower(): v for k, v in resp.headers.items()}
+
+                    if status in (301, 302, 303, 307, 308):
+                        if not allow_redirects:
+                            self._record_success(provider)
+                            return StreamDownloadResult(
+                                status_code=status,
+                                url=str(resp.url),
+                                headers=resp_headers,
+                                bytes_written=0,
+                                sha256=hashlib.sha256(b"").hexdigest(),
+                            )
+                        location = resp_headers.get("location")
+                        if not location:
+                            raise CentralBankError(
+                                ErrorCode.PROVIDER_UNAVAILABLE,
+                                f"Provider {provider!r} returned redirect without Location.",
+                            )
+                        current_url = urljoin(current_url, location)
+                        self._validate_url(current_url, allowed_hosts)
+                        continue
+
+                    if status == 429:
+                        ra_raw = resp_headers.get("retry-after", "")
+                        ra_val = int(ra_raw) if ra_raw.isdigit() else 60
+                        cooldown = self._record_failure(provider, retry_after=ra_val)
+                        raise CentralBankError(
+                            ErrorCode.RATE_LIMITED,
+                            f"Provider {provider!r} returned HTTP 429.",
+                            retryable=True,
+                            retry_after_seconds=cooldown,
+                        )
+
+                    if status >= 500:
+                        self._record_failure(provider)
+                        raise CentralBankError(
+                            ErrorCode.PROVIDER_UNAVAILABLE,
+                            f"Provider {provider!r} returned HTTP {status}.",
+                            retryable=True,
+                        )
+
+                    dest_path.parent.mkdir(parents=True, exist_ok=True)
+                    hasher = hashlib.sha256()
+                    total = 0
+                    failed = False
+                    try:
+                        with dest_path.open("wb") as fp:
+                            for chunk in resp.iter_bytes():
+                                total += len(chunk)
+                                bytes_read = total
+                                if total > cap:
+                                    raise CentralBankError(
+                                        ErrorCode.RESPONSE_TOO_LARGE,
+                                        f"Response from {provider!r} exceeded {cap} decoded bytes.",
+                                        retryable=False,
+                                    )
+                                hasher.update(chunk)
+                                fp.write(chunk)
+                    except BaseException:
+                        failed = True
+                        raise
+                    finally:
+                        if failed:
+                            dest_path.unlink(missing_ok=True)
+
+                    self._record_success(provider)
+                    return StreamDownloadResult(
+                        status_code=status,
+                        url=str(resp.url),
+                        headers=resp_headers,
+                        bytes_written=total,
+                        sha256=hasher.hexdigest(),
+                    )
+            except CentralBankError:
+                dest_path.unlink(missing_ok=True)
+                raise
+            except (httpx.TimeoutException, httpx.NetworkError, httpx.HTTPError) as exc:
+                dest_path.unlink(missing_ok=True)
                 self._record_failure(provider)
                 raise CentralBankError(
                     ErrorCode.PROVIDER_UNAVAILABLE,

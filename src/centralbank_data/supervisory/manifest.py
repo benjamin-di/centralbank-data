@@ -30,9 +30,10 @@ def load_supervisory_manifest() -> SupervisoryManifest:
             ReleaseFileSpec(
                 kind=str(f["kind"]),
                 url=str(f["url"]),
-                size_bytes=int(f["size_bytes"]),
-                sha256=str(f["sha256"]).lower(),
+                size_bytes=int(f.get("size_bytes", 0)),
+                sha256=str(f.get("sha256", "")).lower(),
                 max_bytes=int(f["max_bytes"]),
+                tier=int(f.get("tier", 1)),
             )
             for f in ex_data["files"]
         )

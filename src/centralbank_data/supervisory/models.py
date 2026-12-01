@@ -9,6 +9,13 @@ ExerciseFamily = Literal["te", "st", "ssm"]
 SupervisoryDataset = Literal["transparency", "eba_stress_test", "ssm_stress_test"]
 MetricDataset = Literal["transparency", "eba_stress_test"]
 MetricUnit = Literal["eur_mn", "ratio", "code", "count", "unknown"]
+BreakdownPreset = Literal[
+    "sovereign_by_country",
+    "credit_by_exposure",
+    "npe_by_status",
+    "nace",
+    "st_credit_by_stage",
+]
 
 
 @dataclass(frozen=True, slots=True)
@@ -20,6 +27,7 @@ class ReleaseFileSpec:
     size_bytes: int
     sha256: str
     max_bytes: int
+    tier: int = 1
 
 
 @dataclass(frozen=True, slots=True)
@@ -63,6 +71,8 @@ class ExerciseStatus:
     synced: bool
     row_count: int
     synced_at: str | None
+    synced_kinds: tuple[str, ...] = ()
+    tier2_synced_kinds: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -124,6 +134,9 @@ class BankFactRow:
     fin_year_end: int | None = None
     is_default_slice: bool | None = None
     dimensions: dict[str, int] | None = None
+    dimension_labels: dict[str, str] | None = None
+    npl_ratio: float | None = None
+    npl_ratio_formula: str | None = None
     # ECB SSM stress test fields
     bank_key: str | None = None
     sample: str | None = None
@@ -183,6 +196,12 @@ class BankFactRow:
                 out["is_default_slice"] = self.is_default_slice
             if self.dimensions:
                 out["dimensions"] = self.dimensions
+            if self.dimension_labels:
+                out["dimension_labels"] = self.dimension_labels
+            if self.npl_ratio is not None:
+                out["npl_ratio"] = self.npl_ratio
+            if self.npl_ratio_formula is not None:
+                out["npl_ratio_formula"] = self.npl_ratio_formula
         else:
             for field_name in (
                 "bank_key",

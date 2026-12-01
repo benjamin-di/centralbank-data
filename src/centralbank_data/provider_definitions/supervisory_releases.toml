@@ -37,6 +37,22 @@ size_bytes = 58751
 sha256 = "8b7fdf40bacb79d0bd51564c4cc157f68261a2290a209db18df9fa8eb6ee66cb"
 max_bytes = 1048576
 
+[[exercises.TE2025.files]]
+kind = "tr_sov"
+tier = 2
+url = "https://www.eba.europa.eu/assets/TE2025/Full_database/883401/tr_sov.csv"
+size_bytes = 91038353
+sha256 = "33e85cba051fac4d42c76272fb00b830cf26d9cab26398db32cc100135a0956c"
+max_bytes = 268435456
+
+[[exercises.TE2025.files]]
+kind = "tr_cre"
+tier = 2
+url = "https://www.eba.europa.eu/assets/TE2025/Full_database/883401/tr_cre.csv"
+size_bytes = 123180326
+sha256 = "a29ca3b808d4f51b6aa2d74ccb3cd39d05f416e10d26e16340cce45842637c99"
+max_bytes = 268435456
+
 [exercises.TE2024]
 family = "te"
 dataset = "transparency"
@@ -69,6 +85,22 @@ url = "https://www.eba.europa.eu/assets/TE2024/Full_database/256109/SDD.xlsx"
 size_bytes = 56448
 sha256 = "9f350211b2d54ae7a273526a0402ab43965822ff527dc2e587149c98bd13d6a9"
 max_bytes = 1048576
+
+[[exercises.TE2024.files]]
+kind = "tr_sov"
+tier = 2
+url = "https://www.eba.europa.eu/assets/TE2024/Full_database/256109/tr_sov.csv"
+size_bytes = 0
+sha256 = ""
+max_bytes = 268435456
+
+[[exercises.TE2024.files]]
+kind = "tr_cre"
+tier = 2
+url = "https://www.eba.europa.eu/assets/TE2024/Full_database/256109/tr_cre.csv"
+size_bytes = 0
+sha256 = ""
+max_bytes = 268435456
 
 [exercises.TE2023]
 family = "te"
@@ -103,6 +135,22 @@ size_bytes = 39045
 sha256 = "9225586072e3e206f268a508280c706ce7953243e0d914c8d1de9658148c10ae"
 max_bytes = 1048576
 
+[[exercises.TE2023.files]]
+kind = "tr_sov"
+tier = 2
+url = "https://www.eba.europa.eu/assets/TE2023/Full_database/837203/tr_sov.csv"
+size_bytes = 0
+sha256 = ""
+max_bytes = 268435456
+
+[[exercises.TE2023.files]]
+kind = "tr_cre"
+tier = 2
+url = "https://www.eba.europa.eu/assets/TE2023/Full_database/837203/tr_cre.csv"
+size_bytes = 0
+sha256 = ""
+max_bytes = 268435456
+
 [exercises.ST2025]
 family = "st"
 dataset = "eba_stress_test"
@@ -129,6 +177,22 @@ size_bytes = 27210
 sha256 = "46ea6eb59eec41e57ed6fb4c327aa147ce49d4fed6c99d29c537be7f5d94fa22"
 max_bytes = 1048576
 
+[[exercises.ST2025.files]]
+kind = "tra_cre_irb"
+tier = 2
+url = "https://www.eba.europa.eu/assets/st25/full_database/763451/TRA_CRE_IRB.csv"
+size_bytes = 62215416
+sha256 = "38087207191702dde669df6b1e7b29aa8f082e57d59646467334437f1214c6d0"
+max_bytes = 268435456
+
+[[exercises.ST2025.files]]
+kind = "tra_cre_sta"
+tier = 2
+url = "https://www.eba.europa.eu/assets/st25/full_database/763451/TRA_CRE_STA.csv"
+size_bytes = 70053968
+sha256 = "ae94e02a6c6d4290dfde02cbae65e9a60ad1cefde3facf5cffbaf8ccef13cec7"
+max_bytes = 268435456
+
 [exercises.ST2023]
 family = "st"
 dataset = "eba_stress_test"
@@ -154,6 +218,22 @@ url = "https://www.eba.europa.eu/assets/st23/full_database/Data_Dictionary.xlsx"
 size_bytes = 20079
 sha256 = "1de587faf5301914ebe17b8cfea4c3a61b81011472eb5bfc14f028ae128f6340"
 max_bytes = 1048576
+
+[[exercises.ST2023.files]]
+kind = "tra_cre_irb"
+tier = 2
+url = "https://www.eba.europa.eu/assets/st23/full_database/TRA_CRE_IRB.csv"
+size_bytes = 0
+sha256 = ""
+max_bytes = 268435456
+
+[[exercises.ST2023.files]]
+kind = "tra_cre_sta"
+tier = 2
+url = "https://www.eba.europa.eu/assets/st23/full_database/TRA_CRE_STA.csv"
+size_bytes = 0
+sha256 = ""
+max_bytes = 268435456
 
 [exercises.SSM2025]
 family = "ssm"

@@ -8,10 +8,11 @@ import json
 import re
 import sqlite3
 from collections.abc import Sequence
+from pathlib import Path
 from typing import Any
 
 from centralbank_data.supervisory.manifest import SupervisoryUnitMap
-from centralbank_data.supervisory.models import ExerciseSpec
+from centralbank_data.supervisory.models import ExerciseSpec, ReleaseFileSpec
 from centralbank_data.supervisory.store import (
     normalize_bank_name,
     rebuild_institutions_fts,
@@ -31,6 +32,105 @@ _MISSING_NUM_TOKENS = frozenset({"", "NA", "N/A", "N.A.", ".", "-", "NULL", "NON
 _SKIP_METADATA_SHEETS = frozenset({"other banks"})
 _HIST_LEI_COL_RE = re.compile(r"^lei_code_([a-z0-9]+)$", re.IGNORECASE)
 _PREV_ITEM_COL_RE = re.compile(r"^item[_ ]?(?:te|tr|st)\d+|^prev", re.IGNORECASE)
+_DIM_SHEET_ALIASES: dict[str, str] = {
+    "country": "country",
+    "countries": "country",
+    "portfolio": "portfolio",
+    "exposure": "exposure",
+    "exposures": "exposure",
+    "status": "status",
+    "perf_status": "perf_status",
+    "nace_codes": "nace_codes",
+    "nace_code": "nace_codes",
+    "nace": "nace_codes",
+    "maturity": "maturity",
+    "accounting_portfolio": "accounting_portfolio",
+    "ifrs9_stages": "ifrs9_stages",
+    "ifrs9_stage": "ifrs9_stages",
+    "stages": "ifrs9_stages",
+}
+
+
+def _norm_code_str(raw: str) -> str:
+    s = raw.strip()
+    if s.endswith(".0") and s[:-2].lstrip("-").isdigit():
+        return s[:-2]
+    return s
+
+
+def _ingest_dim_sheet(
+    conn: sqlite3.Connection,
+    sheet_name: str,
+    rows: list[list[str]],
+    *,
+    exercise_family: str,
+) -> int:
+    """Parse one dimension codelist sheet into dim_codes."""
+    norm_sheet = _norm_header(sheet_name)
+    dim_name = _DIM_SHEET_ALIASES.get(norm_sheet, norm_sheet)
+    code_candidates = {
+        "code",
+        "id",
+        dim_name,
+        norm_sheet,
+        "country_code",
+        "nace_code",
+        "nace",
+        "ifrs9_stage",
+        "ifrs9_stages",
+        "stage",
+    }
+    header_idx = -1
+    headers: list[str] = []
+    for idx, r in enumerate(rows[:10]):
+        normed = [_norm_header(c) for c in r]
+        if any(h in code_candidates for h in normed):
+            header_idx = idx
+            headers = normed
+            break
+    if header_idx < 0:
+        return 0
+
+    dim_rows: list[tuple[str, str, str, str, str | None]] = []
+    for r in rows[header_idx + 1 :]:
+        rec = {headers[i]: r[i] for i in range(min(len(headers), len(r)))}
+        code = _norm_code_str(
+            _pick(
+                rec,
+                "code",
+                "id",
+                dim_name,
+                norm_sheet,
+                "country_code",
+                "nace_code",
+                "nace",
+                "ifrs9_stage",
+                "ifrs9_stages",
+                "stage",
+            )
+        )
+        if not code:
+            continue
+        label = (
+            _pick(rec, "label", "description", "desc_country", "name", "desc", "title").strip()
+            or code
+        )
+        iso_raw = _pick(rec, "iso_code", "iso", "iso2", "country_iso").strip().upper()
+        iso_code = iso_raw if iso_raw else None
+        dim_rows.append((exercise_family, dim_name, code, label, iso_code))
+
+    if dim_rows:
+        conn.executemany(
+            """
+            INSERT INTO dim_codes (exercise_family, dimension, code, label, iso_code)
+            VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT(exercise_family, dimension, code) DO UPDATE SET
+                label = excluded.label,
+                iso_code = COALESCE(excluded.iso_code, dim_codes.iso_code)
+            """,
+            dim_rows,
+        )
+    return len(dim_rows)
 
 
 def _norm_header(raw: str) -> str:
@@ -86,13 +186,14 @@ def _parse_metadata_xlsx(
     data: bytes,
     *,
     exercise: str,
+    exercise_family: str = "te",
 ) -> dict[str, int]:
-    """Parse TR_Metadata.xlsx / Metadata_TR.xlsx, strictly skipping 'Other banks'."""
+    """Parse TR_Metadata.xlsx / Metadata_TR.xlsx (institutions + dim_codes), skipping 'Other banks'."""
     all_sheets = list_xlsx_sheets(data)
     allowed = [s for s in all_sheets if s.strip().lower() not in _SKIP_METADATA_SHEETS]
     lei_to_bank_id: dict[str, int] = {}
 
-    for _sheet_name, row_iter in iter_xlsx_rows(data, sheet_names=allowed):
+    for sheet_name, row_iter in iter_xlsx_rows(data, sheet_names=allowed):
         rows = list(row_iter)
         if not rows:
             continue
@@ -106,6 +207,7 @@ def _parse_metadata_xlsx(
                 headers = normed
                 break
         if header_idx < 0:
+            _ingest_dim_sheet(conn, sheet_name, rows, exercise_family=exercise_family)
             continue
 
         # Identify historical LEI columns (LEI_Code_TE24..TR15, etc.)
@@ -224,27 +326,7 @@ def _parse_sdd_or_dictionary_xlsx(
                 metrics_loaded += len(metric_rows)
         else:
             # Dimension codelist sheet
-            dim_name = _norm_header(sheet_name)
-            dim_rows: list[tuple[str, str, str, str, str | None]] = []
-            for r in rows[header_idx + 1 :]:
-                rec = {headers[i]: r[i] for i in range(min(len(headers), len(r)))}
-                code = _pick(rec, "code", "id", dim_name).strip()
-                if not code:
-                    continue
-                label = _pick(rec, "label", "description", "name") or code
-                iso_code = _pick(rec, "iso_code", "iso", "country_iso") or None
-                dim_rows.append((exercise_family, dim_name, code, label, iso_code))
-            if dim_rows:
-                conn.executemany(
-                    """
-                    INSERT INTO dim_codes (exercise_family, dimension, code, label, iso_code)
-                    VALUES (?, ?, ?, ?, ?)
-                    ON CONFLICT(exercise_family, dimension, code) DO UPDATE SET
-                        label = excluded.label,
-                        iso_code = excluded.iso_code
-                    """,
-                    dim_rows,
-                )
+            _ingest_dim_sheet(conn, sheet_name, rows, exercise_family=exercise_family)
     return metrics_loaded
 
 
@@ -644,6 +726,283 @@ def _ingest_ssm_xlsx(
     return len(records)
 
 
+def _load_bank_cache_from_db(conn: sqlite3.Connection) -> dict[str, int]:
+    """Load existing LEI -> bank_id mappings (canonical + historical) into a dict."""
+    cache: dict[str, int] = {}
+    for row in conn.execute("SELECT lei, bank_id FROM institution_leis").fetchall():
+        cache[str(row["lei"]).upper()] = int(row["bank_id"])
+    for row in conn.execute(
+        "SELECT canonical_lei, bank_id FROM institutions WHERE canonical_lei IS NOT NULL"
+    ).fetchall():
+        cache[str(row["canonical_lei"]).upper()] = int(row["bank_id"])
+    return cache
+
+
+def _ingest_te_sovereign_csv_file(
+    conn: sqlite3.Connection,
+    csv_path: Path,
+    *,
+    exercise: str,
+    bank_cache: dict[str, int],
+) -> int:
+    """Stream-ingest tr_sov.csv directly from disk in 5,000-row chunks."""
+    conn.execute("DELETE FROM transparency_sovereign_facts WHERE exercise = ?", (exercise,))
+    insert_sql = """
+        INSERT OR REPLACE INTO transparency_sovereign_facts (
+            exercise, bank_id, period, item_code,
+            country_code, maturity, accounting_portfolio, amount
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    """
+    batch: list[tuple[Any, ...]] = []
+    total_rows = 0
+    with csv_path.open("r", encoding="utf-8-sig", errors="replace") as stream:
+        reader = csv.DictReader(stream)
+        if reader.fieldnames is None:
+            return 0
+        header_map = {h: _norm_header(h) for h in reader.fieldnames}
+        for raw_row in reader:
+            rec = {header_map[k]: (v or "").strip() for k, v in raw_row.items() if k is not None}
+            lei = _pick(rec, "lei_code", "lei").upper()
+            item_code = _pick(rec, "item", "item_code")
+            period = _parse_optional_int(_pick(rec, "period"))
+            if not lei or not item_code or period is None:
+                continue
+            nsa_hint = _pick(rec, "nsa")
+            bank_country = nsa_hint if len(nsa_hint) == 2 and nsa_hint.isalpha() else "EU"
+            bank_id = _resolve_bank_id_cached(
+                conn, bank_cache, lei=lei, exercise=exercise, country=bank_country
+            )
+            country_code = _parse_int(_pick(rec, "country_code", "country"))
+            maturity = _parse_int(_pick(rec, "maturity"))
+            accounting_portfolio = _parse_int(_pick(rec, "accounting_portfolio", "acct_portfolio"))
+            amount = _parse_optional_float(_pick(rec, "amount"))
+            batch.append(
+                (
+                    exercise,
+                    bank_id,
+                    period,
+                    item_code,
+                    country_code,
+                    maturity,
+                    accounting_portfolio,
+                    amount,
+                )
+            )
+            total_rows += 1
+            if len(batch) >= 5000:
+                conn.executemany(insert_sql, batch)
+                batch.clear()
+    if batch:
+        conn.executemany(insert_sql, batch)
+        batch.clear()
+    return total_rows
+
+
+def _ingest_te_credit_csv_file(
+    conn: sqlite3.Connection,
+    csv_path: Path,
+    *,
+    exercise: str,
+    bank_cache: dict[str, int],
+) -> int:
+    """Stream-ingest tr_cre.csv directly from disk in 5,000-row chunks."""
+    conn.execute("DELETE FROM transparency_credit_facts WHERE exercise = ?", (exercise,))
+    insert_sql = """
+        INSERT OR REPLACE INTO transparency_credit_facts (
+            exercise, bank_id, period, item_code,
+            portfolio, country_code, exposure, status,
+            perf_status, nace_code, country_rank, amount
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    """
+    batch: list[tuple[Any, ...]] = []
+    total_rows = 0
+    with csv_path.open("r", encoding="utf-8-sig", errors="replace") as stream:
+        reader = csv.DictReader(stream)
+        if reader.fieldnames is None:
+            return 0
+        header_map = {h: _norm_header(h) for h in reader.fieldnames}
+        for raw_row in reader:
+            rec = {header_map[k]: (v or "").strip() for k, v in raw_row.items() if k is not None}
+            lei = _pick(rec, "lei_code", "lei").upper()
+            item_code = _pick(rec, "item", "item_code")
+            period = _parse_optional_int(_pick(rec, "period"))
+            if not lei or not item_code or period is None:
+                continue
+            nsa_hint = _pick(rec, "nsa")
+            bank_country = nsa_hint if len(nsa_hint) == 2 and nsa_hint.isalpha() else "EU"
+            bank_id = _resolve_bank_id_cached(
+                conn, bank_cache, lei=lei, exercise=exercise, country=bank_country
+            )
+            portfolio = _parse_int(_pick(rec, "portfolio"))
+            country_code = _parse_int(_pick(rec, "country_code", "country"))
+            exposure = _parse_int(_pick(rec, "exposure"))
+            status = _parse_int(_pick(rec, "status"))
+            perf_status = _parse_int(_pick(rec, "perf_status"))
+            nace_code = _parse_int(_pick(rec, "nace_codes", "nace_code", "nace"))
+            country_rank = _parse_int(_pick(rec, "country_rank"))
+            amount = _parse_optional_float(_pick(rec, "amount"))
+            batch.append(
+                (
+                    exercise,
+                    bank_id,
+                    period,
+                    item_code,
+                    portfolio,
+                    country_code,
+                    exposure,
+                    status,
+                    perf_status,
+                    nace_code,
+                    country_rank,
+                    amount,
+                )
+            )
+            total_rows += 1
+            if len(batch) >= 5000:
+                conn.executemany(insert_sql, batch)
+                batch.clear()
+    if batch:
+        conn.executemany(insert_sql, batch)
+        batch.clear()
+    return total_rows
+
+
+def _ingest_st_credit_csv_file(
+    conn: sqlite3.Connection,
+    csv_path: Path,
+    *,
+    exercise: str,
+    approach: str,
+    bank_cache: dict[str, int],
+) -> int:
+    """Stream-ingest TRA_CRE_IRB.csv or TRA_CRE_STA.csv directly from disk in 5,000-row chunks."""
+    conn.execute(
+        "DELETE FROM eba_stress_credit_facts WHERE exercise = ? AND approach = ?",
+        (exercise, approach),
+    )
+    insert_sql = """
+        INSERT OR REPLACE INTO eba_stress_credit_facts (
+            exercise, bank_id, period, item_code, approach, scenario,
+            portfolio, ifrs9_stage, exposure, country_code,
+            perf_status, country_rank, amount
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    """
+    batch: list[tuple[Any, ...]] = []
+    total_rows = 0
+    with csv_path.open("r", encoding="utf-8-sig", errors="replace") as stream:
+        reader = csv.DictReader(stream)
+        if reader.fieldnames is None:
+            return 0
+        header_map = {h: _norm_header(h) for h in reader.fieldnames}
+        for raw_row in reader:
+            rec = {header_map[k]: (v or "").strip() for k, v in raw_row.items() if k is not None}
+            lei = _pick(rec, "lei_code", "lei").upper()
+            item_code = _pick(rec, "item", "item_code")
+            period = _parse_optional_int(_pick(rec, "period"))
+            if not lei or not item_code or period is None:
+                continue
+            nsa_hint = _pick(rec, "nsa")
+            bank_country = nsa_hint if len(nsa_hint) == 2 and nsa_hint.isalpha() else "EU"
+            bank_id = _resolve_bank_id_cached(
+                conn, bank_cache, lei=lei, exercise=exercise, country=bank_country
+            )
+            raw_scen = _pick(rec, "scenario")
+            scenario = ST_SCENARIO_MAP.get(raw_scen, raw_scen.lower() or "actual")
+            portfolio = _parse_int(_pick(rec, "portfolio"))
+            ifrs9_stage = _parse_int(_pick(rec, "ifrs9_stages", "ifrs9_stage", "stage"))
+            exposure = _parse_int(_pick(rec, "exposure"))
+            country_code = _parse_int(_pick(rec, "country_code", "country"))
+            perf_status = _parse_int(_pick(rec, "perf_status", "status"))
+            country_rank = _parse_int(_pick(rec, "country_rank"))
+            amount = _parse_optional_float(_pick(rec, "amount"))
+            batch.append(
+                (
+                    exercise,
+                    bank_id,
+                    period,
+                    item_code,
+                    approach,
+                    scenario,
+                    portfolio,
+                    ifrs9_stage,
+                    exposure,
+                    country_code,
+                    perf_status,
+                    country_rank,
+                    amount,
+                )
+            )
+            total_rows += 1
+            if len(batch) >= 5000:
+                conn.executemany(insert_sql, batch)
+                batch.clear()
+    if batch:
+        conn.executemany(insert_sql, batch)
+        batch.clear()
+    return total_rows
+
+
+def ingest_tier2_file(
+    conn: sqlite3.Connection,
+    spec: ExerciseSpec,
+    fspec: ReleaseFileSpec,
+    csv_path: Path,
+    *,
+    digest: str,
+    synced_at: str,
+) -> int:
+    """Stream-ingest one Tier 2 granular CSV file from disk inside an active staging DB."""
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        bank_cache = _load_bank_cache_from_db(conn)
+        before_count = len(bank_cache)
+        if fspec.kind == "tr_sov":
+            rows_loaded = _ingest_te_sovereign_csv_file(
+                conn, csv_path, exercise=spec.exercise, bank_cache=bank_cache
+            )
+        elif fspec.kind == "tr_cre":
+            rows_loaded = _ingest_te_credit_csv_file(
+                conn, csv_path, exercise=spec.exercise, bank_cache=bank_cache
+            )
+        elif fspec.kind == "tra_cre_irb":
+            rows_loaded = _ingest_st_credit_csv_file(
+                conn, csv_path, exercise=spec.exercise, approach="irb", bank_cache=bank_cache
+            )
+        elif fspec.kind == "tra_cre_sta":
+            rows_loaded = _ingest_st_credit_csv_file(
+                conn, csv_path, exercise=spec.exercise, approach="sta", bank_cache=bank_cache
+            )
+        else:
+            from centralbank_data.errors import CentralBankError, ErrorCode
+
+            raise CentralBankError(
+                ErrorCode.INVALID_ARGUMENT,
+                f"Unsupported Tier 2 file kind {fspec.kind!r}.",
+            )
+
+        conn.execute(
+            """
+            INSERT INTO synced_releases (
+                exercise, dataset_kind, url, sha256, row_count, synced_at
+            ) VALUES (?, ?, ?, ?, ?, ?)
+            ON CONFLICT(exercise, dataset_kind) DO UPDATE SET
+                url = excluded.url,
+                sha256 = excluded.sha256,
+                row_count = excluded.row_count,
+                synced_at = excluded.synced_at
+            """,
+            (spec.exercise, fspec.kind, fspec.url, digest, rows_loaded, synced_at),
+        )
+        if len(bank_cache) > before_count:
+            rebuild_institutions_fts(conn)
+        conn.execute("COMMIT")
+        return rows_loaded
+    except Exception:
+        if conn.in_transaction:
+            conn.execute("ROLLBACK")
+        raise
+
+
 def ingest_exercise_payloads(
     conn: sqlite3.Connection,
     spec: ExerciseSpec,
@@ -652,17 +1011,22 @@ def ingest_exercise_payloads(
     unit_map: SupervisoryUnitMap,
     synced_at: str,
 ) -> int:
-    """Ingest downloaded file payloads for one exercise inside an active staging DB transaction."""
+    """Ingest downloaded Tier 1 file payloads for one exercise inside an active staging DB transaction."""
     conn.execute("BEGIN IMMEDIATE")
     try:
         total_rows = 0
-        bank_cache: dict[str, int] = {}
+        rows_by_kind: dict[str, int] = {}
+        bank_cache = _load_bank_cache_from_db(conn)
 
         if spec.family == "te":
             if "metadata" in payloads:
-                bank_cache = _parse_metadata_xlsx(
-                    conn, payloads["metadata"][0], exercise=spec.exercise
+                parsed_banks = _parse_metadata_xlsx(
+                    conn,
+                    payloads["metadata"][0],
+                    exercise=spec.exercise,
+                    exercise_family=spec.family,
                 )
+                bank_cache.update(parsed_banks)
             if "sdd" in payloads:
                 _parse_sdd_or_dictionary_xlsx(
                     conn,
@@ -680,6 +1044,7 @@ def ingest_exercise_payloads(
                     domain="oth",
                     bank_cache=bank_cache,
                 )
+                rows_by_kind["tr_oth"] = oth_rows
                 total_rows += oth_rows
             if "tr_mrk" in payloads:
                 mrk_rows = _ingest_te_csv(
@@ -689,12 +1054,17 @@ def ingest_exercise_payloads(
                     domain="mrk",
                     bank_cache=bank_cache,
                 )
+                rows_by_kind["tr_mrk"] = mrk_rows
                 total_rows += mrk_rows
         elif spec.family == "st":
             if "metadata" in payloads:
-                bank_cache = _parse_metadata_xlsx(
-                    conn, payloads["metadata"][0], exercise=spec.exercise
+                parsed_banks = _parse_metadata_xlsx(
+                    conn,
+                    payloads["metadata"][0],
+                    exercise=spec.exercise,
+                    exercise_family=spec.family,
                 )
+                bank_cache.update(parsed_banks)
             if "dictionary" in payloads:
                 _parse_sdd_or_dictionary_xlsx(
                     conn,
@@ -711,6 +1081,7 @@ def ingest_exercise_payloads(
                     exercise=spec.exercise,
                     bank_cache=bank_cache,
                 )
+                rows_by_kind["tra_oth"] = st_rows
                 total_rows += st_rows
         else:
             if "results" in payloads:
@@ -720,13 +1091,14 @@ def ingest_exercise_payloads(
                     exercise=spec.exercise,
                     llp_delta_sign=spec.llp_delta_sign or "loss_magnitude",
                 )
+                rows_by_kind["results"] = ssm_rows
                 total_rows += ssm_rows
 
         # Record synced_releases rows
         file_specs = {f.kind: f for f in spec.files}
         for kind, (_raw, digest) in payloads.items():
             fspec = file_specs[kind]
-            kind_rows = total_rows if kind in {"tr_oth", "tra_oth", "results"} else 0
+            kind_rows = rows_by_kind.get(kind, 0)
             conn.execute(
                 """
                 INSERT INTO synced_releases (
