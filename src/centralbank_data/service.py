@@ -549,7 +549,7 @@ class CentralBankService:
             if cached_series is not None and not refresh and exc.code in _TRANSIENT_CODES:
                 if metrics is not None:
                     metrics.record_stale_served()
-                return replace(cached_series, stale=True)
+                return self._require_history(replace(cached_series, stale=True), end_dt)
             raise
 
     def _require_history(self, series: SeriesData, end: datetime.date | None) -> SeriesData:
@@ -729,7 +729,10 @@ class CentralBankService:
         metrics = current_metrics()
         if metrics is not None:
             metrics.record_stale_served()
-        return replace(self._assess(cached[0]), stale=True)
+        try:
+            return self._require_history(replace(self._assess(cached[0]), stale=True), end)
+        except CentralBankError as exc:
+            return exc
 
     def select(
         self,

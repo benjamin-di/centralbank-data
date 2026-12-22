@@ -677,9 +677,17 @@ def test_core_cpi_is_not_answered_with_core_pce(svc: CentralBankService) -> None
         ("US unadjusted exports", "oecd:KEI:USA.M.EX.USD._T.Y._Z", "unadjusted"),
         ("current Fed rate", "bis:WS_CBPOL:D.US", None),
         ("federal reserve interest rate", "bis:WS_CBPOL:D.US", None),
+        ("Fed's current rate", "bis:WS_CBPOL:D.US", None),
+        ("Fed unemployment rate", "estat:une_rt_m:M.SA.TOTAL.PC_ACT.T.US", None),
+        ("Riksbank rate", "riksbank:SWEA:SECBREPOEFF", None),
+        ("Bank of England current rate", "boe:IADB:IUDBEDR", None),
+        ("US one month Treasury yield", "fed:H15:RIFLGFCM01_N.B", None),
+        ("UK one year mortgage rate", "boe:IADB:IUMTLMV", "1 year"),
+        ("UK two year mortgage rate", "boe:IADB:IUMBV34", None),
+        ("US PCE growth", "bea:NIPAM:DPCERO", None),
     ],
 )
-def test_near_misses_about_the_united_states(
+def test_near_misses_are_told_apart(
     svc: CentralBankService, query: str, series_id: str | None, gap: str | None
 ) -> None:
     """Regression: each of these returned a neighbouring measure as a complete answer."""

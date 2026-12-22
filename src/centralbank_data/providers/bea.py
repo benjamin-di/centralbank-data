@@ -37,8 +37,9 @@ _PROBE_BYTES = 400  # several rows, so at least one is complete
 _WINDOW_BYTES = 32_768  # more than the longest series: monthly since 1959
 
 
-# Dollar tables that BEA does not publish at annual rates, or that mix the two.
-_NOT_ANNUALISED = re.compile(r"\b(?:T508|T801|T803|T804|U00|U507)\w*:")
+# Tables whose quarterly values do not average to the annual one: inventories, unadjusted totals,
+# the reconciliation with the federal budget, and tax act effects. Checked for every series.
+_NOT_ANNUALISED = re.compile(r"T508|T510|T80|T318|U00|RfTaxAct")
 _PER_CAPITA = "T70100:"
 
 
@@ -60,7 +61,11 @@ def _measure(about: list[str], freq: str) -> tuple[str, str]:
         title = f"{name} per capita ({'chained' if chained else 'current'} dollars)"
     if not dollars:
         return title, metric
-    annualised = freq != "A" and "Period Rate" not in metric and not _NOT_ANNUALISED.search(tables)
+    annualised = (
+        freq != "A"
+        and "Period Rate" not in metric
+        and not all(_NOT_ANNUALISED.match(table) for table in tables.split("|"))
+    )
     return title, f"USD{'_CHAINED' if chained else ''}{'_SAAR' if annualised else ''}"
 
 
@@ -202,9 +207,10 @@ class BeaProvider:
                 f"The BEA file {name} cannot be read in parts (HTTP {resp.status_code}).",
             )
         edition = tag, modified = _edition(resp)
-        if not tag and not modified:  # nothing to tell one edition from the next
+        # A weak tag alone allows byte differences, so parts could not be joined safely.
+        if not modified and (not tag or tag.startswith("W/")):
             raise CentralBankError(
-                ErrorCode.PROVIDER_UNAVAILABLE, f"The BEA file {name} states no version."
+                ErrorCode.PROVIDER_UNAVAILABLE, f"The BEA file {name} states no exact version."
             )
         rows = self._find(name, code, int(total.group(1)), edition)
         if not rows:

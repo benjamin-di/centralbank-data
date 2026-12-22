@@ -20,6 +20,17 @@ from centralbank_data.units import PAIR_RE
 _TOKEN_RE = re.compile(r"[a-z0-9]+")
 # One token per tenor, so that the 3 of "3 year" cannot match a 3-month series.
 _TENOR_RE = re.compile(r"\b(\d{1,2})\s*-?\s*(years?|yrs?|y|months?|mo|m)\b")
+_NUMBER_WORDS = {
+    word: str(number)
+    for number, word in enumerate(
+        ("one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven")
+        + ("twelve",),
+        start=1,
+    )
+} | {"fifteen": "15", "twenty": "20", "thirty": "30"}
+_WORDED_TENOR_RE = re.compile(
+    rf"\b({'|'.join(_NUMBER_WORDS)})(?=[ -]+(?:year|month)s?\b(?! (?:ago|earlier)))"
+)
 _TENOR_TOKEN_RE = re.compile(r"(\d+)(?:year|month)")
 _UNADJUSTED_RE = re.compile(
     r"\b(?:(?:not|non|without)[ -]+season(?:al|ally)[ -]+adjust(?:ed|ment)"
@@ -238,7 +249,13 @@ _CONCEPTS: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
         ("pce inflation", "core pce inflation"),
     ),
     (
-        ("consumer spending", "consumer expenditure", "household spending"),
+        (
+            "consumer spending",
+            "consumer expenditure",
+            "household spending",
+            "pce growth",
+            "real pce",
+        ),
         ("consumer spending",),
     ),
     (
@@ -553,6 +570,7 @@ def tokenize(text: str) -> tuple[str, ...]:
     text = _BOTH_RE.sub("bothkinds", text)
     lowered = _CURRENCY_PAIR_RE.sub(_split_currency_pair, _plain(text).lower())
     lowered = _UNADJUSTED_RE.sub("unadjusted", lowered)
+    lowered = _WORDED_TENOR_RE.sub(lambda m: _NUMBER_WORDS[m.group(1)], lowered)
     lowered = _TENOR_RE.sub(_expand_tenors, lowered)
     return tuple(_stem(t) for t in _TOKEN_RE.findall(lowered))
 
@@ -600,9 +618,9 @@ def _phrase_table(
 
 
 _CONCEPT_PHRASES = _phrase_table(_CONCEPTS)
-_CORE_INFLATION, _CORE_CPI, _CORE_PCE = (
+_CORE_INFLATION, _CORE_CPI, _CORE_PCE, _POLICY_RATE = (
     next(meant for _, meant, label in _CONCEPT_PHRASES if label == wanted)
-    for wanted in ("core inflation", "core cpi", "core pce")
+    for wanted in ("core inflation", "core cpi", "core pce", "policy rate")
 )
 # Naming the index makes "core" one measure: core CPI is never answered with core PCE.
 _CORE_FAMILIES = tuple(
@@ -629,6 +647,11 @@ _COUNTRY_PHRASES = tuple(
     )
 )
 
+_CENTRAL_BANKS = _phrases(
+    ("fed", "federal reserve", "ecb", "european central bank", "boe", "bank of england", "snb")
+    + ("swiss national bank", "riksbank", "norges bank", "boj", "bank of japan", "rba")
+    + ("bank of canada", "central bank")
+)
 _IMPLIED_COUNTRY: tuple[tuple[tuple[str, ...], str], ...] = (
     (("fed",), "US"),
     (("federal", "reserve"), "US"),
@@ -769,6 +792,7 @@ def parse_query(raw_query: str) -> tuple[QueryGroup, ...]:
     """Split a query into concept, country, and plain-word groups."""
     raw_query = raw_query[:_MAX_QUERY_CHARS]
     tokens: list[str | None] = list(tokenize(raw_query))
+    of_central_bank = any(_find(tokens, name) >= 0 for name in _CENTRAL_BANKS)
     concepts: list[QueryGroup] = []
     countries: dict[str, QueryGroup] = {}
 
@@ -817,6 +841,9 @@ def parse_query(raw_query: str) -> tuple[QueryGroup, ...]:
             if all(g.alternatives != meant for g in concepts):
                 concepts.append(QueryGroup(meant, 1.5, "concept", label))
 
+    # "The Fed's current rate", "Riksbank rate": a central bank's own rate is the policy rate.
+    if of_central_bank and not concepts and take(("rate",)):
+        concepts.append(QueryGroup(_POLICY_RATE, 1.5, "concept", "policy rate"))
     for phrase in _phrases(("federal reserve", "fed")):  # the country is already known
         take(phrase)
     for name, iso in _COUNTRY_PHRASES:

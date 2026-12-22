@@ -137,6 +137,10 @@ def test_missing_history_is_said_everywhere(
     for _ in ("fetched", "cached"):
         with pytest.raises(CentralBankError, match="reaches back only to 2026-09"):
             svc.get_series("fed:H6:M2.M", end="2000-01-01")
+    later = datetime.datetime.now(datetime.UTC) + datetime.timedelta(minutes=11)
+    svc._cache._clock = lambda: later  # the shortened copy has expired, and nothing better came
+    with pytest.raises(CentralBankError, match="reaches back only to 2026-09"):
+        svc.get_series("fed:H6:M2.M", end="2000-01-01")
     assert main(["fetch", "fed:H6:M2.M"], service=svc) == 0
     out = capsys.readouterr()
     assert "unit=billion US dollars" in out.out and "1000 observations only" in out.err
@@ -255,6 +259,11 @@ def test_a_series_is_read_completely_wherever_it_lies(
          "GDP (Fisher Quantity Index, percent change, annual rate)", "PCCH_SAAR"),
         ("A3RL|GDP|Fisher Quantity Index|Percent change, annual rate|T10101:1", "A",
          "GDP (Fisher Quantity Index, percent change, annual rate)", "PCH_PRE"),
+        # Listed among the inventories, but its quarters average to the year
+        ("A015RC|Nonfarm|Current Dollars|Level|T10505:44|T50705B:19|T50805B:3", "Q",
+         "Nonfarm (Current Dollars, level)", "USD_SAAR"),
+        ("M31801|Budget receipts|Current Dollars|Level|T31800A:1", "Q",
+         "Budget receipts (Current Dollars, level)", "USD"),
         ("A4RC|Saving rate|Ratio|Level|T20600:1", "M", "Saving rate (Ratio, level)", "Ratio"),
     ],
 )  # fmt: skip
@@ -265,12 +274,17 @@ def test_a_dollar_series_states_its_basis(entry: str, freq: str, title: str, uni
     assert _measure(about, freq) == (title, unit)
 
 
-def test_a_file_without_a_version_is_refused(tmp_path: Path) -> None:
+@pytest.mark.parametrize("version", [{}, {"etag": 'W/"1"'}])
+def test_a_file_without_an_exact_version_is_refused(
+    tmp_path: Path, version: dict[str, str]
+) -> None:
+    """A weak tag allows byte differences, which once cut 15 years off a series."""
+
     def handler(request: httpx.Request) -> httpx.Response:
-        headers = {"content-range": f"bytes 0-399/{len(FILE)}"}
+        headers = {"content-range": f"bytes 0-399/{len(FILE)}", **version}
         return httpx.Response(206, content=FILE[:400], headers=headers, request=request)
 
-    with pytest.raises(CentralBankError, match="states no version"):
+    with pytest.raises(CentralBankError, match="states no exact version"):
         _service(tmp_path, handler, "bea").get_series("bea:NIPAM:BPCCRO")
 
 
