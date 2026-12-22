@@ -843,7 +843,9 @@ class SdmxEngine:
             dataset=series_id.dataset,
             key=series_id.key,
         )
-        curated_title = self._seed_titles.get(f"{series_id.dataset}:{series_id.key}")
+        curated_title = self._seed_titles.get(
+            f"{self._short_name(series_id.dataset)}:{series_id.key}"
+        )
 
         def _parse(csv_text: str) -> list[SeriesData]:
             return parse_sdmx_csv(
@@ -939,7 +941,7 @@ class SdmxEngine:
         by_key: dict[str, SeriesData] = {}
         for item in parsed:
             src_url = self._config.source_url(dataset=dataset, key=item.key)
-            curated = self._seed_titles.get(f"{dataset}:{item.key}")
+            curated = self._seed_titles.get(f"{self._short_name(dataset)}:{item.key}")
             by_key[item.key] = self._with_curated_unit(
                 replace(item, title=curated or item.title, source_url=src_url)
             )

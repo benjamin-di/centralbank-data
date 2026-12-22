@@ -199,6 +199,7 @@ max_age_days = 10
 [[seed_series]]
 dataset = "HICP"
 key = "M.U2.N.000000.4D0.ANR"
+headline = true
 title = "Euro Area HICP headline inflation (annual rate of change)"
 frequency = "M"
 unit = "PCCH"
@@ -216,6 +217,7 @@ max_age_days = 75
 [[seed_series]]
 dataset = "HICP"
 key = "M.DE.N.000000.4D0.ANR"
+headline = true
 title = "Germany HICP headline inflation (annual rate of change)"
 frequency = "M"
 unit = "PCCH"
@@ -224,6 +226,7 @@ max_age_days = 75
 [[seed_series]]
 dataset = "HICP"
 key = "M.FR.N.000000.4D0.ANR"
+headline = true
 title = "France HICP headline inflation (annual rate of change)"
 frequency = "M"
 unit = "PCCH"
@@ -312,6 +315,7 @@ max_age_days = 75
 [[seed_series]]
 dataset = "HICP"
 key = "M.IT.N.000000.4D0.ANR"
+headline = true
 title = "Italy HICP headline inflation (annual rate of change)"
 frequency = "M"
 unit = "PCCH"
@@ -320,6 +324,7 @@ max_age_days = 75
 [[seed_series]]
 dataset = "HICP"
 key = "M.IE.N.000000.4D0.ANR"
+headline = true
 title = "Ireland HICP headline inflation (annual rate of change)"
 frequency = "M"
 unit = "PCCH"
@@ -328,6 +333,7 @@ max_age_days = 75
 [[seed_series]]
 dataset = "HICP"
 key = "M.GR.N.000000.4D0.ANR"
+headline = true
 title = "Greece HICP headline inflation (annual rate of change)"
 frequency = "M"
 unit = "PCCH"
@@ -408,6 +414,7 @@ max_age_days = 75
 [[seed_series]]
 dataset = "HICP"
 key = "M.NL.N.000000.4D0.ANR"
+headline = true
 title = "Netherlands HICP headline inflation (annual rate of change)"
 frequency = "M"
 unit = "PCCH"
@@ -416,6 +423,7 @@ max_age_days = 75
 [[seed_series]]
 dataset = "HICP"
 key = "M.AT.N.000000.4D0.ANR"
+headline = true
 title = "Austria HICP headline inflation (annual rate of change)"
 frequency = "M"
 unit = "PCCH"
@@ -424,6 +432,7 @@ max_age_days = 75
 [[seed_series]]
 dataset = "HICP"
 key = "M.PL.N.000000.4D0.ANR"
+headline = true
 title = "Poland HICP headline inflation (annual rate of change)"
 frequency = "M"
 unit = "PCCH"
@@ -432,6 +441,7 @@ max_age_days = 75
 [[seed_series]]
 dataset = "HICP"
 key = "M.CZ.N.000000.4D0.ANR"
+headline = true
 title = "Czech Republic HICP headline inflation (annual rate of change)"
 frequency = "M"
 unit = "PCCH"
@@ -440,6 +450,7 @@ max_age_days = 75
 [[seed_series]]
 dataset = "HICP"
 key = "M.HU.N.000000.4D0.ANR"
+headline = true
 title = "Hungary HICP headline inflation (annual rate of change)"
 frequency = "M"
 unit = "PCCH"
@@ -480,6 +491,7 @@ max_age_days = 75
 [[seed_series]]
 dataset = "HICP"
 key = "M.CY.N.000000.4D0.ANR"
+headline = true
 title = "Cyprus HICP headline inflation (annual rate of change)"
 frequency = "M"
 unit = "PCCH"
@@ -771,6 +783,7 @@ max_age_days = 200
 [[seed_series]]
 dataset = "HICP"
 key = "M.ES.N.000000.4D0.ANR"
+headline = true
 title = "Spain HICP headline inflation (annual rate of change)"
 frequency = "M"
 unit = "PCCH"
@@ -779,6 +792,7 @@ max_age_days = 75
 [[seed_series]]
 dataset = "HICP"
 key = "M.PT.N.000000.4D0.ANR"
+headline = true
 title = "Portugal HICP headline inflation (annual rate of change)"
 frequency = "M"
 unit = "PCCH"
@@ -787,6 +801,7 @@ max_age_days = 75
 [[seed_series]]
 dataset = "HICP"
 key = "M.BE.N.000000.4D0.ANR"
+headline = true
 title = "Belgium HICP headline inflation (annual rate of change)"
 frequency = "M"
 unit = "PCCH"
@@ -795,6 +810,7 @@ max_age_days = 75
 [[seed_series]]
 dataset = "HICP"
 key = "M.FI.N.000000.4D0.ANR"
+headline = true
 title = "Finland HICP headline inflation (annual rate of change)"
 frequency = "M"
 unit = "PCCH"
@@ -803,6 +819,7 @@ max_age_days = 75
 [[seed_series]]
 dataset = "HICP"
 key = "M.SE.N.000000.4D0.ANR"
+headline = true
 title = "Sweden HICP headline inflation (annual rate of change)"
 frequency = "M"
 unit = "PCCH"
@@ -811,6 +828,7 @@ max_age_days = 75
 [[seed_series]]
 dataset = "HICP"
 key = "M.DK.N.000000.4D0.ANR"
+headline = true
 title = "Denmark HICP headline inflation (annual rate of change)"
 frequency = "M"
 unit = "PCCH"

@@ -33,7 +33,7 @@ centralbank-data-mcp --transport stdio
 
 ## What it covers
 
-**14 providers:** European Central Bank, Bank of England, Bank for International Settlements, Deutsche Bundesbank, Banco de España, Banco de Portugal, Eurostat, UK Office for National Statistics, OECD, Danmarks Nationalbank, Norges Bank, National Bank of Belgium, Sveriges Riksbank, and Swiss National Bank. Any exact series ID works; more than 400 headline series are curated with a clear title, unit, and expected publishing cycle.
+**14 providers:** European Central Bank, Bank of England, Bank for International Settlements, Deutsche Bundesbank, Banco de España, Banco de Portugal, Eurostat, UK Office for National Statistics, OECD, Danmarks Nationalbank, Norges Bank, National Bank of Belgium, Sveriges Riksbank, and Swiss National Bank. Any exact series ID works; more than 1,200 headline series are curated with a clear title, unit, and expected publishing cycle.
 
 **9 cross-country indicators:** `policy_rate`, `overnight_rate`, `gov_yield_10y`, `cpi_yoy`, `unemployment_rate`, `gdp_yoy`, `house_prices_yoy`, `core_cpi_yoy`, and `government_debt`.
 

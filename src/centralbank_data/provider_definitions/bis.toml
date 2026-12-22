@@ -154,7 +154,7 @@ frequency = "Q"
 unit = "Percentage of GDP"
 max_age_days = 290
 keywords = "public debt national debt credit to government"
-countries = { AU = "AU", BR = "BR", CA = "CA", CL = "CL", CN = "CN", CO = "CO", GB = "GB", HK = "HK", ID = "ID", IL = "IL", IN = "IN", JP = "JP", MX = "MX", MY = "MY", NZ = "NZ", RU = "RU", SA = "SA", SG = "SG", TH = "TH", US = "US", ZA = "ZA" }
+countries = { CH = "CH", TR = "TR", AU = "AU", BR = "BR", CA = "CA", CL = "CL", CN = "CN", CO = "CO", GB = "GB", HK = "HK", ID = "ID", IL = "IL", IN = "IN", JP = "JP", MX = "MX", MY = "MY", NZ = "NZ", RU = "RU", SA = "SA", SG = "SG", TH = "TH", US = "US", ZA = "ZA" }
 
 # Daily rates against the US dollar, published weekly
 [[seed_family]]
@@ -173,13 +173,14 @@ title = "{country} household debt (% of GDP, BIS)"
 frequency = "Q"
 unit = "Percentage of GDP"
 max_age_days = 290
-keywords = "household credit borrowing consumer"
+keywords = "household credit borrowing"
 countries = { AT = "AT", AU = "AU", BE = "BE", BR = "BR", CA = "CA", CH = "CH", CL = "CL", CN = "CN", CO = "CO", CZ = "CZ", DE = "DE", DK = "DK", EA = "XM", ES = "ES", FI = "FI", FR = "FR", GB = "GB", GR = "GR", HK = "HK", HU = "HU", ID = "ID", IE = "IE", IL = "IL", IN = "IN", IT = "IT", JP = "JP", KR = "KR", LU = "LU", MX = "MX", MY = "MY", NL = "NL", NO = "NO", NZ = "NZ", PL = "PL", PT = "PT", RU = "RU", SA = "SA", SE = "SE", SG = "SG", TH = "TH", TR = "TR", US = "US", ZA = "ZA" }
 
 [[seed_family]]
 dataset = "WS_TC"
 key = "Q.{code}.P.A.M.770.A"
 title = "{country} private sector debt, households and companies (% of GDP, BIS)"
+match = "{country} private sector debt (% of GDP)"
 frequency = "Q"
 unit = "Percentage of GDP"
 max_age_days = 290

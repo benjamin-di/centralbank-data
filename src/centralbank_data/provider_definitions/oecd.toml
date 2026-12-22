@@ -181,7 +181,7 @@ countries = { BR = "BRA", CA = "CAN", CO = "COL", IL = "ISR", JP = "JPN", KR = "
 [[seed_family]]
 dataset = "KEI"
 key = "{code}.M.EX.USD._T.Y._Z"
-match = "{country} goods exports merchandise trade"
+match = "{country} goods exports merchandise trade seasonally adjusted"
 title = "{country} goods exports (seasonally adjusted, US dollars, OECD)"
 frequency = "M"
 unit = "USD"
@@ -192,7 +192,7 @@ countries = { AT = "AUT", BE = "BEL", CH = "CHE", CZ = "CZE", DE = "DEU", DK = "
 [[seed_family]]
 dataset = "KEI"
 key = "{code}.M.IM.USD._T.Y._Z"
-match = "{country} goods imports merchandise trade"
+match = "{country} goods imports merchandise trade seasonally adjusted"
 title = "{country} goods imports (seasonally adjusted, US dollars, OECD)"
 frequency = "M"
 unit = "USD"
@@ -208,7 +208,7 @@ frequency = "Q"
 unit = "PC_GDP"
 max_age_days = 290
 keywords = "balance of payments"
-countries = { AT = "AUT", BE = "BEL", CH = "CHE", CZ = "CZE", DE = "DEU", DK = "DNK", EA = "EA20", EE = "EST", ES = "ESP", FI = "FIN", FR = "FRA", GR = "GRC", HU = "HUN", IE = "IRL", IS = "ISL", IT = "ITA", LT = "LTU", LU = "LUX", LV = "LVA", NL = "NLD", NO = "NOR", PL = "POL", PT = "PRT", SE = "SWE", SI = "SVN", SK = "SVK", AU = "AUS", BR = "BRA", CA = "CAN", CL = "CHL", CN = "CHN", CO = "COL", ID = "IDN", IL = "ISR", IN = "IND", JP = "JPN", KR = "KOR", MX = "MEX", NZ = "NZL", SA = "SAU", TR = "TUR", US = "USA", ZA = "ZAF" }
+countries = { AT = "AUT", BE = "BEL", CH = "CHE", CZ = "CZE", DE = "DEU", DK = "DNK", EE = "EST", ES = "ESP", FI = "FIN", FR = "FRA", GR = "GRC", HU = "HUN", IE = "IRL", IS = "ISL", IT = "ITA", LT = "LTU", LU = "LUX", LV = "LVA", NL = "NLD", NO = "NOR", PL = "POL", PT = "PRT", SE = "SWE", SI = "SVN", SK = "SVK", AU = "AUS", BR = "BRA", CA = "CAN", CL = "CHL", CN = "CHN", CO = "COL", ID = "IDN", IL = "ISR", IN = "IND", JP = "JPN", KR = "KOR", MX = "MEX", NZ = "NZL", SA = "SAU", TR = "TUR", US = "USA", ZA = "ZAF" }
 
 [[seed_family]]
 dataset = "KEI"

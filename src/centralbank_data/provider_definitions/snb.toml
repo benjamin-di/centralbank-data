@@ -32,7 +32,7 @@ max_age_days = 14
 [[seed_series]]
 dataset = "plkopr"
 key = "D0=VVP"
-title = "Switzerland Consumer Price Index (YoY % change)"
+title = "Switzerland CPI inflation, consumer prices (YoY)"
 keywords = "inflation"
 frequency = "M"
 unit = "PCCH"

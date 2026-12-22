@@ -70,7 +70,7 @@ path = "/economy/inflationandpriceindices/timeseries/l55o/mm23"
 [[seed_series]]
 dataset = "MM23"
 key = "CZBH.M"
-title = "UK RPI inflation, retail prices index (YoY)"
+title = "UK RPI inflation, retail prices (YoY)"
 frequency = "M"
 unit = "PCCH"
 max_age_days = 75
@@ -249,6 +249,7 @@ frequency = "M"
 unit = "GBP"
 max_age_days = 100
 path = "/economy/nationalaccounts/balanceofpayments/timeseries/ikbj/mret"
+match = "UK total trade balance of goods and services seasonally adjusted"
 keywords = "trade deficit surplus"
 
 [[seed_series]]
@@ -329,7 +330,7 @@ keywords = "energy prices bills"
 [[seed_series]]
 dataset = "MRET"
 key = "IKBH.M"
-match = "UK exports"
+match = "UK exports of goods and services seasonally adjusted"
 title = "UK exports of goods and services"
 frequency = "M"
 unit = "GBP"
@@ -340,7 +341,7 @@ keywords = "total trade"
 [[seed_series]]
 dataset = "MRET"
 key = "IKBI.M"
-match = "UK imports"
+match = "UK imports of goods and services seasonally adjusted"
 title = "UK imports of goods and services"
 frequency = "M"
 unit = "GBP"
@@ -375,7 +376,7 @@ frequency = "M"
 unit = "GBP"
 max_age_days = 100
 path = "/employmentandlabourmarket/peopleinwork/earningsandworkinghours/timeseries/kab9/lms"
-keywords = "average pay salary"
+keywords = "average pay wages salary"
 
 [[seed_series]]
 dataset = "LMS"
@@ -385,7 +386,7 @@ frequency = "M"
 unit = "GBP"
 max_age_days = 100
 path = "/employmentandlabourmarket/peopleinwork/earningsandworkinghours/timeseries/kai7/lms"
-keywords = "average pay salary"
+keywords = "average pay wages salary"
 
 [[seed_series]]
 dataset = "QNA"

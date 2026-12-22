@@ -343,7 +343,7 @@ _GOVERNMENT_DEBT = (
     ),
     *_family(
         "bis:WS_TC:Q.{code}.G.A.N.770.A",
-        "GB US JP CA AU NZ CN IN BR MX ID CL CO HK IL MY RU SA SG TH ZA",
+        "GB US JP CA AU NZ CN IN BR MX ID CL CO HK IL MY RU SA SG TH ZA CH TR",
         "credit to general government at nominal value (BIS)",
         unit="PC_GDP",
         freq="Q",

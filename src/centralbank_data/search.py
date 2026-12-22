@@ -346,6 +346,20 @@ _CONCEPTS: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
     ),
     (("net interest margin", "nim"), ("net interest margin",)),
     (("liquidity coverage ratio", "lcr"), ("liquidity coverage",)),
+    (
+        (
+            "producer price inflation",
+            "producer price index",
+            "producer price",
+            "ppi",
+            "factory gate",
+        ),
+        ("producer price",),
+    ),
+    (
+        ("government debt", "national debt", "public debt", "sovereign debt", "state debt"),
+        ("government debt", "public debt", "national debt"),
+    ),
     # Nobody curates these; without them "bank debt" would match government debt
     (
         (
@@ -356,6 +370,10 @@ _CONCEPTS: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
             "bank net borrowing",
             "bank borrowing",
             "banking sector borrowing",
+            "bank sector borrowing",
+            "bank credit",
+            "bank sector credit",
+            "banking sector credit",
         ),
         ("bank liabilities",),
     ),
@@ -483,10 +501,15 @@ _GDP_SHARE_RE = re.compile(
 _AFTER_GDP_SHARE_RE = re.compile(r"\bgdpshare\b[ )]*ratio\b")
 
 
+_BOTH_RE = re.compile(r"\bgoods (?:and|&) services\b", re.IGNORECASE)
+
+
 def tokenize(text: str) -> tuple[str, ...]:
     """Lower-case, split 'EURSEK', expand tenors ('10y' -> '10 year') and fold plurals."""
     shares = _GDP_SHARE_RE.sub(" gdpshare ", text.lower())
     text = _AFTER_GDP_SHARE_RE.sub("gdpshare", shares) if shares != text.lower() else text
+    # The total of both is neither of them: exports of goods are not "goods and services".
+    text = _BOTH_RE.sub("bothkinds", text)
     lowered = _CURRENCY_PAIR_RE.sub(_split_currency_pair, _plain(text).lower())
     lowered = _TENOR_RE.sub(_expand_tenors, lowered)
     return tuple(_stem(t) for t in _TOKEN_RE.findall(lowered))
@@ -596,8 +619,12 @@ def _country_group(iso: str) -> QueryGroup:
 _CONNECTORS = frozenset({"and", "or", "vs", "versus", "with", "to"})
 _PREPOSITIONS = frozenset({"of", "for", "from", "in"})
 _LOWER_US_RE = re.compile(
-    r"(?<!\bgive )(?<!\btell )(?<!\bshow )(?<!\blet )(?<!\bhelp )(?<!\bfor )(?<!\bto )"
-    r"(?<!\bwith )(?<!\bbetween )\bus\b"
+    r"(?<!\b(?i:give) )(?<!\b(?i:tell) )(?<!\b(?i:show) )(?<!\b(?i:let) )(?<!\b(?i:help) )"
+    r"(?<!\bfor )(?<!\bto )(?<!\bwith )(?<!\bbetween )\bus\b"
+)
+_GROWTH_ALONE = frozenset(
+    _stem(w)
+    for w in ("growth", "growing", "annual", "yearly", "quarterly", "real", "latest", "fast")
 )
 _CLAUSE_BREAKS = _CONNECTORS | {"against", "than"}
 _QUESTION_WORDS = frozenset({"what", "how", "why", "when", "where", "which", "who", "there"})
@@ -723,8 +750,8 @@ def parse_query(raw_query: str) -> tuple[QueryGroup, ...]:
     # "US exports" in lower case; "tell us" and "give us" are not about America.
     if _LOWER_US_RE.search(raw_query) and take(("us",)):
         countries.setdefault("US", _country_group("US"))
-    # A total of both is not the same as either: "goods and services" asks for the total.
-    take(("good", "and", "service"))
+    elif re.search(r"\bus\b", raw_query):
+        take(("us",))
     codes, undecided = _country_codes(raw_query)
     for word in codes:
         if take((_stem(word.lower()),)):
@@ -738,6 +765,14 @@ def parse_query(raw_query: str) -> tuple[QueryGroup, ...]:
     comparing = bool(_CONNECTORS & set(_TOKEN_RE.findall(raw_query.lower())))
     if not comparing and any(g.alternatives in _OTHER_RATES for g in concepts):
         concepts = [g for g in concepts if g.label != "interest rate"]
+    # "UK annual growth" on its own is about the economy.
+    about_something = concepts or any(
+        t is not None and t not in _STEMMED_STOP | _STEMMED_WEAK | _GROWTH_ALONE for t in tokens
+    )
+    if not about_something and any(take((word,)) for word in ("growth", "growing")):
+        concepts.append(
+            QueryGroup(_phrases(("gdp", "gross domestic product")), 1.5, "concept", "growth")
+        )
     qualifiers: list[QueryGroup] = []
     for phrase, meant, label in _QUALIFIER_PHRASES:
         while take(phrase):
@@ -749,6 +784,7 @@ def parse_query(raw_query: str) -> tuple[QueryGroup, ...]:
 
     groups = [*concepts, *countries.values(), *qualifiers]
     typed = {_stem(t): t for t in _TOKEN_RE.findall(raw_query.lower())}
+    typed |= {"bothkind": "goods and services", "gdpshare": "% of GDP"}
     words = [t for t in tokens if t is not None and t not in _STEMMED_STOP]
     groups += [
         QueryGroup(((tok,),), 0.4 if tok in _STEMMED_WEAK else 1.0, "word", typed.get(tok, tok))
