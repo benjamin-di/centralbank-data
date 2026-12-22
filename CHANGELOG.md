@@ -2,6 +2,16 @@
 
 All notable changes to `centralbank-data` will be documented in this file.
 
+## [0.10.0] - 2026-12-22
+
+### Added
+- Indicator comparisons list requested countries and providers without a series in `not_covered`, instead of leaving them out silently.
+- `UK` and `EL` are accepted as country codes for the United Kingdom and Greece in comparisons.
+
+### Upgrade
+- Action required: none.
+- Rollback: compatible with 0.9.1, 0.9.0 and 0.8.1.
+
 ## [0.9.1] - 2026-12-22
 
 ### Changed
