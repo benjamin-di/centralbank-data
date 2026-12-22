@@ -80,6 +80,8 @@ EXAM = [
     ("German 10 year yield", "bbk:BBSIS:D.I.ZAR.ZI.EUR.S1311.B.A604.R10XX.R.A.A._Z._Z.A"),
     ("10y bund yield", "bbk:BBSIS:D.I.ZAR.ZI.EUR.S1311.B.A604.R10XX.R.A.A._Z._Z.A"),
     ("UK 10y gilt", "boe:IADB:IUDMNPY"),
+    ("10-year gilt yield", "boe:IADB:IUDMNPY"),
+    ("BTP yield", ECB_YIELD.format("IT")),
     ("French government bond yield", ECB_YIELD.format("FR")),
     ("Italy 10-year bond yield", ECB_YIELD.format("IT")),
     ("Swiss 10 year government bond", "snb:rendeiduebd:D0=CHF,D1=10J"),
@@ -148,6 +150,17 @@ def test_ids_provider_names_and_uncurated_ids_resolve(svc: CentralBankService) -
     assert svc.search("boe:IADB:IUDSOIA")[0].id == "boe:IADB:IUDSOIA"
     assert {h.provider for h in svc.search("snb", limit=50)} == {"snb"}
     assert [h.id for h in svc.search("bis:WS_TC:Q.DE.P.A.M.770.A")] == ["bis:WS_TC"]
+
+
+def test_provider_filter_always_applies(svc: CentralBankService) -> None:
+    for query in ("ecb:BLS", "ecb:EXR:D.USD.EUR.SP00.A", "ecb", "bank lending survey"):
+        assert all(h.provider == "bis" for h in svc.search(query, provider="bis")), query
+
+
+def test_instrument_names_imply_their_country(svc: CentralBankService) -> None:
+    """Reviewer case: a gilt query ranked euro-area and Norwegian yields first."""
+    for query, provider in (("10-year gilt yield", "boe"), ("10 year bund yield", "bbk")):
+        assert svc.search(query, limit=1)[0].provider == provider, query
 
 
 def test_curated_hits_carry_unit_and_frequency(svc: CentralBankService) -> None:

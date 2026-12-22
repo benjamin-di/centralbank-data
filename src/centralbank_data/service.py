@@ -30,7 +30,7 @@ from centralbank_data.models import (
     SeriesID,
     parse_iso_date,
 )
-from centralbank_data.providers.base import Provider
+from centralbank_data.providers.base import PARTIAL_HISTORY, Provider
 from centralbank_data.providers.registry import build_providers
 from centralbank_data.search import countries_in, fts_expression, parse_query, score, tokenize
 from centralbank_data.supervisory.service import SupervisoryService
@@ -278,7 +278,10 @@ class CentralBankService:
                 return by_id[:limit]
             # An uncurated series ID still identifies its dataset.
             ds_provider, _, rest = query.strip().partition(":")
-            known = self._cache.get_dataset(ds_provider.lower(), rest.split(":", 1)[0])
+            ds_provider = ds_provider.lower()
+            if prov_key is not None and ds_provider != prov_key:
+                return []
+            known = self._cache.get_dataset(ds_provider, rest.split(":", 1)[0])
             if known is not None and known.provider in self._providers:
                 return [_dataset_hit(known)]
 
@@ -493,12 +496,7 @@ class CentralBankService:
                     ErrorCode.PROVIDER_UNAVAILABLE,
                     f"Provider returned 304 for uncached series {sid}.",
                 )
-            stamped = self._stamp(fetched)
-            self._cache.put_series(
-                stamped,
-                last_modified_header=new_last_mod,
-                etag_header=new_etag,
-            )
+            stamped = self._store(fetched, new_last_mod, new_etag)
             return _slice_series(stamped, start=start_dt, end=end_dt, last_n=last_n)
         except CentralBankError as exc:
             if exc.code == ErrorCode.RESPONSE_TOO_LARGE and (
@@ -523,6 +521,27 @@ class CentralBankService:
                     metrics.record_stale_served()
                 return replace(cached_series, stale=True)
             raise
+
+    def _store(
+        self, fetched: SeriesData, last_modified: str | None = None, etag: str | None = None
+    ) -> SeriesData:
+        """Stamp and cache a full series; a shortened one only updates what it covers."""
+        stamped = self._stamp(fetched)
+        if stamped.attributes.get(PARTIAL_HISTORY) and stamped.observations:
+            cached = self._cache.get_series(stamped.series_id)
+            first = stamped.observations[0].date
+            older = [o for o in cached[0].observations if o.date < first] if cached else []
+            if cached is not None and older:
+                attributes = dict(stamped.attributes)
+                if PARTIAL_HISTORY not in cached[0].attributes:
+                    del attributes[PARTIAL_HISTORY]
+                stamped = replace(
+                    stamped,
+                    observations=(*older, *stamped.observations),
+                    attributes=attributes,
+                )
+        self._cache.put_series(stamped, last_modified_header=last_modified, etag_header=etag)
+        return stamped
 
     def get_many(
         self,
@@ -634,9 +653,8 @@ class CentralBankService:
                     continue
                 if metrics is not None:
                     metrics.record_cache_miss()
-                stamped = self._stamp(item)
                 # A validator for the batch URL says nothing about the single-series URL.
-                self._cache.put_series(stamped)
+                stamped = self._store(item)
                 out[raw_id] = _slice_series(stamped, start=start_dt, end=end_dt, last_n=last_n)
             return out
 
@@ -718,11 +736,7 @@ class CentralBankService:
                 ErrorCode.PROVIDER_UNAVAILABLE,
                 f"Provider returned 304 for uncached series {sid}.",
             )
-        self._cache.put_series(
-            self._stamp(fetched),
-            last_modified_header=new_last_mod,
-            etag_header=new_etag,
-        )
+        self._store(fetched, new_last_mod, new_etag)
         return "200"
 
     def compare_indicators(

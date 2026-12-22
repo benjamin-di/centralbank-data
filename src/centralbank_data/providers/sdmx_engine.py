@@ -505,6 +505,13 @@ def parse_sdmx_csv(
             status = _first_present(row, status_cols)
             obs_list.append(Observation(period=period, date=dt, value=val, status=status))
 
+        if len({o.period for o in obs_list}) < len(obs_list):
+            # Some hubs answer a key that omits a dimension with every matching series at once.
+            raise CentralBankError(
+                ErrorCode.INVALID_ARGUMENT,
+                f"Key {s_key!r} matches more than one series in {config.key}:{dataset}; "
+                "spell out every dimension (see cb_describe_dataset).",
+            )
         obs_list.sort(key=lambda o: (o.date, o.period))
         results.append(
             SeriesData(

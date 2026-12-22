@@ -121,6 +121,17 @@ def normalize_bank_name(name: str) -> str:
     return _NORM_SPACE_RE.sub(" ", ascii_only.lower()).strip()
 
 
+_LEGAL_FORM_RE = re.compile(
+    r"(?: (?:aktiengesellschaft|societe anonyme|societa per azioni|ag|eg|se|plc|ltd|limited"
+    r"|gmbh|oyj|abp|asa|ab|s a r l|sarl|s p a|spa|s a|sa|n v|nv|a s))+$"
+)
+
+
+def strip_legal_form(norm_name: str) -> str:
+    """Drop a trailing legal form: EBA prints 'Aktiengesellschaft' where people type 'AG'."""
+    return _LEGAL_FORM_RE.sub("", norm_name)
+
+
 def _init_schema_on_conn(conn: sqlite3.Connection) -> None:
     """Create all supervisory tables and FTS5 indexes on a fresh connection."""
     ddl_statements = [
@@ -805,7 +816,19 @@ class SupervisoryStore:
             ).fetchall()
             _add_rows(bridged)
 
-            # 2. FTS5 search
+            # 2. Names containing the typed name, with or without its legal form. This comes before
+            # word search, where "Deutsche Bank AG" also matches "DZ Bank AG Deutsche ...".
+            norm_q = normalize_bank_name(q_clean)
+            for name in dict.fromkeys((norm_q, strip_legal_form(norm_q))) if norm_q else ():
+                _add_rows(
+                    conn.execute(
+                        "SELECT * FROM institutions WHERE norm_name LIKE ? "
+                        "ORDER BY LENGTH(name), name LIMIT ?",
+                        (f"%{name}%", limit * 2),
+                    ).fetchall()
+                )
+
+            # 3. Same words in any order
             safe_q = sanitize_fts_query(q_clean)
             if safe_q and len(seen) < limit:
                 fts_rows = conn.execute(
@@ -819,16 +842,6 @@ class SupervisoryStore:
                     (safe_q, limit * 2),
                 ).fetchall()
                 _add_rows(fts_rows)
-
-            # 3. Substring fallback on norm_name
-            if len(seen) < limit:
-                norm_q = normalize_bank_name(q_clean)
-                if norm_q:
-                    like_rows = conn.execute(
-                        "SELECT * FROM institutions WHERE norm_name LIKE ? ORDER BY name LIMIT ?",
-                        (f"%{norm_q}%", limit * 2),
-                    ).fetchall()
-                    _add_rows(like_rows)
 
             selected_ids = seen[:limit]
             hist_map = self._historical_leis_map(conn, selected_ids)
@@ -973,15 +986,17 @@ class SupervisoryStore:
 
             # 3. Normalized bank name exact or substring
             norm = normalize_bank_name(ref)
-            if norm:
+            for name in dict.fromkeys((norm, strip_legal_form(norm))) if norm else ():
                 matches = conn.execute(
                     "SELECT bank_id FROM institutions WHERE norm_name = ? OR norm_name LIKE ? LIMIT 10",
-                    (norm, f"%{norm}%"),
+                    (name, f"%{name}%"),
                 ).fetchall()
                 for m in matches:
                     bid = int(m["bank_id"])
                     if bid not in ids:
                         ids.append(bid)
+                if matches:
+                    break
         return ids, explicit_agg
 
     def _require_known_references(

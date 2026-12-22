@@ -32,8 +32,13 @@ from centralbank_data.providers.boe import _frequency_from_code
 from centralbank_data.providers.registry import load_provider_configs
 from centralbank_data.revalidator import BackgroundRevalidator, default_canonical_series
 from centralbank_data.service import CentralBankService
+from centralbank_data.sqlite_support import discard_if_damaged
 from centralbank_data.supervisory.manifest import load_supervisory_units
-from centralbank_data.supervisory.store import SupervisoryStore
+from centralbank_data.supervisory.store import (
+    SupervisoryStore,
+    rebuild_institutions_fts,
+    upsert_institution,
+)
 from centralbank_data.transport import DEFAULT_USER_AGENT, Transport, quick_fail
 
 DAY = datetime.date
@@ -316,6 +321,24 @@ def test_keyless_dialects_rebuild_series_ids(tmp_path: Path) -> None:
     assert gb.source_url.endswith("BIS,WS_LONG_CPI,1.0/M.GB.771")
 
 
+def test_incomplete_key_never_mixes_two_series(tmp_path: Path) -> None:
+    """BIS accepts a key without its last dimension and returns the index and its change together."""
+    body = (
+        b"FREQ,REF_AREA,UNIT_MEASURE,UNIT_MULT,TIME_PERIOD,OBS_VALUE\n"
+        b"M,GB,628,0,2026-10,151.2\nM,GB,771,0,2026-10,3.6\n"
+    )
+    svc = _service(tmp_path, lambda r: httpx.Response(200, content=body, request=r), ["bis"])
+    for fetch in (
+        lambda: svc.get_series("bis:WS_LONG_CPI:M.GB"),
+        lambda: svc.select("bis", "WS_LONG_CPI", "M.GB", last_n=1),
+        lambda: svc.select("bis", "WS_LONG_CPI", "M.GB+US", last_n=1),
+    ):
+        with pytest.raises(CentralBankError) as err:
+            fetch()
+        assert err.value.code == ErrorCode.INVALID_ARGUMENT
+        assert "every dimension" in err.value.message
+
+
 def test_oversized_series_is_fetched_without_row_notes(tmp_path: Path) -> None:
     """Regression: BIS repeats pages of notes per row, so Japan's rate passed the 16 MiB cap."""
     seen: list[str] = []
@@ -359,6 +382,34 @@ def test_danish_history_falls_back_to_recent_years_when_too_slow(tmp_path: Path)
     assert windows == ["full", "recent"]
     assert series.latest_value == 2.35
     assert "500" in series.attributes["history"]
+
+
+def test_short_danish_fallback_keeps_the_history_already_cached(tmp_path: Path) -> None:
+    clock = [NOW]
+    slow = [False]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        full = "7500" in request.content.decode()
+        if full and slow[0]:
+            raise httpx.ReadTimeout("slow", request=request)
+        old = "OIBNAA;DK;E;1999M01D13;3.75\n" if full else ""
+        rows = f"INSTRUMENT;LAND;OPGOER;TID;INDHOLD\n{old}OIBNAA;DK;E;2026M12D21;2.35\n"
+        return httpx.Response(200, content=rows.encode(), request=request)
+
+    svc = _service(tmp_path, handler, ["nationalbanken"], clock=lambda: clock[0])
+    sid = "nationalbanken:DNRENTD:INSTRUMENT=OIBNAA,LAND=DK,OPGOER=E"
+    svc.get_series(sid)
+    slow[0] = True
+    for refetch in (
+        lambda: svc.get_series(sid),
+        lambda: svc.get_series(sid, refresh=True),
+        lambda: svc.revalidate_series(sid),
+    ):
+        clock[0] += datetime.timedelta(hours=12)
+        refetch()
+        series = svc.get_series(sid)
+        assert [o.value for o in series.observations] == [3.75, 2.35]
+        assert "history" not in series.attributes
 
 
 def test_native_frequencies_are_recognised_without_a_curated_entry() -> None:
@@ -452,6 +503,19 @@ def test_damaged_database_is_rebuilt_and_usable_at_once(tmp_path: Path, name: st
         assert SupervisoryStore(tmp_path).synced_digests("TE2025") == {}
 
 
+def test_late_recovery_never_deletes_a_database_another_process_repaired(tmp_path: Path) -> None:
+    """Two processes see the damaged file; the slower one must notice it was already rebuilt."""
+    path = tmp_path / "store.sqlite"
+    path.write_bytes(b"this is not a database" * 100)
+    probe = sqlite3.connect(path)
+    with pytest.raises(sqlite3.DatabaseError) as seen:
+        probe.execute("PRAGMA user_version").fetchone()
+    probe.close()
+    CacheStore(tmp_path).put_series(_one_point())  # the faster process repairs and fills it
+    discard_if_damaged(path, seen.value)
+    assert CacheStore(tmp_path).get_series("ecb:X:Y") is not None
+
+
 def test_processes_starting_together_share_one_new_database(tmp_path: Path) -> None:
     """Regression: the second process hit 'table already exists' and would delete the file."""
     script = (
@@ -515,7 +579,27 @@ def test_expired_catalogs_are_refreshed_and_failures_keep_the_old_one(tmp_path: 
     assert svc._cache.get_dataset("ecb", "EXR") is not None
 
 
-# --- Supervisory units ---------------------------------------------------------------------------
+# --- Supervisory names and units ---------------------------------------------------------------------------
+
+
+def test_bank_names_match_whatever_legal_form_is_typed(tmp_path: Path) -> None:
+    store = SupervisoryStore(tmp_path)
+    conn = sqlite3.connect(store.db_path)
+    for lei, name in (
+        ("7LTWFZYICNSX8D621K86", "DEUTSCHE BANK AKTIENGESELLSCHAFT"),
+        ("529900HNOAA1KXQJUQ27", "DZ BANK AG Deutsche Zentral-Genossenschaftsbank"),
+        ("2W8N8UU78PMDQKZENC08", "Intesa Sanpaolo S.p.A."),
+    ):
+        upsert_institution(conn, lei=lei, exercise="TE2025", name=name, country="DE")
+    rebuild_institutions_fts(conn)
+    conn.commit()
+    conn.row_factory = sqlite3.Row
+    for typed in ("Deutsche Bank AG", "Deutsche Bank", "deutsche bank aktiengesellschaft"):
+        ids, _ = store._resolve_bank_ids(conn, [typed])
+        assert len(ids) == 1, typed
+        assert store.search_banks(typed)[0].canonical_lei == "7LTWFZYICNSX8D621K86", typed
+    assert len(store._resolve_bank_ids(conn, ["Intesa Sanpaolo SpA"])[0]) == 1
+    conn.close()
 
 
 def test_every_official_item_has_a_unit_consistent_with_its_values() -> None:

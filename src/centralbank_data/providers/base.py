@@ -8,6 +8,10 @@ from typing import Protocol
 
 from centralbank_data.models import DatasetInfo, DimensionInfo, SearchHit, SeriesData, SeriesID
 
+# Attribute set by a provider that could only fetch recent observations; the service then keeps
+# the older ones it already has.
+PARTIAL_HISTORY = "history"
+
 
 @dataclass(frozen=True, slots=True)
 class SeedSeriesDef:

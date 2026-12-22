@@ -64,5 +64,25 @@ def discard_if_damaged(db_path: Path, exc: sqlite3.DatabaseError) -> None:
             f"Cannot open {db_path.name}: {exc}",
             retryable=True,
         ) from exc
-    for suffix in ("", "-wal", "-shm"):
-        Path(f"{db_path}{suffix}").unlink(missing_ok=True)
+    # Processes that saw the damage together take turns, so a slower one finds the rebuilt file
+    # instead of deleting it. SQLite's own lock is portable and is released if a process dies.
+    gate = sqlite3.connect(db_path.with_name(f"{db_path.name}.recovery"), timeout=60.0)
+    try:
+        gate.execute("BEGIN EXCLUSIVE")
+        if _is_still_damaged(db_path):
+            for suffix in ("", "-wal", "-shm"):
+                Path(f"{db_path}{suffix}").unlink(missing_ok=True)
+    finally:
+        gate.close()
+
+
+def _is_still_damaged(db_path: Path) -> bool:
+    if not db_path.exists():
+        return False
+    conn = sqlite3.connect(db_path, timeout=10.0)
+    try:
+        return bool(conn.execute("PRAGMA quick_check(1)").fetchone()[0] != "ok")
+    except sqlite3.DatabaseError as exc:
+        return (getattr(exc, "sqlite_errorcode", 0) & 0xFF) in _DAMAGED_PRIMARY_CODES
+    finally:
+        conn.close()

@@ -130,8 +130,11 @@ _CONCEPTS: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
             "government yield",
             "government bond",
             "bond yield",
-            "gilt yield",
             "yield",
+            "gilt",
+            "bund",
+            "btp",
+            "oat",
         ),
         ("yield", "government bond"),
     ),
@@ -203,6 +206,15 @@ _COUNTRY_TABLE = {iso: _phrases(names) for iso, names in COUNTRIES.items()}
 _STEMMED_WEAK = frozenset(_stem(t) for t in _WEAK_TOKENS)
 _STEMMED_STOP = frozenset(_stem(t) for t in _STOPWORDS)
 
+_IMPLIED_COUNTRY: tuple[tuple[tuple[str, ...], str], ...] = (
+    (("fed", "fund"), "US"),
+    (("federal", "fund"), "US"),
+    (("gilt",), "GB"),
+    (("bund",), "DE"),
+    (("btp",), "IT"),
+    (("oat",), "FR"),
+)
+
 
 def _find(tokens: Sequence[str | None], phrase: tuple[str, ...]) -> int:
     n = len(phrase)
@@ -227,9 +239,10 @@ def parse_query(raw_query: str) -> tuple[QueryGroup, ...]:
     # Institutions name a country but contain weak words; consume them whole.
     if take(("bank", "of", "england")):
         groups.append(QueryGroup(_COUNTRY_TABLE["GB"], 1.5, "country", "GB"))
-    # "Fed funds rate" names both a country and a policy rate; leave the words for the latter.
-    if _find(tokens, ("fed", "fund")) >= 0 or _find(tokens, ("federal", "fund")) >= 0:
-        groups.append(QueryGroup(_COUNTRY_TABLE["US"], 1.5, "country", "US"))
+    # Some instruments name both a country and a measure; leave the words for the measure.
+    for phrase, iso in _IMPLIED_COUNTRY:
+        if _find(tokens, phrase) >= 0 and iso not in {g.country for g in groups}:
+            groups.append(QueryGroup(_COUNTRY_TABLE[iso], 1.5, "country", iso))
     concept_phrases = sorted(
         ((phrase, meant) for typed, meant in _CONCEPT_TABLE for phrase in typed),
         key=lambda item: -len(item[0]),

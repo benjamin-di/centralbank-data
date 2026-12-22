@@ -21,7 +21,7 @@ from centralbank_data.models import (
     normalize_period,
     sanitize_text,
 )
-from centralbank_data.providers.base import ProviderConfig
+from centralbank_data.providers.base import PARTIAL_HISTORY, ProviderConfig
 from centralbank_data.transport import HttpResponse, Transport
 
 
@@ -266,7 +266,9 @@ class NationalbankenProvider:
             fetched_at=fetched_at,
         )
         if shortened:
-            parsed = replace(parsed, attributes={"history": "most recent 500 observations only"})
+            parsed = replace(
+                parsed, attributes={PARTIAL_HISTORY: "most recent 500 observations only"}
+            )
         return parsed, resp.headers.get("last-modified"), resp.headers.get("etag")
 
     def select_series(
