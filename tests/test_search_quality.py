@@ -256,6 +256,52 @@ def test_core_inflation_can_be_asked_for_by_what_it_excludes(svc: CentralBankSer
         assert "XEF000" in top.id, query
 
 
+@pytest.mark.parametrize("without", ["ex food", "excluding food", "without energy"])
+def test_leaving_out_only_food_or_only_energy_is_not_core_inflation(
+    svc: CentralBankService, without: str
+) -> None:
+    """Regression: core inflation leaves out both, but was given as an exact answer."""
+    top = svc.search(f"France inflation {without}", limit=1)[0]
+    assert "XEF000" in top.id
+    assert top.not_covered == (f"excluding only {without.split()[1]}",)
+    assert svc.search("France inflation ex food and energy", limit=1)[0].not_covered == ()
+
+
+@pytest.mark.parametrize(
+    "query",
+    ["WHAT IS GDP?", "IS GDP GROWING?", "What IS GDP?", "IS THERE INFLATION AND IS GDP GROWING"],
+)
+def test_a_question_in_capitals_is_not_about_iceland(svc: CentralBankService, query: str) -> None:
+    hits = svc.search(query, limit=5)
+    assert hits and all("IS" in h.not_covered for h in hits)
+    assert not any("Iceland" in h.title for h in hits)
+
+
+@pytest.mark.parametrize(
+    ("query", "wanted"),
+    [
+        ("IT GDP VS DE GDP", {"Italy", "Germany"}),
+        ("NO CPI VS US CPI", {"Norway", "United States"}),
+        ("AT CPI VS BE CPI", {"Austria", "Belgium"}),
+        ("IT, DE, FR GDP", {"Italy", "Germany", "France"}),
+        ("WHAT IS THE INFLATION IN GERMANY AND IT", {"Germany", "Italy"}),
+    ],
+)
+def test_every_country_of_a_comparison_in_capitals_is_kept(
+    svc: CentralBankService, query: str, wanted: set[str]
+) -> None:
+    """Regression: the code that is also a word was dropped without being reported."""
+    hits = [h for h in svc.search(query, limit=50) if h.kind == "series"]
+    for hit in hits:
+        assert wanted & set(hit.not_covered) == {c for c in wanted if c not in hit.title}, hit
+    assert {c for c in wanted for h in hits if c in h.title} == wanted
+
+
+def test_a_code_left_out_of_a_list_is_reported(svc: CentralBankService) -> None:
+    hits = svc.search("WHAT IS THE CPI OF DE IT FR", limit=5)
+    assert hits and all("IT" in h.not_covered for h in hits)
+
+
 def test_two_kinds_of_rate_in_a_comparison_both_appear(svc: CentralBankService) -> None:
     gaps = {h.id: h.not_covered for h in svc.search("UK interest rate vs mortgage rate", limit=10)}
     assert gaps["boe:IADB:IUDBEDR"] == ("mortgage rate",)

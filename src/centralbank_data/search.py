@@ -204,10 +204,6 @@ _CONCEPTS: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
             "core cpi",
             "core hicp",
             "underlying inflation",
-            "inflation excluding energy",
-            "inflation excluding food",
-            "inflation ex food",
-            "inflation ex energy",
         ),
         ("core inflation", "excluding energy"),
     ),
@@ -491,6 +487,7 @@ def _phrase_table(
 
 
 _CONCEPT_PHRASES = _phrase_table(_CONCEPTS)
+_CORE_INFLATION = next(meant for _, meant, label in _CONCEPT_PHRASES if label == "core inflation")
 _QUALIFIER_PHRASES = _phrase_table(_QUALIFIERS)
 _OTHER_RATES = frozenset(
     meant
@@ -548,36 +545,111 @@ def _country_group(iso: str) -> QueryGroup:
 
 
 _CONNECTORS = frozenset({"and", "or", "vs", "versus", "with", "to"})
+_PREPOSITIONS = frozenset({"of", "for", "from", "in"})
+# Words that make a text in capitals a sentence, where "IS" or "NO" is probably just a word.
+_SENTENCE_WORDS = frozenset(
+    [
+        "what",
+        "how",
+        "why",
+        "when",
+        "where",
+        "which",
+        "who",
+        "whose",
+        "the",
+        "a",
+        "an",
+        "are",
+        "was",
+        "were",
+        "do",
+        "does",
+        "did",
+        "will",
+        "would",
+        "should",
+        "can",
+        "could",
+        "has",
+        "have",
+        "had",
+        "there",
+        "this",
+        "that",
+        "than",
+        "if",
+    ]
+)
+
+_LEFT_OUT_PHRASES = tuple(
+    sorted(
+        (
+            ((*tokenize(without), *tokenize(what)), label)
+            for without in ("excluding", "exclude", "excl", "ex", "without", "less", "minus")
+            for what, label in (
+                ("food and energy", None),
+                ("energy and food", None),
+                ("food energy", None),
+                ("energy food", None),
+                ("food", "excluding only food"),
+                ("energy", "excluding only energy"),
+            )
+        ),
+        key=lambda item: -len(item[0]),
+    )
+)
 
 
-def _country_codes(raw_query: str, *, country_named: bool) -> tuple[list[str], list[str]]:
+def _names_country(words: Sequence[str]) -> bool:
+    """Whether these words name a country without relying on a code that is also a word."""
+    tokens = tokenize(" ".join(w for w in words if w not in _WORDLIKE_CODES))
+    return (
+        any(w in COUNTRIES and w not in _WORDLIKE_CODES for w in words)
+        or bool(countries_in(tokens))
+        or any(_find(tokens, phrase) >= 0 for phrase, _ in _IMPLIED_COUNTRY)
+    )
+
+
+def _country_codes(raw_query: str) -> tuple[list[str], list[str]]:
     """Return `(codes meant as countries, codes too ambiguous to decide)`.
 
-    "IT", "IN" or "NO" may also be words. "IN"/"AT" are words in the middle of a phrase
-    ("Inflation IN Germany"), and in a sentence typed in capitals all of them are words once
-    another country is named. A connector ("Germany and IT") always marks a country. Without any
-    other country, "IT" and "NO" are taken as countries; the rest are reported as undecided.
+    "IT", "IN" or "NO" may also be words. Each side of a comparison or list is judged alone, so
+    "IT GDP VS DE GDP" asks about two countries. A code standing alone ("Germany and IT") or
+    closing a phrase ("GDP OF IT") is a country. Otherwise "IN" and "AT" inside a phrase, and all
+    of these codes in a sentence typed in capitals, are words. A word is reported as undecided
+    unless its side of the comparison names another country.
     """
-    words = re.findall(r"[A-Za-z0-9]+", _plain(raw_query))
-    shouting = raw_query.isupper() and len(words) > 3
-    found = [
-        (at, w) for at, w in enumerate(words) if len(w) == 2 and w.isupper() and w in COUNTRIES
-    ]
-    country_named = country_named or any(w not in _WORDLIKE_CODES for _, w in found)
+    capitals = raw_query.isupper()
+    clauses: list[list[str]] = [[]]
+    for word in re.findall(r"[A-Za-z0-9]+|[,;/&+]", _plain(raw_query)):
+        if word in ",;/&+" or word.lower() in _CONNECTORS:
+            clauses.append([])
+        else:
+            clauses[-1].append(word)
     codes: list[str] = []
     undecided: list[str] = []
-    for at, word in found:
-        neighbours = {w.lower() for w in words[max(0, at - 1) : at + 2]}
-        if word in _WORDLIKE_CODES and not neighbours & _CONNECTORS:
-            in_phrase = word in {"IN", "AT"} and 0 < at < len(words) - 1
-            if shouting or in_phrase:
-                if country_named:
-                    continue
-                if word not in {"IT", "NO"}:
-                    undecided.append(word)
-                    continue
-        codes.append(word)
-    return codes, undecided
+    for words in clauses:
+        sentence = bool(_SENTENCE_WORDS & {word.lower() for word in words}) or (
+            capitals and words[:1] in (["IS"], ["MY"])
+        )
+        for at, word in enumerate(words):
+            if len(word) != 2 or not word.isupper() or word not in COUNTRIES:
+                continue
+            closing = at == len(words) - 1
+            if (
+                word not in _WORDLIKE_CODES
+                or len(words) == 1
+                or (closing and words[at - 1].lower() in _PREPOSITIONS)
+                or not (
+                    (sentence and (capitals or word == "IS"))
+                    or (word in {"IN", "AT"} and 0 < at and not closing)
+                )
+            ):
+                codes.append(word)
+            elif word in {"IT", "NO"} or not _names_country(words):
+                undecided.append(word)
+    return codes, [w for w in dict.fromkeys(undecided) if w not in codes]
 
 
 def parse_query(raw_query: str) -> tuple[QueryGroup, ...]:
@@ -604,6 +676,13 @@ def parse_query(raw_query: str) -> tuple[QueryGroup, ...]:
         if _find(tokens, phrase) >= 0:
             countries[iso] = _country_group(iso)
 
+    # Published core inflation leaves out energy and food together; one alone is a different measure.
+    left_out: list[str] = []
+    for phrase, only in _LEFT_OUT_PHRASES:
+        if take(phrase):
+            concepts = [QueryGroup(_CORE_INFLATION, 1.5, "concept", "core inflation")]
+            left_out += [only] if only else []
+
     for phrase, meant, label in _CONCEPT_PHRASES:
         while take(phrase):
             if all(g.alternatives != meant for g in concepts):
@@ -612,7 +691,7 @@ def parse_query(raw_query: str) -> tuple[QueryGroup, ...]:
     for name, iso in _COUNTRY_PHRASES:
         while take(name):
             countries.setdefault(iso, _country_group(iso))
-    codes, undecided = _country_codes(raw_query, country_named=bool(countries))
+    codes, undecided = _country_codes(raw_query)
     for word in codes:
         if take((_stem(word.lower()),)):
             countries.setdefault(word, _country_group(word))
@@ -631,7 +710,8 @@ def parse_query(raw_query: str) -> tuple[QueryGroup, ...]:
             if all(g.alternatives != meant for g in qualifiers):
                 qualifiers.append(QueryGroup(meant, 0.3, "qualifier", label))
 
-    qualifiers += [QueryGroup((), 0.3, "qualifier", code) for code in undecided]
+    # Weightless: these are reported, but must not push an otherwise good match out.
+    qualifiers += [QueryGroup((), 0.0, "qualifier", label) for label in (*undecided, *left_out)]
 
     groups = [*concepts, *countries.values(), *qualifiers]
     typed = {_stem(t): t for t in _TOKEN_RE.findall(raw_query.lower())}

@@ -7,6 +7,11 @@ All notable changes to `centralbank-data` will be documented in this file.
 ### Changed
 - The container image is built and smoke-tested in the release run and published only if it passes.
 
+### Fixed
+- "IT GDP VS DE GDP" typed in capitals covers both countries, and "WHAT IS GDP?" is no longer read as a question about Iceland.
+- "Inflation excluding food" and "inflation excluding energy" say that core inflation, which leaves out both, is not exactly what was asked for.
+- A response with an unreadable unit multiplier is refused instead of being read as "no multiplier".
+
 ### Upgrade
 - Action required: none.
 - Rollback: compatible with 0.9.0 and 0.8.1.

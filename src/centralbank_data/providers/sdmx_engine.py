@@ -517,7 +517,15 @@ def parse_sdmx_csv(
         raw_unit = _first_present(first, unit_cols)
         unit = config.unit_code_map.get(raw_unit, raw_unit) if raw_unit is not None else None
         mult_raw = _first_present(first, unit_mult_cols)
-        unit_mult = int(mult_raw) if mult_raw and _INTEGER_RE.fullmatch(mult_raw) else 0
+        if mult_raw is None or mult_raw in config.missing_tokens:
+            unit_mult = 0
+        elif _INTEGER_RE.fullmatch(mult_raw):
+            unit_mult = int(mult_raw)
+        else:  # guessing would misreport every value by a factor of a thousand or more
+            raise CentralBankError(
+                ErrorCode.PROVIDER_UNAVAILABLE,
+                f"{config.key} returned an unreadable unit multiplier for {dataset}:{s_key}",
+            )
 
         attrs: dict[str, str] = {}
         for attr_col in ("DECIMALS", "COLLECTION", "TITLE_COMPL"):

@@ -562,6 +562,28 @@ def test_oversized_response_without_a_proven_scale_is_refused(
     assert svc._cache.get_series("bis:WS_TC:Q.DE") is None
 
 
+@pytest.mark.parametrize("multiplier", ["--9", "9.5", "bn"])
+def test_an_unreadable_multiplier_never_replaces_good_data(tmp_path: Path, multiplier: str) -> None:
+    """Regression: it was read as 0, turning USD 123 bn into USD 123."""
+    sent = "9"
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        head = "FREQ,BORROWERS_CTY,UNIT_MEASURE,UNIT_MULT,TIME_PERIOD,OBS_VALUE\n"
+        body = f"{head}Q,DE,USD,{sent},2026-Q2,123\n"
+        return httpx.Response(200, content=body.encode(), request=request)
+
+    transport = Transport(
+        min_interval_seconds=0.0, client=httpx.Client(transport=httpx.MockTransport(handler))
+    )
+    svc = CentralBankService(cache_dir=tmp_path, enabled_providers=["bis"], transport=transport)
+    assert svc.get_series("bis:WS_TC:Q.DE").unit_multiplier == 9
+    sent = multiplier
+    with pytest.raises(CentralBankError) as err:
+        svc.get_series("bis:WS_TC:Q.DE", refresh=True)
+    assert err.value.code == ErrorCode.PROVIDER_UNAVAILABLE
+    assert svc.get_series("bis:WS_TC:Q.DE").unit_multiplier == 9
+
+
 def test_values_of_another_series_are_never_filed_under_the_requested_one(tmp_path: Path) -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         host = request.url.host
