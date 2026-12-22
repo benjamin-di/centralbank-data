@@ -2,6 +2,17 @@
 
 All notable changes to `centralbank-data` will be documented in this file.
 
+## [0.13.1] - 2026-12-23
+
+### Fixed
+
+- The MCP server's background refresh asks for at most 50 series at a time, and the container limits the allocator's memory pools. Refreshing 281 IMF series at once took about 250 MB; the peak is now less than half.
+
+### Upgrade
+
+- Action required: none.
+- Rollback: compatible with 0.13.0.
+
 ## [0.13.0] - 2026-12-23
 
 ### Changed
