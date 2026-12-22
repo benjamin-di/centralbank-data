@@ -11,6 +11,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
+from centralbank_data.cache import PARTIAL_HISTORY
 from centralbank_data.errors import CentralBankError, ErrorCode
 from centralbank_data.indicators import CANONICAL_INDICATORS
 from centralbank_data.service import CentralBankService
@@ -266,6 +267,10 @@ def main(argv: Sequence[str] | None = None, *, service: CentralBankService | Non
             )
             if series.stale:
                 sys.stderr.write(f"warning: serving stale cached data for {series.series_id}\n")
+            if PARTIAL_HISTORY in series.attributes:
+                sys.stderr.write(
+                    f"warning: {series.series_id}: {series.attributes[PARTIAL_HISTORY]}\n"
+                )
             if series.freshness in {"overdue", "inactive"}:
                 sys.stderr.write(
                     f"warning: {series.series_id} is {series.freshness}: newest value is "
@@ -290,6 +295,8 @@ def main(argv: Sequence[str] | None = None, *, service: CentralBankService | Non
                             "frequency": series.frequency,
                             "unit": series.unit,
                             "unit_multiplier": series.unit_multiplier,
+                            "unit_label": series.unit_label,
+                            "attributes": series.attributes,
                             "stale": series.stale,
                             "freshness": series.freshness,
                             "age_days": series.age_days,
@@ -313,7 +320,8 @@ def main(argv: Sequence[str] | None = None, *, service: CentralBankService | Non
                 )
             else:
                 sys.stdout.write(
-                    f"{series.series_id} ({series.title}) [{series.frequency}, unit={series.unit}]\n"
+                    f"{series.series_id} ({series.title}) "
+                    f"[{series.frequency}, unit={series.unit_label}]\n"
                 )
                 for o in series.observations:
                     val_str = "NA" if o.value is None else f"{o.value}"
@@ -374,6 +382,7 @@ def main(argv: Sequence[str] | None = None, *, service: CentralBankService | Non
                                     "stale": e.stale,
                                     "age_days": e.age_days,
                                     "freshness": e.freshness,
+                                    "history": e.history,
                                     "error": e.error,
                                 }
                                 for e in cmp.entries
@@ -394,7 +403,7 @@ def main(argv: Sequence[str] | None = None, *, service: CentralBankService | Non
                             f"  [{e.freshness}, {e.age_days} days old]"
                             if e.freshness in {"overdue", "inactive"}
                             else ""
-                        )
+                        ) + (f"  [{e.history}]" if e.history else "")
                         sys.stdout.write(
                             f"  {e.country or '--':2s}  {e.provider:14s}  "
                             f"as_of={e.as_of_value} ({e.as_of_period})  "

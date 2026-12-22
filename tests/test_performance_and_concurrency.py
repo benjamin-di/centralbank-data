@@ -428,7 +428,8 @@ def test_sql_slicing_and_point_lookup_use_index_without_temp_btree(tmp_path: Pat
         compare_to=datetime.date(2026, 1, 5),
     )
     assert pts is not None
-    _, latest, as_of_o, cmp_o, is_exp = pts
+    _, latest, as_of_o, cmp_o, is_exp, partial = pts
+    assert partial is None
     assert not is_exp
     assert latest is not None and latest.value == 20.0
     assert as_of_o is not None and as_of_o.value == 15.0

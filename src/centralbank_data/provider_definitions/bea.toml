@@ -23,7 +23,6 @@ title = "United States core PCE inflation excluding food and energy (YoY)"
 frequency = "M"
 unit = "PCCH"
 max_age_days = 95
-keywords = "personal consumption expenditures fed target"
 
 [[seed_series]]
 dataset = "NIPAM"
@@ -32,7 +31,15 @@ title = "United States PCE inflation (YoY)"
 frequency = "M"
 unit = "PCCH"
 max_age_days = 95
-keywords = "personal consumption expenditures fed target"
+
+[[seed_series]]
+dataset = "NIPAM"
+key = "DPCERO"
+title = "United States real consumer spending growth (YoY)"
+frequency = "M"
+unit = "PCH_SM"
+max_age_days = 95
+keywords = "personal consumption expenditures household"
 
 [[seed_series]]
 dataset = "NIPAM"

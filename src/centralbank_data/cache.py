@@ -20,6 +20,7 @@ from centralbank_data.sqlite_support import (
 CACHE_SCHEMA_VERSION = 1
 # Attribute marking a series whose publisher could only supply recent observations.
 PARTIAL_HISTORY = "history"
+_PARTIAL_TTL_SECONDS = 600
 CATALOG_TTL_SECONDS = 7 * 24 * 3600  # 7 days
 
 TTL_BY_FREQUENCY_SECONDS: dict[str, int] = {
@@ -74,6 +75,12 @@ def sanitize_fts_query(raw_query: str) -> str:
 
 def ttl_for_frequency(frequency: str) -> int:
     return TTL_BY_FREQUENCY_SECONDS.get(frequency.upper(), 24 * 3600)
+
+
+def _lifetime(frequency: str, *, partial: bool) -> int:
+    """Seconds a copy stays fresh; one that lacks its older history is completed soon."""
+    ttl = ttl_for_frequency(frequency)
+    return min(ttl, _PARTIAL_TTL_SECONDS) if partial else ttl
 
 
 class CacheStore:
@@ -311,7 +318,7 @@ class CacheStore:
         )
         fetched_dt = datetime.datetime.fromisoformat(series.fetched_at)
         age = (self._clock() - fetched_dt).total_seconds()
-        is_expired = age > ttl_for_frequency(series.frequency)
+        is_expired = age > _lifetime(series.frequency, partial=PARTIAL_HISTORY in series.attributes)
         last_mod = (
             str(meta["last_modified_header"]) if meta["last_modified_header"] is not None else None
         )
@@ -324,13 +331,19 @@ class CacheStore:
         *,
         as_of: datetime.date,
         compare_to: datetime.date | None = None,
-    ) -> tuple[str, Observation | None, Observation | None, Observation | None, bool] | None:
-        """Fast O(log N) point lookup for warm compare_indicators: `(fetched_at, latest, as_of, cmp, is_expired)`."""
+    ) -> (
+        tuple[str, Observation | None, Observation | None, Observation | None, bool, str | None]
+        | None
+    ):
+        """Look up single points for a comparison without reading the series.
+
+        Returns `(fetched_at, latest, as_of, compare_to, is_expired, partial_history)`.
+        """
         conn = self._connect()
         try:
             conn.execute("BEGIN")
             meta = conn.execute(
-                "SELECT frequency, fetched_at FROM series_meta WHERE series_id = ?",
+                "SELECT frequency, fetched_at, attributes_json FROM series_meta WHERE series_id = ?",
                 (series_id,),
             ).fetchone()
             if meta is None:
@@ -370,8 +383,9 @@ class CacheStore:
         fetched_at = str(meta["fetched_at"])
         fetched_dt = datetime.datetime.fromisoformat(fetched_at)
         age = (self._clock() - fetched_dt).total_seconds()
-        is_expired = age > ttl_for_frequency(str(meta["frequency"]))
-        return fetched_at, latest_obs, as_of_obs, cmp_obs, is_expired
+        partial = json.loads(str(meta["attributes_json"])).get(PARTIAL_HISTORY)
+        is_expired = age > _lifetime(str(meta["frequency"]), partial=partial is not None)
+        return fetched_at, latest_obs, as_of_obs, cmp_obs, is_expired, partial
 
     def put_series(
         self,
@@ -383,8 +397,8 @@ class CacheStore:
     ) -> None:
         """Atomically replace a full series (metadata + observations) in one transaction.
 
-        `keep_older` is for a response that covers only recent dates: stored observations before
-        its first date stay. Deciding that inside the transaction means a full history written
+        `keep_older` is for a response that covers only recent dates: stored observations outside
+        its dates stay, unless older ones would leave an unmarked gap before its first date. Deciding that inside the transaction means a full history written
         by another process a moment ago is kept too.
         """
         if keep_older and not series.observations:
@@ -393,17 +407,24 @@ class CacheStore:
         try:
             conn.execute("BEGIN IMMEDIATE")
             attributes = dict(series.attributes)
+            replaced = ("", "9999")
             if keep_older:
+                first, last = (series.observations[i].date.isoformat() for i in (0, -1))
                 stored = conn.execute(
                     "SELECT attributes_json FROM series_meta WHERE series_id = ? AND EXISTS "
                     "(SELECT 1 FROM observations WHERE series_id = ? AND obs_date < ?)",
-                    (
-                        series.series_id,
-                        series.series_id,
-                        series.observations[0].date.isoformat(),
-                    ),
+                    (series.series_id, series.series_id, first),
                 ).fetchone()
-                if stored is not None and PARTIAL_HISTORY not in json.loads(str(stored[0])):
+                adjoining = conn.execute(
+                    "SELECT 1 FROM observations WHERE series_id = ? AND obs_date >= ? LIMIT 1",
+                    (series.series_id, first),
+                ).fetchone()
+                replaced = (first if adjoining else "", last)
+                if (
+                    stored is not None
+                    and adjoining
+                    and PARTIAL_HISTORY not in json.loads(str(stored[0]))
+                ):
                     attributes.pop(PARTIAL_HISTORY, None)
             conn.execute(
                 """
@@ -442,11 +463,8 @@ class CacheStore:
                 ),
             )
             conn.execute(
-                "DELETE FROM observations WHERE series_id = ? AND obs_date >= ?",
-                (
-                    series.series_id,
-                    series.observations[0].date.isoformat() if keep_older else "",
-                ),
+                "DELETE FROM observations WHERE series_id = ? AND obs_date BETWEEN ? AND ?",
+                (series.series_id, *replaced),
             )
             conn.executemany(
                 "INSERT INTO observations (series_id, period, obs_date, value, status) "

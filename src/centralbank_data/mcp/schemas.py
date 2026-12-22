@@ -138,6 +138,7 @@ class CompareEntryItem(OpenModel):
     stale: bool | None = None
     age_days: int | None = None
     freshness: str | None = None
+    history: str | None = None
     error: dict[str, Any] | None = None
 
 

@@ -147,7 +147,7 @@ def _dataset_hit(ds: DatasetInfo) -> SearchHit:
 # Codes in everyday or EU use for countries that ISO 3166 lists under another code.
 _COUNTRY_CODE_ALIASES = {"UK": "GB", "EL": "GR"}
 # (latest, value at as_of, value at compare_to, fetched_at, stale)
-_Points = tuple[Observation | None, Observation | None, Observation | None, str, bool]
+_Points = tuple[Observation | None, Observation | None, Observation | None, str, bool, str | None]
 
 
 def _slice_series(
@@ -494,7 +494,7 @@ class CentralBankService:
             if not refresh and not is_expired:
                 if metrics is not None:
                     metrics.record_cache_hit()
-                return cached_series
+                return self._require_history(cached_series, end_dt)
         else:
             cached_series, last_mod, cached_etag, is_expired = None, None, None, True
 
@@ -525,7 +525,9 @@ class CentralBankService:
                     f"Provider returned 304 for uncached series {sid}.",
                 )
             stamped = self._store(fetched, new_last_mod, new_etag)
-            return _slice_series(stamped, start=start_dt, end=end_dt, last_n=last_n)
+            return self._require_history(
+                _slice_series(stamped, start=start_dt, end=end_dt, last_n=last_n), end_dt
+            )
         except CentralBankError as exc:
             if exc.code == ErrorCode.RESPONSE_TOO_LARGE and (
                 start_dt is not None or last_n is not None
@@ -549,6 +551,20 @@ class CentralBankService:
                     metrics.record_stale_served()
                 return replace(cached_series, stale=True)
             raise
+
+    def _require_history(self, series: SeriesData, end: datetime.date | None) -> SeriesData:
+        """Refuse to answer "no values" for dates a shortened copy does not reach."""
+        if series.observations or end is None or PARTIAL_HISTORY not in series.attributes:
+            return series
+        whole = self._cache.get_series(series.series_id)
+        first = whole[0].observations[0].date if whole and whole[0].observations else None
+        if first is None or end >= first:
+            return series
+        raise CentralBankError(
+            ErrorCode.PROVIDER_UNAVAILABLE,
+            f"{series.series_id} currently reaches back only to {first} "
+            f"({series.attributes[PARTIAL_HISTORY]}); try again later for earlier dates.",
+        )
 
     def _store(
         self, fetched: SeriesData, last_modified: str | None = None, etag: str | None = None
@@ -838,8 +854,8 @@ class CentralBankService:
                 )
             )
             if cached is not None and not cached[4]:
-                fetched_at, latest, aligned, earlier, _ = cached
-                points[member.series_id] = (latest, aligned, earlier, fetched_at, False)
+                fetched_at, latest, aligned, earlier, _, partial = cached
+                points[member.series_id] = (latest, aligned, earlier, fetched_at, False, partial)
                 metrics = current_metrics()
                 if metrics is not None:
                     metrics.record_cache_hit()
@@ -856,6 +872,7 @@ class CentralBankService:
                     align_as_of(obs, compare_to_dt) if compare_to_dt is not None else None,
                     result.fetched_at,
                     result.stale,
+                    result.attributes.get(PARTIAL_HISTORY),
                 )
 
         entries = [
@@ -901,7 +918,7 @@ class CentralBankService:
         compare_to: datetime.date | None,
     ) -> IndicatorComparisonEntry:
         """Build one row, withholding a value whose series had already ended by the date."""
-        latest, aligned, earlier, fetched_at, stale = found
+        latest, aligned, earlier, fetched_at, stale, partial = found
         max_age = self._max_age_days.get(member.series_id, default_max_age_days(member.frequency))
         if aligned is not None and not within_carry_limit(aligned, as_of, max_age):
             aligned = None
@@ -941,6 +958,7 @@ class CentralBankService:
             stale=stale,
             age_days=age,
             freshness=freshness,
+            history=partial,
         )
 
     def status(self, *, check: bool = False) -> list[ProviderStatus]:

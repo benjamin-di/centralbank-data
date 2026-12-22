@@ -32,13 +32,47 @@ _FILES = {
     "NIPAA": ("NipaDataA.txt", "A"),
 }
 _REGISTER = "SeriesRegister.txt"
-_CODE_RE = re.compile(r"[A-Z0-9_]{4,12}")
+_CODE_RE = re.compile(r"[A-Z0-9_]{2,12}")
 _PROBE_BYTES = 400  # several rows, so at least one is complete
 _WINDOW_BYTES = 32_768  # more than the longest series: monthly since 1959
 
 
+# Dollar tables that BEA does not publish at annual rates, or that mix the two.
+_NOT_ANNUALISED = re.compile(r"\b(?:T508|T801|T803|T804|U00|U507)\w*:")
+_PER_CAPITA = "T70100:"
+
+
+def _measure(about: list[str], freq: str) -> tuple[str, str]:
+    """Return `(title, unit)` for a series from its register entry."""
+    label, metric, calculation, _, tables = about[:5]
+    title = f"{label} ({metric}, {calculation.lower()})"
+    if calculation.startswith("Percent change"):
+        if calculation.endswith("year ago"):
+            return title, "PCH_SM"
+        annualised = calculation.endswith("annual rate") and freq == "Q"
+        return title, "PCCH_SAAR" if annualised else "PCH_PRE"
+    dollars = metric.startswith(("Current Dollars", "Chained Dollars"))
+    chained = metric.startswith("Chained")
+    if metric == "Ratio" and _PER_CAPITA in tables:
+        # Table 7.1 names two rows only by their price basis; both are disposable income.
+        dollars, chained = True, "Chained" in label or about[-1] == "RX"
+        name = "Disposable personal income" if label.lower().endswith("dollars") else label
+        title = f"{name} per capita ({'chained' if chained else 'current'} dollars)"
+    if not dollars:
+        return title, metric
+    annualised = freq != "A" and "Period Rate" not in metric and not _NOT_ANNUALISED.search(tables)
+    return title, f"USD{'_CHAINED' if chained else ''}{'_SAAR' if annualised else ''}"
+
+
 def _rows(text: str) -> list[list[str]]:
     return [r for r in csv.reader(io.StringIO(text)) if len(r) >= 3]
+
+
+_Edition = tuple[str | None, str | None]
+
+
+def _edition(resp: HttpResponse) -> _Edition:
+    return resp.headers.get("etag"), resp.headers.get("last-modified")
 
 
 class BeaProvider:
@@ -109,13 +143,15 @@ class BeaProvider:
             )
         ], max(0, len(found) - offset - limit)
 
-    def _read(self, name: str, start: int, length: int, tag: str | None) -> HttpResponse:
+    def _read(self, name: str, start: int, length: int, edition: _Edition) -> HttpResponse:
         """Read part of a file, refusing to mix two editions of it."""
-        headers = {"Range": f"bytes={start}-{start + length - 1}"}
-        if tag:
-            headers["If-Range"] = tag
-        resp = self._get(name, headers)
-        if resp.status_code != 206:
+        strong = edition[0] if edition[0] and not edition[0].startswith("W/") else None
+        headers = {
+            "Range": f"bytes={start}-{start + length - 1}",
+            "If-Range": strong or edition[1] or "",
+        }
+        resp = self._get(name, {k: v for k, v in headers.items() if v})
+        if resp.status_code != 206 or _edition(resp) != edition:
             raise CentralBankError(
                 ErrorCode.PROVIDER_UNAVAILABLE,
                 f"The BEA file {name} could not be read in parts (HTTP {resp.status_code}); "
@@ -123,11 +159,11 @@ class BeaProvider:
             )
         return resp
 
-    def _find(self, name: str, code: str, size: int, tag: str | None) -> list[list[str]]:
+    def _find(self, name: str, code: str, size: int, edition: _Edition) -> list[list[str]]:
         low, high = 0, size
         while high - low > _WINDOW_BYTES:
             middle = (low + high) // 2
-            lines = self._read(name, middle, _PROBE_BYTES, tag).text().splitlines()
+            lines = self._read(name, middle, _PROBE_BYTES, edition).text().splitlines()
             # The first line is probably cut; the second starts at a series code.
             seen = lines[1].split(",", 1)[0] if len(lines) > 2 else ""
             if not seen:
@@ -137,7 +173,7 @@ class BeaProvider:
             else:
                 high = middle
         length = high - low + _WINDOW_BYTES
-        lines = self._read(name, low, length, tag).text().splitlines()
+        lines = self._read(name, low, length, edition).text().splitlines()
         return [r for r in _rows("\n".join(lines)) if r[0] == code]
 
     def fetch_series(
@@ -165,9 +201,12 @@ class BeaProvider:
                 ErrorCode.PROVIDER_UNAVAILABLE,
                 f"The BEA file {name} cannot be read in parts (HTTP {resp.status_code}).",
             )
-        tag = resp.headers.get("etag")
-        modified = resp.headers.get("last-modified")
-        rows = self._find(name, code, int(total.group(1)), tag)
+        edition = tag, modified = _edition(resp)
+        if not tag and not modified:  # nothing to tell one edition from the next
+            raise CentralBankError(
+                ErrorCode.PROVIDER_UNAVAILABLE, f"The BEA file {name} states no version."
+            )
+        rows = self._find(name, code, int(total.group(1)), edition)
         if not rows:
             raise CentralBankError(
                 ErrorCode.NOT_FOUND, f"The BEA publishes no {code!r} in {series_id.dataset}."
@@ -181,10 +220,8 @@ class BeaProvider:
                 raise CentralBankError(
                     ErrorCode.PROVIDER_UNAVAILABLE, f"The BEA does not describe {code!r}."
                 )
-            title = sanitize_text(f"{about[0]} ({about[1]}, {about[2].lower()})")
-            unit = "PCCH" if about[2].startswith("Percent change") else about[1]
-            if about[1] in {"Current Dollars", "Chained Dollars"} and unit != "PCCH":
-                unit = "USD"
+            title, unit = _measure([*about[:5], code[-2:]], freq)
+            title = sanitize_text(title)
             multiplier = -int(about[3])  # "-6": values are in millions
         observations = []
         for row in rows:

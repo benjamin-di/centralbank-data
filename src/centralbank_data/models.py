@@ -363,6 +363,7 @@ class IndicatorComparisonEntry:
     error: dict[str, Any] | None = None
     age_days: int | None = None
     freshness: Freshness | None = None
+    history: str | None = None  # set when older values are missing for now
 
 
 @dataclass(frozen=True, slots=True)

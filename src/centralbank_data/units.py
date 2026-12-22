@@ -31,6 +31,9 @@ _LABELS = {
     "THOUSANDS": "thousands",
     "EUR": "euros",
     "USD": "US dollars",
+    "USD_SAAR": "US dollars at an annual rate",
+    "USD_CHAINED": "inflation-adjusted (chained) US dollars",
+    "USD_CHAINED_SAAR": "inflation-adjusted (chained) US dollars at an annual rate",
     "GBP": "pounds sterling",
     "CHF": "Swiss francs",
 }

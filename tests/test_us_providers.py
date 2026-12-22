@@ -2,14 +2,19 @@
 
 from __future__ import annotations
 
+import datetime
+import json
 import re
 from pathlib import Path
 
 import httpx
 import pytest
 
-from centralbank_data.cache import PARTIAL_HISTORY
+from centralbank_data.cache import PARTIAL_HISTORY, CacheStore
+from centralbank_data.cli.main import main
 from centralbank_data.errors import CentralBankError, ErrorCode
+from centralbank_data.models import Observation, SeriesData
+from centralbank_data.providers.bea import _measure
 from centralbank_data.service import CentralBankService
 from centralbank_data.transport import Transport
 
@@ -69,6 +74,88 @@ def test_an_unprepared_table_is_replaced_by_the_recent_one_without_losing_histor
     ready = False
     again = svc.get_series("fed:H6:M2.M", refresh=True)
     assert again.observations[0].period == "1959-01" and PARTIAL_HISTORY not in again.attributes
+
+
+def _cached(tmp_path: Path, *parts: tuple[bool, dict[int, float]]) -> CacheStore:
+    """Store answers in order, each `(is shortened, value by year)`."""
+    store = CacheStore(tmp_path)
+    for partial, values in parts:
+        store.put_series(
+            SeriesData(
+                series_id="fed:H6:M2.M",
+                provider="fed",
+                dataset="H6",
+                key="M2.M",
+                title="M2",
+                frequency="A",
+                unit="USD",
+                unit_multiplier=9,
+                source_url="",
+                last_updated=None,
+                fetched_at=datetime.datetime.now(datetime.UTC).isoformat(),
+                observations=tuple(
+                    Observation(str(y), datetime.date(y, 12, 31), v) for y, v in values.items()
+                ),
+                attributes={PARTIAL_HISTORY: "recent only"} if partial else {},
+            ),
+            keep_older=partial,
+        )
+    return store
+
+
+@pytest.mark.parametrize(
+    ("parts", "years", "partial"),
+    [
+        # An older fallback must not delete a newer value
+        ([(False, {2020: 1, 2024: 1, 2025: 1}), (True, {2024: 2})], [2020, 2024, 2025], False),
+        # History that ends before the fallback begins would leave a gap nobody could see
+        ([(False, {2010: 1, 2011: 1}), (True, {2024: 2, 2025: 2})], [2024, 2025], True),
+        ([(True, {2023: 1, 2024: 1}), (True, {2024: 2, 2025: 2})], [2023, 2024, 2025], True),
+        ([(True, {2024: 1}), (False, {2020: 2, 2025: 2})], [2020, 2025], False),
+    ],
+)
+def test_a_shortened_answer_never_loses_or_hides_values(
+    tmp_path: Path, parts: list[tuple[bool, dict[int, float]]], years: list[int], partial: bool
+) -> None:
+    got = _cached(tmp_path, *parts).get_series("fed:H6:M2.M")
+    assert got is not None
+    assert [o.date.year for o in got[0].observations] == years
+    assert (PARTIAL_HISTORY in got[0].attributes) is partial
+
+
+def test_missing_history_is_said_everywhere(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Regression: a date before the shortened history gave an empty answer without a word."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        full = request.url.params["lastobs"] == ""
+        body = "" if full else MONEY.format(multiplier="1e+09")
+        return httpx.Response(200, content=body.encode(), request=request)
+
+    svc = _service(tmp_path, handler, "fed")
+    for _ in ("fetched", "cached"):
+        with pytest.raises(CentralBankError, match="reaches back only to 2026-09"):
+            svc.get_series("fed:H6:M2.M", end="2000-01-01")
+    assert main(["fetch", "fed:H6:M2.M"], service=svc) == 0
+    out = capsys.readouterr()
+    assert "unit=billion US dollars" in out.out and "1000 observations only" in out.err
+    assert main(["fetch", "fed:H6:M2.M", "--format", "json"], service=svc) == 0
+    said = json.loads(capsys.readouterr().out)
+    assert said["unit_label"] == "billion US dollars" and PARTIAL_HISTORY in said["attributes"]
+
+    def rates(request: httpx.Request) -> httpx.Response:
+        full = request.url.params["lastobs"] == ""
+        body = "" if full else MONEY.replace("M2.M", "RIFLGFCY10_N.B").format(multiplier="1")
+        body = body.replace("2026-09,", "2026-09-10,").replace("2026-10,", "2026-09-11,")
+        return httpx.Response(200, content=body.encode(), request=request)
+
+    svc = _service(tmp_path, rates, "fed")
+    for _ in ("fetched", "cached"):
+        entry = svc.compare_indicators(
+            "gov_yield_10y", countries=["US"], as_of="1999-01-04", providers=["fed"]
+        ).entries[0]
+        assert entry.as_of_value is None and entry.history
 
 
 @pytest.mark.parametrize(
@@ -135,8 +222,8 @@ def _bea(seen: list[httpx.Request], etags: list[str]) -> object:
 @pytest.mark.parametrize(
     ("code", "unit", "multiplier"),
     [
-        ("A000RC", "USD", 6),
-        ("A150RC", "PCCH", 0),
+        ("A000RC", "USD_SAAR", 6),
+        ("A150RC", "PCH_SM", 0),
         ("BPCCRO", "PCCH", 0),
         ("ZZZZRC", "Fisher Price Index", 0),
     ],
@@ -151,6 +238,40 @@ def test_a_series_is_read_completely_wherever_it_lies(
     assert series.latest_value is not None and series.latest_value % 1000 == 10.5
     assert (series.unit, series.unit_multiplier) == (unit, multiplier)
     assert len(seen) < 15 and all("range" in r.headers or "Register" in r.url.path for r in seen)
+
+
+@pytest.mark.parametrize(
+    ("entry", "freq", "title", "unit"),
+    [
+        ("A939RX|Gross domestic product|Ratio|Level|T70100:1", "Q",
+         "Gross domestic product per capita (chained dollars)", "USD_CHAINED_SAAR"),
+        ("A229RC|Current dollars|Ratio|Level|T20100:1|T70100:2", "A",
+         "Disposable personal income per capita (current dollars)", "USD"),
+        ("A1RC|GDP|Current Dollars (Period Rate)|Level|T80105:1", "Q",
+         "GDP (Current Dollars (Period Rate), level)", "USD"),
+        ("A2RX|Stocks|Chained Dollars|Level|T50806B:1", "Q",
+         "Stocks (Chained Dollars, level)", "USD_CHAINED"),
+        ("A3RL|GDP|Fisher Quantity Index|Percent change, annual rate|T10101:1", "Q",
+         "GDP (Fisher Quantity Index, percent change, annual rate)", "PCCH_SAAR"),
+        ("A3RL|GDP|Fisher Quantity Index|Percent change, annual rate|T10101:1", "A",
+         "GDP (Fisher Quantity Index, percent change, annual rate)", "PCH_PRE"),
+        ("A4RC|Saving rate|Ratio|Level|T20600:1", "M", "Saving rate (Ratio, level)", "Ratio"),
+    ],
+)  # fmt: skip
+def test_a_dollar_series_states_its_basis(entry: str, freq: str, title: str, unit: str) -> None:
+    """Regression: GDP per person was a "Ratio", and annual rates were plain dollars."""
+    code, label, metric, calculation, *tables = entry.split("|")
+    about = [label, metric, calculation, "0", "|".join(tables), code[-2:]]
+    assert _measure(about, freq) == (title, unit)
+
+
+def test_a_file_without_a_version_is_refused(tmp_path: Path) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        headers = {"content-range": f"bytes 0-399/{len(FILE)}"}
+        return httpx.Response(206, content=FILE[:400], headers=headers, request=request)
+
+    with pytest.raises(CentralBankError, match="states no version"):
+        _service(tmp_path, handler, "bea").get_series("bea:NIPAM:BPCCRO")
 
 
 def test_an_unchanged_file_costs_one_small_request(tmp_path: Path) -> None:

@@ -271,7 +271,7 @@ def test_parts_of_a_question_without_an_answer_are_reported(svc: CentralBankServ
         ("Germany house price index", "index"),
         ("UK inflation target", "target"),
         ("Germany unemployment forecast", "forecast"),
-        ("Germany 5 year yield", "5"),
+        ("Germany 5 year yield", "5 year"),
         ("energy inflation Germany", "energy"),
         ("Germany monthly inflation", "monthly"),
         ("EUR/USD monthly average", "monthly"),
@@ -651,3 +651,38 @@ def test_core_cpi_is_not_answered_with_core_pce(svc: CentralBankService) -> None
     for query in ("US core CPI", "US CORE CPI YOY", "core CPI in the United States"):
         for hit in svc.search(query, limit=5):
             assert hit.not_covered, hit
+
+
+@pytest.mark.parametrize(
+    ("query", "series_id", "gap"),
+    [
+        # Core PCE is not core CPI, however the question is put
+        ("US CPI excluding food and energy", None, None),
+        ("US CPI core inflation", None, None),
+        ("US CPI core", None, None),
+        ("US PCE inflation excluding food and energy", "bea:NIPAM:BPCCRO", None),
+        ("Germany HICP excluding energy and food", "ecb:HICP:M.DE.N.XEF000.4D0.ANR", None),
+        # The rate of change is offered, but it is not the index
+        ("US core PCE price index", "bea:NIPAM:BPCCRO", "index"),
+        ("US personal consumption expenditures price index", "bea:NIPAM:BPCERO", "index"),
+        ("US personal consumption expenditures growth", "bea:NIPAM:DPCERO", None),
+        ("Fed inflation target", "oecd:KEI:USA.M.CP.GR._Z._Z.GY", "target"),
+        # 3 years are not 3 months, and 1 month is not 1 year
+        ("US 3 year Treasury yield", "fed:H15:RIFLGFCY03_N.B", None),
+        ("US 3 month Treasury yield", "fed:H15:RIFLGFCM03_N.B", None),
+        ("US 1m treasury yield", "fed:H15:RIFLGFCM01_N.B", None),
+        ("US 4 year Treasury yield", "fed:H15:RIFLGFCY10_N.B", "4 year"),
+        ("12 month euribor", "ecb:FM:M.U2.EUR.RT.MM.EURIBOR1YD_.HSTA", None),
+        ("US M2 not seasonally adjusted", "fed:H6:M2.M", "unadjusted"),
+        ("US unadjusted exports", "oecd:KEI:USA.M.EX.USD._T.Y._Z", "unadjusted"),
+        ("current Fed rate", "bis:WS_CBPOL:D.US", None),
+        ("federal reserve interest rate", "bis:WS_CBPOL:D.US", None),
+    ],
+)
+def test_near_misses_about_the_united_states(
+    svc: CentralBankService, query: str, series_id: str | None, gap: str | None
+) -> None:
+    """Regression: each of these returned a neighbouring measure as a complete answer."""
+    top = next((h for h in svc.search(query, limit=5) if h.kind == "series"), None)
+    assert (top.id if top else None) == series_id
+    assert top is None or top.not_covered == ((gap,) if gap else ())

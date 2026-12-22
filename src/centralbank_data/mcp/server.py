@@ -553,6 +553,11 @@ def create_mcp_server(
                         f"- {item.series_id} ({item.title}): {item.returned}/{item.available} obs, "
                         f"latest {latest_str}{trunc}{stale}"
                         f"{_freshness_tag(item.freshness, item.age_days)}"
+                        + (
+                            f" [{item.attributes[PARTIAL_HISTORY]}]"
+                            if item.attributes and PARTIAL_HISTORY in item.attributes
+                            else ""
+                        )
                     )
             return _finish_ok("cb_get_series", t0, metrics, "\n".join(lines), out)
         except CentralBankError as exc:
@@ -644,6 +649,7 @@ def create_mcp_server(
                     stale=e.stale,
                     age_days=e.age_days,
                     freshness=e.freshness,
+                    history=e.history,
                     error=e.error,
                 )
                 for e in cmp.entries
@@ -678,6 +684,8 @@ def create_mcp_server(
                     stale = _stale_tag(e.stale, e.fetched_at) + _freshness_tag(
                         e.freshness, e.age_days
                     )
+                    if e.history:
+                        stale += f" [{e.history}]"
                     if e.as_of_period is None:
                         lines.append(
                             f"- {label}: no value for {cmp.as_of} "

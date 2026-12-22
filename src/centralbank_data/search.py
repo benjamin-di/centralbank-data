@@ -18,7 +18,13 @@ from centralbank_data.countries import COUNTRIES, EURO_AREA_MEMBERS, UNCURATED_C
 from centralbank_data.units import PAIR_RE
 
 _TOKEN_RE = re.compile(r"[a-z0-9]+")
-_TENOR_RE = re.compile(r"\b(\d{1,2})\s*-?\s*(y|yr|yrs|m|mo)\b")
+# One token per tenor, so that the 3 of "3 year" cannot match a 3-month series.
+_TENOR_RE = re.compile(r"\b(\d{1,2})\s*-?\s*(years?|yrs?|y|months?|mo|m)\b")
+_TENOR_TOKEN_RE = re.compile(r"(\d+)(?:year|month)")
+_UNADJUSTED_RE = re.compile(
+    r"\b(?:(?:not|non|without)[ -]+season(?:al|ally)[ -]+adjust(?:ed|ment)"
+    r"|seasonally unadjusted|unadjusted|nsa)\b"
+)
 _MAX_GROUPS = 12
 _MAX_QUERY_CHARS = 300
 
@@ -211,8 +217,30 @@ _CONCEPTS: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
         ("core cpi inflation", "core cpi", "core hicp", "core consumer prices"),
         ("cpi core inflation", "hicp core inflation"),
     ),
-    (("core pce inflation", "core pce price index", "core pce"), ("core pce inflation",)),
-    (("pce inflation", "pce price index", "pce"), ("pce inflation", "core pce inflation")),
+    (
+        (
+            "core personal consumption expenditures inflation",
+            "core personal consumption expenditures price",
+            "core pce inflation",
+            "core pce price",
+            "core pce",
+        ),
+        ("core pce inflation",),
+    ),
+    (
+        (
+            "personal consumption expenditures inflation",
+            "personal consumption expenditures price",
+            "pce inflation",
+            "pce price",
+            "pce",
+        ),
+        ("pce inflation", "core pce inflation"),
+    ),
+    (
+        ("consumer spending", "consumer expenditure", "household spending"),
+        ("consumer spending",),
+    ),
     (
         (
             "harmonised inflation",
@@ -244,6 +272,11 @@ _CONCEPTS: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
             "base rate",
             "cash rate",
             "fed funds rate",
+            "federal reserve interest rate",
+            "federal reserve rate",
+            "fed interest rate",
+            "fed policy rate",
+            "fed rate",
             "federal funds rate",
             "fed funds",
             "key rate",
@@ -437,8 +470,10 @@ def _stem(token: str) -> str:
 
 
 def _expand_tenors(match: re.Match[str]) -> str:
-    unit = "month" if match.group(2) in {"m", "mo"} else "year"
-    return f"{match.group(1)} {unit}"
+    number = int(match.group(1))
+    if match.group(2).startswith("m"):
+        return "1year" if number == 12 else f"{number}month"
+    return f"{number}year"
 
 
 # Words that change what is measured. They never decide whether a series matches, but one that the
@@ -455,6 +490,7 @@ _QUALIFIERS: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
     ),
     (("in real terms", "real terms", "inflation adjusted", "real"), ("real",)),
     (("nominal",), ("nominal",)),
+    (("unadjusted",), ("unadjusted",)),
     (("annual", "yearly"), ("annual", "yoy")),
     (("quarterly",), ("quarterly",)),
     (("monthly",), ("monthly",)),
@@ -510,12 +546,13 @@ _BOTH_RE = re.compile(r"\bgoods (?:and|&) services\b", re.IGNORECASE)
 
 
 def tokenize(text: str) -> tuple[str, ...]:
-    """Lower-case, split 'EURSEK', expand tenors ('10y' -> '10 year') and fold plurals."""
+    """Lower-case, split 'EURSEK', join tenors ('10y' -> '10year') and fold plurals."""
     shares = _GDP_SHARE_RE.sub(" gdpshare ", text.lower())
     text = _AFTER_GDP_SHARE_RE.sub("gdpshare", shares) if shares != text.lower() else text
     # The total of both is neither of them: exports of goods are not "goods and services".
     text = _BOTH_RE.sub("bothkinds", text)
     lowered = _CURRENCY_PAIR_RE.sub(_split_currency_pair, _plain(text).lower())
+    lowered = _UNADJUSTED_RE.sub("unadjusted", lowered)
     lowered = _TENOR_RE.sub(_expand_tenors, lowered)
     return tuple(_stem(t) for t in _TOKEN_RE.findall(lowered))
 
@@ -563,7 +600,21 @@ def _phrase_table(
 
 
 _CONCEPT_PHRASES = _phrase_table(_CONCEPTS)
-_CORE_INFLATION = next(meant for _, meant, label in _CONCEPT_PHRASES if label == "core inflation")
+_CORE_INFLATION, _CORE_CPI, _CORE_PCE = (
+    next(meant for _, meant, label in _CONCEPT_PHRASES if label == wanted)
+    for wanted in ("core inflation", "core cpi", "core pce")
+)
+# Naming the index makes "core" one measure: core CPI is never answered with core PCE.
+_CORE_FAMILIES = tuple(
+    (tokenize(name), meant, label)
+    for name, meant, label in (
+        ("personal consumption expenditures", _CORE_PCE, "core pce"),
+        ("pce", _CORE_PCE, "core pce"),
+        ("consumer price", _CORE_CPI, "core cpi"),
+        ("cpi", _CORE_CPI, "core cpi"),
+        ("hicp", _CORE_CPI, "core cpi"),
+    )
+)
 _QUALIFIER_PHRASES = _phrase_table(_QUALIFIERS)
 _OTHER_RATES = frozenset(
     meant
@@ -579,7 +630,8 @@ _COUNTRY_PHRASES = tuple(
 )
 
 _IMPLIED_COUNTRY: tuple[tuple[tuple[str, ...], str], ...] = (
-    (("fed", "fund"), "US"),
+    (("fed",), "US"),
+    (("federal", "reserve"), "US"),
     (("federal", "fund"), "US"),
     (("gilt",), "GB"),
     (("bund",), "DE"),
@@ -739,16 +791,34 @@ def parse_query(raw_query: str) -> tuple[QueryGroup, ...]:
 
     # Published core inflation leaves out energy and food together; one alone is a different measure.
     left_out: list[str] = []
+    core = False
     for phrase, only in _LEFT_OUT_PHRASES:
         if take(phrase):
-            concepts = [QueryGroup(_CORE_INFLATION, 1.5, "concept", "core inflation")]
+            core = True
             left_out += [only] if only else []
+    if core or "core" in tokens:
+        families = [
+            (name, m, label) for name, m, label in _CORE_FAMILIES if _find(tokens, name) >= 0
+        ]
+        for name, meant, label in families:
+            take(name)
+            if all(g.alternatives != meant for g in concepts):
+                concepts.append(QueryGroup(meant, 1.5, "concept", label))
+        if families:
+            take(("core",))
+            take(("price",))
+            if not _CONNECTORS & set(_TOKEN_RE.findall(raw_query.lower())):
+                take(("inflation",))
+        elif core:
+            concepts.append(QueryGroup(_CORE_INFLATION, 1.5, "concept", "core inflation"))
 
     for phrase, meant, label in _CONCEPT_PHRASES:
         while take(phrase):
             if all(g.alternatives != meant for g in concepts):
                 concepts.append(QueryGroup(meant, 1.5, "concept", label))
 
+    for phrase in _phrases(("federal reserve", "fed")):  # the country is already known
+        take(phrase)
     for name, iso in _COUNTRY_PHRASES:
         while take(name):
             countries.setdefault(iso, _country_group(iso))
@@ -790,6 +860,11 @@ def parse_query(raw_query: str) -> tuple[QueryGroup, ...]:
     groups = [*concepts, *countries.values(), *qualifiers]
     typed = {_stem(t): t for t in _TOKEN_RE.findall(raw_query.lower())}
     typed |= {"bothkind": "goods and services", "gdpshare": "% of GDP"}
+    typed |= {
+        t: f"{m.group(1)} {t[m.end(1) :]}"
+        for t in tokens
+        if t is not None and (m := _TENOR_TOKEN_RE.fullmatch(t))
+    }
     words = [t for t in tokens if t is not None and t not in _STEMMED_STOP]
     groups += [
         QueryGroup(((tok,),), 0.4 if tok in _STEMMED_WEAK else 1.0, "word", typed.get(tok, tok))
@@ -944,6 +1019,11 @@ def score(
     return covered, tuple(missing)
 
 
+def _index_word(token: str) -> str:
+    """Return what to look up: the index holds "10year" as two words or as "10Y"."""
+    return _TENOR_TOKEN_RE.sub(r"\1", token)
+
+
 def fts_expression(groups: Sequence[QueryGroup], *, require_all: bool) -> str:
     """Build a safe FTS5 MATCH expression (every token quoted, so operators stay literal)."""
     clauses: list[str] = []
@@ -952,12 +1032,15 @@ def fts_expression(groups: Sequence[QueryGroup], *, require_all: bool) -> str:
             continue  # dataset names rarely carry these; scoring handles them
         alternatives: list[str] = []
         for phrase in group.alternatives:
-            terms = [f'"{t[:-1] if len(t) > 3 and t.endswith("i") else t}"*' for t in phrase]
+            terms = [
+                f'"{t[:-1] if len(t) > 3 and t.endswith("i") else t}"*'
+                for t in map(_index_word, phrase)
+            ]
             alternatives.append(terms[0] if len(terms) == 1 else f"({' AND '.join(terms)})")
         clauses.append(f"({' OR '.join(alternatives)})")
     if not clauses:
         clauses = [
-            "(" + " OR ".join(f'"{t}"*' for p in g.alternatives for t in p) + ")"
+            "(" + " OR ".join(f'"{t}"*' for p in g.alternatives for t in map(_index_word, p)) + ")"
             for g in groups
             if g.alternatives
         ]
