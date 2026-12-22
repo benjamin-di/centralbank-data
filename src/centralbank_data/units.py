@@ -29,6 +29,7 @@ _LABELS = {
     "BALANCE": "balance of positive and negative answers",
     "COUNT": "number",
     "THOUSANDS": "thousands",
+    "PERSONS": "persons",
     "EUR": "euros",
     "USD": "US dollars",
     "USD_SAAR": "US dollars at an annual rate",

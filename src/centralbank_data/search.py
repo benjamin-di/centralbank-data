@@ -327,6 +327,7 @@ _CONCEPTS: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
         ),
         ("mortgage", "house purchase"),
     ),
+    (("employment rate",), ("employment rate",)),  # a share, unlike the number in work
     (
         (
             "jobless rate",

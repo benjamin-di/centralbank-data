@@ -189,6 +189,15 @@ EXAM = [
     ("US PCE inflation", "bea:NIPAM:BPCERO"),
     ("US core inflation", "bea:NIPAM:BPCCRO"),
     ("US M2 money supply", "fed:H6:M2.M"),
+    ("US core CPI", "oecd:PRICES:USA.M.N.CPI.IX._TXCP01_NRG.N._Z"),
+    ("US CPI month on month", "oecd:KEI:USA.M.CP.GR._Z._Z.G1"),
+    ("US core CPI month on month", "oecd:PRICES:USA.M.N.CPI.PC._TXCP01_NRG.N.G1"),
+    ("US housing starts", "oecd:ACTIVITY:USA.M.WSDW.IX.F41.Y._Z._Z.N"),
+    ("US average hourly earnings", "oecd:EARNINGS:USA.EAR.IX.Y._Z.S1D.M"),
+    ("US wage growth", "oecd:KEI:USA.M.H_EARN.GR.C.Y.GY"),
+    ("how many people are employed in the US", "oecd:KEI:USA.M.EMP.PS._T.Y._Z"),
+    ("US industrial production", "oecd:KEI:USA.M.PRVM.GR.BTE.Y.GY"),
+    ("Japan manufacturing output", "oecd:KEI:JPN.M.PRVM.GR.C.Y.GY"),
     ("What is the current US 10-year Treasury yield?", "fed:H15:RIFLGFCY10_N.B"),
     ("US 2 year treasury", "fed:H15:RIFLGFCY02_N.B"),
     ("US personal saving rate", "bea:NIPAM:A072RC"),
@@ -651,16 +660,23 @@ def test_curated_hits_carry_unit_and_frequency(svc: CentralBankService) -> None:
 def test_core_cpi_is_not_answered_with_core_pce(svc: CentralBankService) -> None:
     for query in ("US core CPI", "US CORE CPI YOY", "core CPI in the United States"):
         for hit in svc.search(query, limit=5):
-            assert hit.not_covered, hit
+            assert "_TXCP01_NRG" in hit.id or hit.not_covered, hit
 
 
 @pytest.mark.parametrize(
     ("query", "series_id", "gap"),
     [
         # Core PCE is not core CPI, however the question is put
-        ("US CPI excluding food and energy", None, None),
-        ("US CPI core inflation", None, None),
-        ("US CPI core", None, None),
+        ("US CPI excluding food and energy", "oecd:PRICES:USA.M.N.CPI.IX._TXCP01_NRG.N._Z", None),
+        ("US CPI core inflation", "oecd:PRICES:USA.M.N.CPI.IX._TXCP01_NRG.N._Z", None),
+        ("US CPI core", "oecd:PRICES:USA.M.N.CPI.IX._TXCP01_NRG.N._Z", None),
+        ("US core CPI yoy", "oecd:PRICES:USA.M.N.CPI.IX._TXCP01_NRG.N._Z", "yoy"),
+        ("US monthly inflation", "oecd:KEI:USA.M.CP.GR._Z._Z.G1", None),
+        ("US CPI index", "oecd:KEI:USA.M.CP.IX._Z._Z._Z", None),
+        # Nobody here counts payrolls, and people in work are not a share of the population
+        ("US nonfarm payrolls", None, None),
+        ("US employment rate", None, None),
+        ("US job growth", "oecd:KEI:USA.M.EMP.PS._T.Y._Z", "growth"),
         ("US PCE inflation excluding food and energy", "bea:NIPAM:BPCCRO", None),
         ("Germany HICP excluding energy and food", "ecb:HICP:M.DE.N.XEF000.4D0.ANR", None),
         # The rate of change is offered, but it is not the index

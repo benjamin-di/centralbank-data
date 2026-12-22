@@ -63,6 +63,15 @@ def test_a_price_growth_rate_is_not_an_interest_rate(tmp_path: Path) -> None:
         assert series.unit_label == "percent change on a year earlier"
 
 
+def test_people_in_work_and_monthly_prices_state_their_unit(tmp_path: Path) -> None:
+    svc = _service(tmp_path, [])
+    jobs = svc.get_series("oecd:KEI:USA.M.EMP.PS._T.Y._Z")
+    assert jobs.unit_label == "persons"
+    assert unit_label("PERSONS", 3) == "thousand persons"
+    core = svc.get_series("oecd:PRICES:USA.M.N.CPI.PC._TXCP01_NRG.N.G1")
+    assert core.unit_label == "percent change on the previous period"
+
+
 def test_uk_money_supply_is_in_millions(tmp_path: Path) -> None:
     """The publisher says so only in its prose; we reported pounds."""
     body = "SERIES,DESCRIPTION\nLPMAUYN,M4 (in sterling millions)\n\nDATE,LPMAUYN\n31 Oct 2026,3314919\n"

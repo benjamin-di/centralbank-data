@@ -36,11 +36,15 @@ freq = ["FREQ"]
 KEI = "OECD.SDD.STES,DSD_KEI@DF_KEI,"
 PRICES = "OECD.SDD.TPS,DSD_PRICES@DF_PRICES_ALL,"
 PRICES2018 = "OECD.SDD.TPS,DSD_PRICES_COICOP2018@DF_PRICES_C2018_ALL,"
+EARNINGS = "OECD.SDD.TPS,DSD_EAR@DF_HOU_EAR,"
+ACTIVITY = "OECD.SDD.STES,DSD_STES@DF_INDSERV,"
 
 [dataset_names]
 KEI = "Key short-term economic indicators for OECD and G20 countries"
 PRICES = "Consumer price indices by expenditure, countries still on COICOP 1999"
 PRICES2018 = "Consumer price indices by expenditure, countries that moved to COICOP 2018"
+EARNINGS = "Hourly earnings, manufacturing and private sector"
+ACTIVITY = "Production, sales, dwellings started and car registrations"
 
 [unit_code_map]
 GR = "PCCH"
@@ -52,6 +56,8 @@ PB = "BALANCE"
 # Here PA qualifies a growth rate over a year, not an annualised interest rate.
 "PRICES:PA" = "PCCH"
 "PRICES2018:PA" = "PCCH"
+"PRICES:PC" = "PCCH"
+"KEI:PS" = "PERSONS"
 
 # Trade is in billions of dollars although every row states a multiplier of zero.
 [unit_multipliers]
@@ -68,6 +74,26 @@ unit = "PCCH"
 max_age_days = 75
 keywords = "consumer prices"
 countries = { BR = "BRA", CA = "CAN", KR = "KOR", US = "USA" }
+
+[[seed_family]]
+dataset = "KEI"
+key = "{code}.M.CP.IX._Z._Z._Z"
+match = "{country} CPI headline inflation index level"
+title = "{country} CPI, all items (index, 2015 = 100, not seasonally adjusted, OECD)"
+frequency = "M"
+unit = "INDEX"
+max_age_days = 75
+countries = { US = "USA" }
+
+[[seed_family]]
+dataset = "KEI"
+key = "{code}.M.CP.GR._Z._Z.G1"
+match = "{country} CPI headline inflation MoM monthly"
+title = "{country} CPI headline inflation on the previous month (MoM, not seasonally adjusted, OECD)"
+frequency = "M"
+unit = "PCCH"
+max_age_days = 85
+countries = { AU = "AUS", BR = "BRA", CA = "CAN", CN = "CHN", CO = "COL", ID = "IDN", IL = "ISR", IN = "IND", KR = "KOR", US = "USA" }
 
 [[seed_family]]
 dataset = "PRICES"
@@ -87,6 +113,27 @@ unit = "PCCH"
 max_age_days = 75
 keywords = "food prices"
 countries = { AU = "AUS", CN = "CHN", CO = "COL", IL = "ISR", KR = "KOR" }
+
+# The US yearly rate stops in August 2026: October 2025 was never surveyed and September 2026 is
+# missing here. The index and the monthly change go on.
+[[seed_family]]
+dataset = "PRICES"
+key = "{code}.M.N.CPI.IX._TXCP01_NRG.N._Z"
+match = "{country} CPI core inflation excluding food and energy index"
+title = "{country} core CPI excluding food and energy (index, 2015 = 100, not seasonally adjusted, OECD)"
+frequency = "M"
+unit = "INDEX"
+max_age_days = 75
+countries = { US = "USA" }
+
+[[seed_family]]
+dataset = "PRICES"
+key = "{code}.M.N.CPI.PC._TXCP01_NRG.N.G1"
+title = "{country} CPI core inflation excluding food and energy, on the previous month (MoM, not seasonally adjusted, OECD)"
+frequency = "M"
+unit = "PCCH"
+max_age_days = 75
+countries = { US = "USA" }
 
 # Countries leave PRICES for this table one by one; their old series simply stop
 [[seed_family]]
@@ -117,6 +164,60 @@ unit = "PC_ACT"
 max_age_days = 115
 keywords = "jobless labour market"
 countries = { AU = "AUS", CA = "CAN", CL = "CHL", CO = "COL", IL = "ISR", JP = "JPN", KR = "KOR", MX = "MEX", TR = "TUR", US = "USA" }
+
+# From labour force surveys of households; the US payroll count from employers is not published here
+[[seed_family]]
+dataset = "KEI"
+key = "{code}.M.EMP.PS._T.Y._Z"
+title = "{country} employment (persons in work, household survey, seasonally adjusted, OECD)"
+frequency = "M"
+unit = "PERSONS"
+max_age_days = 130
+keywords = "number of people employed jobs labour market"
+countries = { AU = "AUS", CA = "CAN", CL = "CHL", CO = "COL", IL = "ISR", JP = "JPN", KR = "KOR", US = "USA" }
+
+[[seed_family]]
+dataset = "EARNINGS"
+key = "{code}.EAR.IX.Y._Z.S1D.M"
+title = "{country} hourly earnings, private sector (index, 2015 = 100, seasonally adjusted, OECD)"
+frequency = "M"
+unit = "INDEX"
+max_age_days = 130
+headline = true
+keywords = "average hourly earnings wages pay salaries"
+countries = { US = "USA", JP = "JPN" }
+
+[[seed_family]]
+dataset = "KEI"
+key = "{code}.M.H_EARN.GR.C.Y.GY"
+match = "{country} wage growth, hourly earnings YoY pay seasonally adjusted manufacturing wages"
+title = "{country} wage growth, hourly earnings in manufacturing (YoY, seasonally adjusted, OECD)"
+frequency = "M"
+unit = "PCCH"
+max_age_days = 130
+keywords = "salaries"
+countries = { JP = "JPN", MX = "MEX", US = "USA" }
+
+[[seed_family]]
+dataset = "KEI"
+key = "{code}.Q.H_EARN.GR.C.Y.GY"
+match = "{country} wage growth, hourly earnings YoY pay seasonally adjusted quarterly manufacturing wages"
+title = "{country} wage growth, hourly earnings in manufacturing (YoY, quarterly, seasonally adjusted, OECD)"
+frequency = "Q"
+unit = "PCCH"
+max_age_days = 290
+keywords = "salaries"
+countries = { AU = "AUS", CA = "CAN", IL = "ISR", KR = "KOR", NZ = "NZL" }
+
+[[seed_family]]
+dataset = "ACTIVITY"
+key = "{code}.M.WSDW.IX.F41.Y._Z._Z.N"
+title = "{country} housing starts (index, 2015 = 100, seasonally adjusted, OECD)"
+frequency = "M"
+unit = "INDEX"
+max_age_days = 130
+keywords = "dwellings started new homes home building residential construction"
+countries = { US = "USA", CA = "CAN", DK = "DNK", JP = "JPN", NO = "NOR" }
 
 [[seed_family]]
 dataset = "KEI"
@@ -157,6 +258,36 @@ unit = "PCPA"
 max_age_days = 85
 keywords = "money market short-term"
 countries = { AU = "AUS", CA = "CAN", CL = "CHL", CN = "CHN", CO = "COL", IL = "ISR", IN = "IND", JP = "JPN", KR = "KOR", MX = "MEX", NZ = "NZL", US = "USA", ZA = "ZAF" }
+
+[[seed_family]]
+dataset = "KEI"
+key = "{code}.M.PRVM.GR.BTE.Y.GY"
+title = "{country} industrial production growth (YoY, seasonally adjusted, OECD)"
+frequency = "M"
+unit = "PCCH"
+max_age_days = 110
+keywords = "industrial output"
+countries = { BR = "BRA", CA = "CAN", CO = "COL", GB = "GBR", IL = "ISR", IN = "IND", JP = "JPN", KR = "KOR", US = "USA" }
+
+[[seed_family]]
+dataset = "KEI"
+key = "{code}.M.PRVM.GR.BTE.Y.G1"
+title = "{country} industrial production growth on the previous month (MoM, seasonally adjusted, OECD)"
+frequency = "M"
+unit = "PCCH"
+max_age_days = 110
+keywords = "industrial output monthly"
+countries = { BR = "BRA", CA = "CAN", CO = "COL", GB = "GBR", IL = "ISR", IN = "IND", JP = "JPN", KR = "KOR", US = "USA" }
+
+[[seed_family]]
+dataset = "KEI"
+key = "{code}.M.PRVM.GR.C.Y.GY"
+title = "{country} manufacturing production growth (YoY, seasonally adjusted, OECD)"
+frequency = "M"
+unit = "PCCH"
+max_age_days = 110
+keywords = "manufacturing output factory output"
+countries = { BR = "BRA", CA = "CAN", CL = "CHL", CO = "COL", GB = "GBR", IL = "ISR", IN = "IND", JP = "JPN", KR = "KOR", MX = "MEX", US = "USA", ZA = "ZAF" }
 
 [[seed_family]]
 dataset = "KEI"

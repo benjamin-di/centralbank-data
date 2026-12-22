@@ -132,6 +132,7 @@ Live-verified technical reference for the supported European & UK central bank /
 - **Protocol:** SDMX 2.1 REST · **Base URL:** `https://sdmx.oecd.org/public/rest` · **Auth:** None
 - **Live-verified (2026-12-22):**
   - `KEI` is `OECD.SDD.STES,DSD_KEI@DF_KEI,`; an empty version means the newest. Keys start with an ISO-3 area code.
+  - `EARNINGS` is `OECD.SDD.TPS,DSD_EAR@DF_HOU_EAR,` and `ACTIVITY` is `OECD.SDD.STES,DSD_STES@DF_INDSERV,` (2026-12-23).
   - Curated countries are exactly those whose series was up to date on that day.
 
 ### 13. US Federal Reserve Board (`fed`) and Bureau of Economic Analysis (`bea`)
