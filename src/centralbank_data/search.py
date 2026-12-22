@@ -359,11 +359,9 @@ _CONCEPTS: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
         (
             "government budget deficit",
             "government budget balance",
-            "federal budget deficit",
             "budget deficit",
             "budget surplus",
             "budget balance",
-            "federal deficit",
             "fiscal deficit",
             "fiscal surplus",
             "fiscal balance",
@@ -375,9 +373,25 @@ _CONCEPTS: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
         ("budget balance", "budget deficit", "public sector net borrowing"),
     ),
     # Nobody curates these; they are not the central bank's foreign currency
+    (
+        ("reserves excluding gold", "reserves without gold", "non gold reserves"),
+        ("reserves excluding gold",),
+    ),
     (("gold reserve",), ("gold holdings",)),
     (("balance sheet",), ("central bank assets",)),
-    (("bank reserve", "reserve balance", "reserve requirement"), ("reserve balances",)),
+    (("income per capita", "income per head", "income per person"), ("income per head",)),
+    (
+        (
+            "bank reserve",
+            "reserve balance",
+            "reserve requirement",
+            "reserves at the fed",
+            "reserves at the federal reserve",
+            "reserves at the ecb",
+            "reserves at the central bank",
+        ),
+        ("reserve balances",),
+    ),
     (
         ("gdp per capita growth", "gdp per head growth", "growth in gdp per capita"),
         ("gdp per head growth",),
@@ -391,7 +405,6 @@ _CONCEPTS: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
             "gdp per capita",
             "gdp per person",
             "gdp per head",
-            "income per capita",
         ),
         ("gdppercapita",),
     ),
@@ -404,7 +417,6 @@ _CONCEPTS: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
             "gdp in us dollar",
             "gdp in usd",
             "gdp size",
-            "gdp level",
         ),
         ("nominalgdp",),
     ),
@@ -703,9 +715,12 @@ _CORE_INFLATION, _CORE_CPI, _CORE_PCE, _POLICY_RATE = (
     next(meant for _, meant, label in _CONCEPT_PHRASES if label == wanted)
     for wanted in ("core inflation", "core cpi", "core pce", "policy rate")
 )
-_GDP, _NOMINAL_GDP = (
+_GDP, _NOMINAL_GDP, _GDP_PER_HEAD, _GDP_PER_HEAD_GROWTH = (
     next(meant for _, meant, label in _CONCEPT_PHRASES if label == wanted)
-    for wanted in ("gdp", "nominal gdp")
+    for wanted in ("gdp", "nominal gdp", "gdp per capita", "gdp per head growth")
+)
+_CHANGE_WORDS = frozenset(
+    _stem(w) for w in ("growth", "growing", "change", "increase", "yoy", "qoq", "rising")
 )
 _SIZE_WORDS = tuple(_stem(w) for w in ("size", "big", "biggest", "large", "largest"))
 # Naming the index makes "core" one measure: core CPI is never answered with core PCE.
@@ -736,10 +751,12 @@ _COUNTRY_PHRASES = tuple(
 _CENTRAL_BANKS = _phrases(
     ("fed", "federal reserve", "ecb", "european central bank", "boe", "bank of england", "snb")
     + ("swiss national bank", "riksbank", "norges bank", "boj", "bank of japan", "rba")
-    + ("bank of canada", "central bank")
+    + ("bank of canada", "central bank", "reserve bank", "rbnz", "rbi", "bok", "pboc", "sarb")
 )
+_BANK_WORDS = frozenset(t for name in _CENTRAL_BANKS for t in name) | {"rate"}
 _IMPLIED_COUNTRY: tuple[tuple[tuple[str, ...], str], ...] = (
     (("fed",), "US"),
+    (("pce",), "US"),
     (("federal", "reserve"), "US"),
     (("federal", "fund"), "US"),
     (("gilt",), "GB"),
@@ -878,7 +895,6 @@ def parse_query(raw_query: str) -> tuple[QueryGroup, ...]:
     """Split a query into concept, country, and plain-word groups."""
     raw_query = raw_query[:_MAX_QUERY_CHARS]
     tokens: list[str | None] = list(tokenize(raw_query))
-    of_central_bank = any(_find(tokens, name) >= 0 for name in _CENTRAL_BANKS)
     concepts: list[QueryGroup] = []
     countries: dict[str, QueryGroup] = {}
 
@@ -899,6 +915,12 @@ def parse_query(raw_query: str) -> tuple[QueryGroup, ...]:
         if _find(tokens, phrase) >= 0:
             countries[iso] = _country_group(iso)
 
+    # A deficit "in goods and services" is one of trade, not of the budget.
+    if any(t in tokens for t in ("bothkind", "good", "servic", "service", "merchandise")):
+        for word in ("deficit", "surpl", "surplus"):
+            if word in tokens and "trade" not in tokens:
+                at = tokens.index(word)
+                tokens[at : at + 1] = ["trade", "balance"]
     # Published core inflation leaves out energy and food together; one alone is a different measure.
     left_out: list[str] = []
     core = False
@@ -927,11 +949,13 @@ def parse_query(raw_query: str) -> tuple[QueryGroup, ...]:
             if all(g.alternatives != meant for g in concepts):
                 concepts.append(QueryGroup(meant, 1.5, "concept", label))
 
-    # "The Fed's current rate", "Riksbank rate": a central bank's own rate is the policy rate.
-    if of_central_bank and not concepts and take(("rate",)):
-        concepts.append(QueryGroup(_POLICY_RATE, 1.5, "concept", "policy rate"))
     for phrase in _phrases(("federal reserve", "fed")):  # the country is already known
         take(phrase)
+    if _CHANGE_WORDS & set(tokenize(raw_query)):  # "UK GDP per capita change"
+        concepts = [
+            replace(g, alternatives=_GDP_PER_HEAD_GROWTH) if g.alternatives == _GDP_PER_HEAD else g
+            for g in concepts
+        ]
     # "How big is the German economy", "size of the US economy"
     if any(take((word,)) for word in _SIZE_WORDS):
         concepts = [
@@ -949,6 +973,13 @@ def parse_query(raw_query: str) -> tuple[QueryGroup, ...]:
     for word in codes:
         if take((_stem(word.lower()),)):
             countries.setdefault(word, _country_group(word))
+
+    # "Riksbank rate", "the Fed's current rate", "Thailand rates": the policy rate, unless another
+    # word names a different one, as in "ECB marginal lending rate".
+    left = {t for t in tokens if t is not None} - _STEMMED_STOP
+    if not concepts and "rate" in left and left <= _BANK_WORDS:
+        tokens = [None if t in left else t for t in tokens]
+        concepts.append(QueryGroup(_POLICY_RATE, 1.5, "concept", "policy rate"))
 
     for iso in EURO_AREA_MEMBERS & set(countries):
         countries[iso] = replace(countries[iso], monetary_union=_COUNTRY_TABLE["EA"])
@@ -1027,7 +1058,20 @@ def countries_in(tokens: tuple[str, ...]) -> frozenset[str]:
     return frozenset(
         iso
         for iso, names in _COUNTRY_TABLE.items()
-        if any(_find(tokens, name) >= 0 for name in names)
+        if any(_names_country(tokens, name) for name in names)
+    )
+
+
+_CONTAINING_NAMES = {
+    name: tuple(n for n, other in _COUNTRY_PHRASES if other != iso and _find(n, name) >= 0)
+    for name, iso in _COUNTRY_PHRASES
+}
+
+
+def _names_country(tokens: tuple[str, ...], name: tuple[str, ...]) -> bool:
+    """Whether a text names this country, and not one whose name contains it (South Sudan)."""
+    return _find(tokens, name) >= 0 and not any(
+        _find(tokens, longer) >= 0 for longer in _CONTAINING_NAMES[name]
     )
 
 
@@ -1074,12 +1118,13 @@ def _without_exclusions(tokens: tuple[str, ...]) -> tuple[str, ...]:
 
 def _group_quality(group: QueryGroup, tokens: tuple[str, ...]) -> float:
     best = 0.0
+    if group.kind == "country":  # whole names only: "Niger" is not the beginning of "Nigeria"
+        return float(any(_names_country(tokens, name) for name in group.alternatives))
     for phrase in group.alternatives:
         if _find(tokens, phrase) >= 0:
             return 1.0
         if len(phrase) == 1 and len(phrase[0]) >= 4:
-            # "Niger" is not the beginning of "Nigeria".
-            if group.kind != "country" and any(t.startswith(phrase[0]) for t in tokens):
+            if any(t.startswith(phrase[0]) for t in tokens):
                 best = max(best, 0.5)
         elif len(phrase) > 1 and _find_near(tokens, phrase):
             best = max(best, 0.8)

@@ -10,7 +10,9 @@ import pytest
 
 from centralbank_data.countries import COUNTRIES, ISO3, UNCURATED_COUNTRIES
 from centralbank_data.errors import CentralBankError, ErrorCode
+from centralbank_data.models import Observation
 from centralbank_data.providers.registry import load_provider_configs
+from centralbank_data.providers.sdmx_engine import _only_actual
 from centralbank_data.service import _MAX_UNION, CentralBankService, _group_single_dim_unions
 from centralbank_data.transport import Transport
 
@@ -61,13 +63,15 @@ def test_a_projection_is_never_the_latest_value(tmp_path: Path, named: str, late
 def test_the_stated_scale_is_a_display_hint_and_future_months_are_mistakes(tmp_path: Path) -> None:
     body = (
         "DATAFLOW,COUNTRY,INDICATOR,UNIT,FREQUENCY,TIME_PERIOD,OBS_VALUE,SCALE\n"
-        "IL,SGP,TRGNV_REVS,USD,M,2026-M09,,6\n"
-        "IL,SGP,TRGNV_REVS,USD,M,2026-M10,431499945753.5,6\n"
-        f"IL,SGP,TRGNV_REVS,USD,M,{YEAR + 1}-M12,1.0,6\n"
+        "IL,SGP,RXF11_REVS,USD,M,2026-M09,,6\n"
+        "IL,SGP,RXF11_REVS,USD,M,2026-M10,431499945753.5,6\n"
+        f"IL,SGP,RXF11_REVS,USD,M,{YEAR + 1}-M12,1.0,6\n"
     )
-    series = _service(tmp_path, _answer(body)).get_series("imf:IL:SGP.TRGNV_REVS.USD.M")
+    series = _service(tmp_path, _answer(body)).get_series("imf:IL:SGP.RXF11_REVS.USD.M")
     assert (series.latest_period, series.latest_value) == ("2026-10", 431499945753.5)
-    assert series.unit_label == "US dollars" and "projections" not in series.attributes
+    assert (
+        series.unit_label == "US dollars" and "1 values after" in series.attributes["projections"]
+    )
 
 
 @pytest.mark.parametrize(
@@ -95,7 +99,9 @@ def test_code_lists_below_the_concepts_are_found_and_old_editions_hidden(tmp_pat
         <Ref id="CL_IND" class="Codelist"/></Concept></ConceptScheme>
       <ConceptScheme id="CS_OTHER"><Concept id="INDICATOR"><Name xml:lang="en">Indicator</Name>
         <Ref id="CL_OTHER" class="Codelist"/></Concept></ConceptScheme>
-      <Dimension id="INDICATOR" position="0">{ref.format("INDICATOR")}</Dimension></Structure>"""
+      <Dimension id="INDICATOR" position="0"><ConceptIdentity>{ref.format("INDICATOR")}
+        </ConceptIdentity><ConceptRole><Ref maintainableParentID="CS_ROLES" id="ROLE"
+        class="Concept"/></ConceptRole></Dimension></Structure>"""
     flow = '<Dataflow id="{0}" agencyID="IMF.STA"><Name xml:lang="en">{0}</Name>'
     flow += '<Ref id="DSD_BOP" agencyID="IMF.STA" class="DataStructure"/></Dataflow>'
     flows = f"<Structure>{flow.format('BOP')}{flow.format('BOP_2026_JAN_VINTAGE')}</Structure>"
@@ -120,3 +126,41 @@ def test_every_country_has_a_code_and_batches_stay_small() -> None:
     groups = _group_single_dim_unions(keys)
     assert len(keys) > 2 * _MAX_UNION and max(len(m) for _, m in groups) == _MAX_UNION
     assert sorted(k for _, members in groups for k in members) == sorted(keys)
+
+
+@pytest.mark.parametrize("dataset", ["IMF.RES,WEO,9.0.0", "WEO_2026_APR_VINTAGE"])
+def test_other_names_of_the_outlook_leave_projections_out_too(tmp_path: Path, dataset: str) -> None:
+    asked: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        asked.append(request)
+        body = "DATAFLOW,COUNTRY,FREQUENCY,TIME_PERIOD,OBS_VALUE,LATEST_ACTUAL_ANNUAL_DATA\n"
+        body += "WEO,SDN,A,2019,1.0,2019\nWEO,SDN,A,2024,2.0,2019\n"
+        return httpx.Response(200, content=body.encode(), request=request)
+
+    series = _service(tmp_path, handler).get_series(f"imf:{dataset}:SDN.A")
+    assert series.latest_period == "2019" and "detail" not in asked[0].url.params
+
+
+def test_the_last_values_asked_for_are_actual_ones(tmp_path: Path) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        n = int(request.url.params["lastNObservations"])
+        rows = [f"WEO,USA,A,{y},{y}.0,2025" for y in range(2000, 2032)][-n:]
+        body = "DATAFLOW,COUNTRY,FREQUENCY,TIME_PERIOD,OBS_VALUE,LATEST_ACTUAL_ANNUAL_DATA\n"
+        return httpx.Response(200, content=(body + "\n".join(rows)).encode(), request=request)
+
+    found = _service(tmp_path, handler).select("imf", "WEO", "USA.A", last_n=2)
+    assert [o.period for o in found[0].observations] == ["2024", "2025"]
+
+
+def test_a_period_counts_only_when_it_is_over() -> None:
+    """Outlooks other than the WEO name no last actual year at all."""
+
+    def months(*pairs: tuple[str, datetime.date]) -> list[Observation]:
+        return [Observation(p, d, 1.0) for p, d in pairs]
+
+    april, may = datetime.date(2026, 4, 30), datetime.date(2026, 5, 31)
+    kept, note = _only_actual(months(("2026-04", april), ("2026-05", may)), None, "2026-05-15T00")
+    assert [o.period for o in kept] == ["2026-04"] and "1 values after 2026-05-15" in note
+    year = months(("2025", datetime.date(2025, 12, 31)), ("2026", datetime.date(2026, 12, 31)))
+    assert [o.period for o in _only_actual(year, None, "2026-05-15T00")[0]] == ["2025"]

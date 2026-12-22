@@ -99,7 +99,7 @@ SUBJECTS = {
     "goods trade balance": r"NETCD_T\.G\.USD|BOKI",
     "goods and services trade balance": r"NETCD_T\.GS\.USD|IKBJ",
     "current account % of GDP": r"CA_GDP|AA6H|BCA_NGDPD",
-    "foreign exchange reserves": r"TRGNV",
+    "foreign exchange reserves": r"RXF11|TRGMV",
     "GDP": r"B1GQ|IHY[RQ]|ECYX|N3Y8|A191RL|NGDP_RPCH",
     "total labour cost": r"$^",
 }

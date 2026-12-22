@@ -212,7 +212,9 @@ def parse_dsd_xml(
         cl_id = ""
         concept_id = dim_id
         scheme_id = ""
-        for sub in el.iter():
+        # A ConceptRole names a general concept such as "frequency", not the one that has the codes.
+        refs = [sub for part in el if _local(part.tag) != "ConceptRole" for sub in part.iter()]
+        for sub in refs:
             if _local(sub.tag) == "Ref":
                 cls_attr = sub.attrib.get("class", "")
                 if cls_attr == "Codelist":
@@ -596,6 +598,9 @@ def parse_sdmx_csv(
     return results
 
 
+_SPARE_OBSERVATIONS = 15
+
+
 def _only_actual(
     observations: list[Observation], actual_until: str | None, fetched_at: str
 ) -> tuple[list[Observation], str]:
@@ -606,19 +611,19 @@ def _only_actual(
     empty name (None: the dataset has no projections) counts as two years ago.
     """
     today = datetime.date.fromisoformat(fetched_at[:10])
-    # A period that has not begun is a mistake: Zimbabwe reported March 2027 in 2026.
-    kept = [
-        o
-        for o in observations
-        if (o.date.year, o.date.month if len(o.period) > 4 else 1) <= (today.year, today.month + 2)
-    ]
-    if actual_until is None:
-        return kept, ""
-    named = re.search(r"\d{4}", actual_until)
-    last_year = int(named[0]) if named else today.year - 2
-    actual = [o for o in kept if o.date.year <= last_year]
-    dropped = len(observations) - len(actual)
-    return actual, f"{dropped} projected years after {last_year} left out" if dropped else ""
+    # Nothing is actual before its period has ended. Regional outlooks name no last year at all,
+    # and Zimbabwe reported an exchange rate for March 2027 in 2026.
+    limit = today
+    if actual_until is not None:
+        named = re.search(r"\d{4}", actual_until)
+        limit = min(today, datetime.date(int(named[0]) if named else today.year - 2, 12, 31))
+    actual = [o for o in observations if o.date <= limit]
+    dropped = sum(o.value is not None for o in observations) - sum(
+        o.value is not None for o in actual
+    )
+    after = limit if limit == today else limit.year
+    note = f"{dropped} values after {after} left out: projections, or periods that are not over"
+    return actual, note if dropped else ""
 
 
 class SdmxEngine:
@@ -681,7 +686,9 @@ class SdmxEngine:
 
     def _format_params(self, dataset: str) -> dict[str, str]:
         params = dict(self._config.data_format_params)
-        if self._short_name(dataset) in self._config.complete_datasets:
+        # Also for "IMF.RES,WEO,9.0.0" and for an earlier edition such as "WEO_2026_APR_VINTAGE"
+        flow = dataset.split(",")[1] if "," in dataset else dataset
+        if any(flow == d or flow.startswith(f"{d}_") for d in self._config.complete_datasets):
             params.pop("detail", None)
         return params
 
@@ -1027,8 +1034,10 @@ class SdmxEngine:
             params["startPeriod"] = start.isoformat()
         if end is not None:
             params["endPeriod"] = end.isoformat()
+        # Projections and mistaken future periods come last and are dropped after the answer.
+        spare = _SPARE_OBSERVATIONS if "actual_until" in self._config.column_map else 0
         if last_n is not None:
-            params["lastNObservations"] = str(last_n)
+            params["lastNObservations"] = str(last_n + spare)
 
         resp = self._transport.get(
             url,
@@ -1060,4 +1069,6 @@ class SdmxEngine:
             fetched_at=fetched_at,
             key_dimensions=key_pattern.count(".") + 1,
         )
+        if last_n is not None and spare:
+            parsed = [replace(item, observations=item.observations[-last_n:]) for item in parsed]
         return [self._with_curated_unit(series) for series in parsed]

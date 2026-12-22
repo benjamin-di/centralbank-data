@@ -217,14 +217,31 @@ countries = """
 AL AR AZ BA BD BG BN BO BW CI CR CY EC EG FJ GT GY HK HN HR JM KZ MA ME MK MN MT MV MY NA NP OM
 PE PH PY RO RW SG SN SV TH TN TW UY VN"""
 
+# Both count special drawing rights and the reserve position in the IMF. Reserves with gold at national valuation
+# (TRGNV) are not comparable: the US values its gold at 42 dollars an ounce.
 [[seed_family]]
 dataset = "IL"
-key = "{code}.TRGNV_REVS.USD.M"
-title = "{country} official foreign exchange reserves including gold (US dollars, IMF)"
+key = "{code}.RXF11_REVS.USD.M"
+title = "{country} official foreign exchange reserves excluding gold (US dollars, IMF)"
 frequency = "M"
 unit = "USD"
 max_age_days = 200
-match = "{country} foreign exchange reserves official international fx currency gold monthly"
+match = "{country} foreign exchange reserves official international fx currency reserves excluding gold monthly"
+headline = true
+countries = """
+AE AG AL AM AO AR AT AU AZ BA BB BD BE BG BH BN BR BT BW BY BZ CA CH CL CN CR CV CY CZ DE DJ DK
+DM DO DZ EC EE EG ES FI FJ FR GB GE GH GR GT HN HR HT HU ID IE IL IN IQ IS IT JM JO JP KE KG KH
+KR KW KZ LT LU LV MA MD ME MK MN MO MT MU MV MX MY NA NG NI NL NO NP NZ PA PG PH PK PL PT QA RO
+RS RW SA SE SG SI SK SM SR SV TH TN TR TT TW UA US UY UZ VN ZA ZW"""
+
+[[seed_family]]
+dataset = "IL"
+key = "{code}.TRGMV_REVS.USD.M"
+title = "{country} official reserves including gold at market prices (US dollars, IMF)"
+frequency = "M"
+unit = "USD"
+max_age_days = 200
+match = "{country} foreign exchange reserves official international fx currency including gold total monthly"
 countries = """
 AE AG AL AM AO AR AT AU AZ BA BB BD BE BG BH BN BR BT BW BY BZ CA CH CL CN CR CV CY CZ DE DJ DK
 DM DO DZ EC EE EG ES FI FJ FR GB GE GH GR GT HN HR HT HU ID IE IL IN IQ IS IT JM JO JP KE KG KH
@@ -262,15 +279,25 @@ KW KZ LA LI LK LR LS LY MA MD ME MG MK ML MN MO MR MU MV MW MX MY NA NE NG NI NO
 PG PH PK PY QA RS RU RW SA SC SG SL SM SN SO SR SS SV SZ TD TG TH TJ TM TN TR TT TW UA UG US UY
 UZ VN YE ZA ZM ZW"""
 
+# The IMF calls it only "monetary policy-related": for Bangladesh and Nepal it is the bank rate, and for Belize and
+# Qatar it could not be confirmed.
 [[seed_family]]
 dataset = "MFS_IR"
 key = "{code}.MFS166_RT_PT_A_PT.M"
-title = "{country} central bank policy rate (monthly, IMF)"
+title = "{country} central bank policy rate, as reported to the IMF (monthly)"
 frequency = "M"
 unit = "PCPA"
 max_age_days = 170
 countries = """
-AM AO AZ BD BS BY BZ CR CV GE GH GM GT JO MD MN MU NP QA TT"""
+AM AO AZ BS BY CR CV GE GH GM GT JO MD MN MU TT"""
+
+[[seed_series]]
+dataset = "MFS_IR"
+key = "BGD.MFS172_RT_PT_A_PT.M"
+title = "Bangladesh central bank policy rate, repo (monthly, IMF)"
+frequency = "M"
+unit = "PCPA"
+max_age_days = 170
 
 [[seed_family]]
 dataset = "ER"
