@@ -579,75 +579,52 @@ _LEFT_OUT_PHRASES = tuple(
 )
 
 
-def _names_country(words: Sequence[str]) -> bool:
-    """Whether these words name a country without relying on a code that is also a word."""
-    tokens = tokenize(" ".join(w for w in words if w not in _WORDLIKE_CODES))
-    return (
-        any(w in COUNTRIES and w not in _WORDLIKE_CODES for w in words)
-        or bool(countries_in(tokens))
-        or any(_find(tokens, phrase) >= 0 for phrase, _ in _IMPLIED_COUNTRY)
-    )
-
-
 def _is_code(word: str) -> bool:
     return len(word) == 2 and word.isupper() and word in COUNTRIES
 
 
-def _means_country(words: Sequence[str], at: int, *, keywords_only: bool, capitals: bool) -> bool:
-    """Whether the code at this position of a clause is a country and not an English word."""
-    word, closing = words[at], at == len(words) - 1
+def _means_country(words: Sequence[str], at: int, *, capitals: bool) -> bool:
+    """Whether the code at this position of a clause is clearly a country, not an English word."""
+    word = words[at]
     if word not in _WORDLIKE_CODES or len(words) == 1:
         return True
-    if closing and words[at - 1].lower() in _PREPOSITIONS:  # "GDP of IT"
-        return True
-    if not capitals:  # someone chose to type this word in capitals
-        inside = 0 < at and not closing
-        return not (
-            (word in {"IN", "AT"} and inside)
-            or (word == "IS" and at > 0 and words[at - 1].lower() in _QUESTION_WORDS)
-        )
-    if not keywords_only:
+    lowered = [w.lower() for w in words]
+    if not capitals:  # typing just this word in capitals is deliberate, except for emphasis
+        if word in {"IN", "AT"}:
+            return at in {0, len(words) - 1}
+        return word != "IS" or not _QUESTION_WORDS & set(lowered)
+    others = [w for i, w in enumerate(words) if i != at]
+    if any(w in _WORDLIKE_CODES for w in others if w != "IN"):
         return False
-    if at == 0:
-        return word not in {"IS", "MY"}  # "IS GDP ..." and "MY MORTGAGE ..." start sentences
-    if closing:
-        return True
-    beside = [_is_code(words[at - 1]), _is_code(words[at + 1])]
-    return any(beside) if word in {"IT", "NO"} else all(beside)  # "DE IT FR GDP"
+    rest = tokenize(" ".join(w for w in others if not _is_code(w)))
+    if not all(token in _MEASURE_WORDS or token[0].isdigit() for token in rest):
+        return False
+    if at == 0:  # "IT GDP"; but "IS GDP ...", "MY MORTGAGE ..." and "IN 2024" are phrases
+        return word in {"AT", "BE", "IT", "NO"}
+    return at == len(words) - 1 and lowered[at - 1] in _PREPOSITIONS  # "GDP OF IT"
 
 
 def _country_codes(raw_query: str) -> tuple[list[str], list[str]]:
-    """Return `(codes meant as countries, codes too ambiguous to decide)`.
+    """Return `(codes meant as countries, codes that may be words)`.
 
-    "IT", "IN" or "NO" may also be words. Each side of a comparison or list is judged alone, so
-    "IT GDP VS DE GDP" asks about two countries. In a query typed in capitals such a code counts
-    as a country only among nothing but measures and countries: "GDP IS" does, "GDP IS GOING UP"
-    does not. A code taken as a word is reported as undecided, unless its side of the comparison
-    names another country and it cannot be part of a list.
+    AT, BE, IN, IS, IT, MY and NO are also English words. Each side of a comparison or list is
+    judged alone. Such a code either restricts the search, in the few forms where it is clearly a
+    country, or is reported as undecided: it is never dropped without a trace.
     """
     capitals = raw_query.isupper()
     clauses: list[list[str]] = [[]]
-    for word in re.findall(r"[A-Za-z0-9]+|[,;/&+%]", _plain(raw_query)):
-        if word in ",;/&+" or word.lower() in _CLAUSE_BREAKS:
+    for word in re.findall(r"[A-Za-z0-9]+|[,;/&+%]|(?<=\s)-(?=\s)", _plain(raw_query)):
+        if word in ",;/&+-" or word.lower() in _CLAUSE_BREAKS:
             clauses.append([])
         else:
             clauses[-1].append(word)
     codes: list[str] = []
     undecided: list[str] = []
     for words in clauses:
-        rest = tokenize(" ".join(w for w in words if not _is_code(w)))
-        keywords_only = all(token in _MEASURE_WORDS or token[0].isdigit() for token in rest)
         for at, word in enumerate(words):
-            if not _is_code(word):
-                continue
-            if _means_country(words, at, keywords_only=keywords_only, capitals=capitals):
-                codes.append(word)
-            elif (
-                word in {"IT", "NO"}
-                or (word != "IN" and any(_is_code(w) for w in words[max(0, at - 1) : at + 2 : 2]))
-                or not _names_country(words)
-            ):
-                undecided.append(word)
+            if _is_code(word):
+                sure = _means_country(words, at, capitals=capitals)
+                (codes if sure else undecided).append(word)
     return codes, [w for w in dict.fromkeys(undecided) if w not in codes]
 
 

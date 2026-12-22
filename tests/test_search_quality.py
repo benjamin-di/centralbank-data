@@ -283,7 +283,7 @@ def test_a_question_in_capitals_is_not_about_iceland(svc: CentralBankService, qu
         ("IT GDP VS DE GDP", {"Italy", "Germany"}),
         ("NO CPI VS US CPI", {"Norway", "United States"}),
         ("AT CPI VS BE CPI", {"Austria", "Belgium"}),
-        ("How does IS GDP compare against DE GDP?", {"Iceland", "Germany"}),
+        ("DE CPI - BE CPI", {"Germany", "Belgium"}),
         ("IT, DE, FR GDP", {"Italy", "Germany", "France"}),
         ("WHAT IS THE INFLATION IN GERMANY AND IT", {"Germany", "Italy"}),
     ],
@@ -326,6 +326,10 @@ def test_a_question_means_the_same_in_capitals(query: str) -> None:
         ("RATES AT RECORD HIGH", "AT"),
         ("WHY IS IT RISING", "IT"),
         ("HOUSE PRICES IN DECEMBER", "IN"),
+        ("INFLATION RATE, IN %", "IN"),
+        ("INFLATION IN 2023 VS IN 2024", "IN"),
+        ("IS IT CPI OR HICP?", "IT"),
+        ("How much IS GDP?", "IS"),
     ],
 )
 def test_a_word_in_capitals_is_not_taken_for_a_country(query: str, word: str) -> None:
@@ -333,8 +337,8 @@ def test_a_word_in_capitals_is_not_taken_for_a_country(query: str, word: str) ->
     assert not countries and word in undecided
 
 
-@pytest.mark.parametrize("first", ["IT", "NO", "AT", "BE", "DE", "FR"])
-@pytest.mark.parametrize("second", ["IT", "NO", "AT", "BE", "DE", "FR"])
+@pytest.mark.parametrize("first", ["IT", "NO", "AT", "BE", "IN", "IS", "MY", "DE"])
+@pytest.mark.parametrize("second", ["IT", "NO", "AT", "BE", "IN", "IS", "MY", "DE"])
 @pytest.mark.parametrize(
     "template",
     [
@@ -345,6 +349,8 @@ def test_a_word_in_capitals_is_not_taken_for_a_country(query: str, word: str) ->
         "{} GDP AGAINST {} GDP",
         "How does {} GDP compare against {} GDP?",
         "CPI DE {} FR {}",
+        "{} GDP - {} GDP",
+        "Compare CPI for BR {} CN {} ZA",
     ],
 )
 def test_no_code_in_a_comparison_disappears(first: str, second: str, template: str) -> None:

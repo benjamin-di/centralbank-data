@@ -8,7 +8,7 @@ All notable changes to `centralbank-data` will be documented in this file.
 - The container image is built and smoke-tested in the release run and published only if it passes.
 
 ### Fixed
-- "IT GDP VS DE GDP" typed in capitals covers both countries, and "WHAT IS GDP?" is no longer read as a question about Iceland.
+- Two-letter codes that are also English words (AT, BE, IN, IS, IT, MY, NO) are used as a country only where that is clear and are otherwise listed in `not_covered`. "WHAT IS GDP?" no longer means Iceland, and "IT GDP VS DE GDP" covers both countries.
 - "Inflation excluding food" and "inflation excluding energy" say that core inflation, which leaves out both, is not exactly what was asked for.
 - A response with an unreadable unit multiplier is refused instead of being read as "no multiplier".
 
