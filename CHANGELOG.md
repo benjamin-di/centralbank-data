@@ -2,6 +2,32 @@
 
 All notable changes to `centralbank-data` will be documented in this file.
 
+## [0.9.0] - 2026-12-22
+
+### Changed
+- A failed batch returns cached copies at once instead of repeating the request for every country, gateway errors are retried once, and slow publishers get longer.
+- Denmark's policy rate is now the certificates of deposit rate. Recent values return at once; full history loads in the background.
+- The Swiss 10-year yield comes from the table that replaced the one the SNB stopped updating in July 2025.
+- The background refresher keeps every indicator country and expired catalog up to date.
+- The container image installs exactly the dependencies in `uv.lock`.
+
+### Added
+- Data age on every result: `latest_period`, `latest_value`, `age_days`, and `freshness` (`current`, `overdue`, or `inactive`). A table its publisher abandoned is no longer presented as today's value.
+- Plain-English search with synonyms, country names, tenors, and currency pairs. Each hit lists the parts of the question it does not cover (`not_covered`), and a question about one country is never answered with another.
+- Indicators `unemployment_rate`, `gdp_yoy`, and `house_prices_yoy`, and more than 400 curated series, including policy rates for 34 economies and inflation for 58.
+- `CentralBankService.get_many()` for batched requests, `cbdata compare --countries` and `--compare-to`, and a daily live check of every curated series.
+
+### Fixed
+- EBA units: capital amounts were labelled as ratios, and ratios as EUR millions or unknown. Data that is already stored is corrected too.
+- A locked cache is no longer mistaken for a damaged one and deleted, and processes can create one together.
+- `select()` returned nothing for BIS, Eurostat, Norges Bank, and the National Bank of Belgium.
+- An unknown bank or metric is an error with suggestions instead of an empty result, and bank names match whatever legal form is typed.
+- An incomplete series key is refused instead of mixing several series.
+
+### Upgrade
+- Action required: none for the server or the CLI. Python callers replace `prefetch_sdmx_unions()` with `get_many()` and expect a `not_found` error for an unknown bank or metric.
+- Rollback: compatible with 0.8.1, which reads the same cache files.
+
 ## [0.8.1] - 2026-12-01
 
 ### Added
