@@ -2,6 +2,34 @@
 
 All notable changes to `centralbank-data` will be documented in this file.
 
+## [0.12.0] - 2026-12-23
+
+### Changed
+
+- The US 10-year yield in comparisons comes from the Federal Reserve.
+- Search matches the number and unit of a tenor together, so 3 years no longer finds a 3-month series, and country names only as a whole, so Niger no longer finds Nigeria.
+- Search keeps core CPI and core PCE apart, the size of an economy and its growth, and a trade deficit and a budget deficit. It reports "not seasonally adjusted" when a series does not offer it.
+- A bare "rate" of a country or its central bank means the policy rate.
+
+### Added
+
+- International Monetary Fund (`imf`): inflation, growth, unemployment, trade and current account balances, government debt and budget balance, foreign exchange reserves, exchange rates and policy rates for countries no other provider here covers, plus GDP in US dollars and per person. Any other IMF series works by its ID. Projections are left out.
+- US Federal Reserve (`fed`): Treasury yields from 1 month to 30 years and the M1 and M2 money stock.
+- US Bureau of Economic Analysis (`bea`): PCE and core PCE inflation, real consumer spending, the saving rate and annualised GDP growth, plus every other national accounts series by its code.
+- `compare_indicators` covers about 150 countries for inflation and 160 for growth and government debt. Annual IMF figures are marked as annual.
+- The command line prints units in words. Its JSON adds `unit_label` and `attributes`, and comparisons add `history` when older values are missing for now.
+
+### Fixed
+
+- A shortened answer no longer replaces newer stored values or leaves an unmarked gap in the history.
+- Asking for dates before a shortened history is an error instead of an empty answer.
+- A comparison of many countries is requested in batches of at most 60, which stay below the size limit.
+
+### Upgrade
+
+- Action required: none.
+- Rollback: compatible with 0.11.0; series from the three new providers are then unknown.
+
 ## [0.11.0] - 2026-12-22
 
 ### Changed
