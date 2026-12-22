@@ -208,8 +208,35 @@ def test_benchmark_names_do_not_match_inside_each_other(svc: CentralBankService)
     assert not [h for h in svc.search("ESTR overnight rate", limit=10) if h.provider == "riksbank"]
 
 
-def test_capitals_are_not_mistaken_for_country_codes(svc: CentralBankService) -> None:
-    assert svc.search("INFLATION IN GERMANY", limit=1)[0].id == HICP.format("DE")
+@pytest.mark.parametrize(
+    ("query", "expected"),
+    [
+        ("INFLATION IN GERMANY", {"DE"}),
+        ("Inflation IN Germany", {"DE"}),
+        ("US CPI", {"US"}),
+        ("UK GDP", set()),
+        ("IT inflation", {"IT"}),
+        ("IT and FR inflation", {"IT", "FR"}),
+        ("Germany\u2019s inflation", {"DE"}),
+        ("Germany's inflation", {"DE"}),
+        ("IS INFLATION RISING IN THE US", {"US"}),
+    ],
+)
+def test_country_codes_capitals_and_possessives(
+    svc: CentralBankService, query: str, expected: set[str]
+) -> None:
+    series = [h for h in svc.search(query, limit=50) if h.kind == "series"]
+    assert {c for h in series for c in countries_in(tokenize(h.title))} == expected
+    assert all("s" not in h.not_covered for h in series)
+
+
+def test_the_ecb_answers_for_members_only_on_monetary_policy(svc: CentralBankService) -> None:
+    """Regression: 'Germany GDP and policy rate' returned euro-area GDP as Germany's."""
+    ids = {h.id for h in svc.search("Germany GDP and policy rate", limit=50)}
+    assert GDP.format("DE") in ids and "ecb:FM:D.U2.EUR.4F.KR.DFR.LEV" in ids
+    assert GDP.format("EA21") not in ids
+    rate = svc.search("Germany GDP and policy rate", limit=50)
+    assert next(h for h in rate if h.id == GDP.format("DE")).not_covered == ("policy rate",)
 
 
 def test_household_energy_is_not_a_house_price(svc: CentralBankService) -> None:

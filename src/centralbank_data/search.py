@@ -325,10 +325,20 @@ def _split_currency_pair(match: re.Match[str]) -> str:
     return match.group(0)
 
 
+_POSSESSIVE_RE = re.compile(r"['\u2018\u2019\u02bc]s\b")
+
+
+def _plain(text: str) -> str:
+    """Drop accents and possessives; any other symbol separates words."""
+    decomposed = unicodedata.normalize("NFKD", _POSSESSIVE_RE.sub("", text))
+    return "".join(
+        c if c.isascii() else "" if unicodedata.combining(c) else " " for c in decomposed
+    )
+
+
 def tokenize(text: str) -> tuple[str, ...]:
     """Lower-case, split 'EURSEK', expand tenors ('10y' -> '10 year') and fold plurals."""
-    plain = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
-    lowered = _CURRENCY_PAIR_RE.sub(_split_currency_pair, plain.lower())
+    lowered = _CURRENCY_PAIR_RE.sub(_split_currency_pair, _plain(text).lower())
     lowered = _TENOR_RE.sub(_expand_tenors, lowered)
     return tuple(_stem(t) for t in _TOKEN_RE.findall(lowered))
 
@@ -342,6 +352,8 @@ class QueryGroup:
     kind: Literal["concept", "country", "word"]
     label: str
     country: str | None = None
+    # Euro-area names, which answer for a member country on monetary policy only.
+    monetary_union: tuple[tuple[str, ...], ...] = ()
 
 
 def _phrases(raw: Iterable[str]) -> tuple[tuple[str, ...], ...]:
@@ -361,10 +373,15 @@ _STEMMED_STOP = frozenset(_stem(t) for t in _STOPWORDS)
 # Longest first, so "south korea" and "guinea bissau" win over their parts.
 _CONCEPT_PHRASES = tuple(
     sorted(
-        ((phrase, meant) for typed, meant in _CONCEPT_TABLE for phrase in typed),
+        (
+            (tokenize(phrase), _phrases(meant), phrase)
+            for typed, meant in _CONCEPTS
+            for phrase in typed
+        ),
         key=lambda item: -len(item[0]),
     )
 )
+_WORDLIKE_CODES = frozenset({"AT", "BE", "IN", "IS", "IT", "MY", "NO"})
 _COUNTRY_PHRASES = tuple(
     sorted(
         ((name, iso) for iso, names in _COUNTRY_TABLE.items() for name in names),
@@ -429,25 +446,25 @@ def parse_query(raw_query: str) -> tuple[QueryGroup, ...]:
         if _find(tokens, phrase) >= 0:
             countries[iso] = _country_group(iso)
 
-    for phrase, meant in _CONCEPT_PHRASES:
+    for phrase, meant, label in _CONCEPT_PHRASES:
         while take(phrase):
             if all(g.alternatives != meant for g in concepts):
-                concepts.append(QueryGroup(meant, 1.5, "concept", " ".join(phrase)))
+                concepts.append(QueryGroup(meant, 1.5, "concept", label))
 
-    # Upper-case ISO-2 codes are countries; lower-case 'it', 'no', 'is' are words, and a query
-    # typed entirely in capitals says nothing either way.
-    if not raw_query.isupper() or len(raw_query.split()) == 1:
-        for word in re.findall(r"\b[A-Z]{2}\b", raw_query):
-            if word in COUNTRIES and take((_stem(word.lower()),)):
-                countries[word] = _country_group(word)
     for name, iso in _COUNTRY_PHRASES:
         while take(name):
             countries.setdefault(iso, _country_group(iso))
+    # Upper-case ISO-2 codes are countries. Those that are also English words ("IN", "IT") count
+    # only in mixed-case text that does not already name a country.
+    words_likely = raw_query.isupper() or bool(countries)
+    for word in re.findall(r"\b[A-Z]{2}\b", _plain(raw_query)):
+        if word not in COUNTRIES or (word in _WORDLIKE_CODES and words_likely):
+            continue
+        if take((_stem(word.lower()),)):
+            countries.setdefault(word, _country_group(word))
 
-    if any(g.alternatives in _POLICY_MEANINGS for g in concepts):
-        for iso in EURO_AREA_MEMBERS & set(countries):
-            own = countries[iso]
-            countries[iso] = replace(own, alternatives=(*own.alternatives, *_COUNTRY_TABLE["EA"]))
+    for iso in EURO_AREA_MEMBERS & set(countries):
+        countries[iso] = replace(countries[iso], monetary_union=_COUNTRY_TABLE["EA"])
 
     groups = [*concepts, *countries.values()]
     typed = {_stem(t): t for t in _TOKEN_RE.findall(raw_query.lower())}
@@ -516,8 +533,13 @@ def score(
     got = topic_got = 0.0
     missing: list[str] = []
     country_found = False
+    is_policy = any(
+        g.alternatives in _POLICY_MEANINGS and _group_quality(g, tokens) > 0 for g in groups
+    )
     for group in groups:
         quality = _group_quality(group, tokens)
+        if quality == 0.0 and is_policy and group.monetary_union:
+            quality = float(any(_find(tokens, name) >= 0 for name in group.monetary_union))
         if quality == 0.0 and group.weight >= 1.0:  # filler such as "rate" is not a gap
             missing.append(group.label)
         if group.kind == "country":

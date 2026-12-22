@@ -9,6 +9,7 @@ import json
 from dataclasses import replace
 from typing import Any
 
+from centralbank_data.cache import PARTIAL_HISTORY
 from centralbank_data.errors import CentralBankError, ErrorCode
 from centralbank_data.models import (
     DatasetInfo,
@@ -21,7 +22,7 @@ from centralbank_data.models import (
     normalize_period,
     sanitize_text,
 )
-from centralbank_data.providers.base import PARTIAL_HISTORY, ProviderConfig
+from centralbank_data.providers.base import ProviderConfig
 from centralbank_data.transport import HttpResponse, Transport
 
 

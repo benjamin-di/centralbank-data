@@ -18,6 +18,8 @@ from centralbank_data.sqlite_support import (
 )
 
 CACHE_SCHEMA_VERSION = 1
+# Attribute marking a series whose publisher could only supply recent observations.
+PARTIAL_HISTORY = "history"
 CATALOG_TTL_SECONDS = 7 * 24 * 3600  # 7 days
 
 TTL_BY_FREQUENCY_SECONDS: dict[str, int] = {
@@ -377,11 +379,32 @@ class CacheStore:
         *,
         last_modified_header: str | None = None,
         etag_header: str | None = None,
+        keep_older: bool = False,
     ) -> None:
-        """Atomically replace a full series (metadata + observations) in one transaction."""
+        """Atomically replace a full series (metadata + observations) in one transaction.
+
+        `keep_older` is for a response that covers only recent dates: stored observations before
+        its first date stay. Deciding that inside the transaction means a full history written
+        by another process a moment ago is kept too.
+        """
+        if keep_older and not series.observations:
+            raise ValueError("a partial series without observations must not be stored")
         conn = self._connect()
         try:
             conn.execute("BEGIN IMMEDIATE")
+            attributes = dict(series.attributes)
+            if keep_older:
+                stored = conn.execute(
+                    "SELECT attributes_json FROM series_meta WHERE series_id = ? AND EXISTS "
+                    "(SELECT 1 FROM observations WHERE series_id = ? AND obs_date < ?)",
+                    (
+                        series.series_id,
+                        series.series_id,
+                        series.observations[0].date.isoformat(),
+                    ),
+                ).fetchone()
+                if stored is not None and PARTIAL_HISTORY not in json.loads(str(stored[0])):
+                    attributes.pop(PARTIAL_HISTORY, None)
             conn.execute(
                 """
                 INSERT INTO series_meta (
@@ -415,10 +438,16 @@ class CacheStore:
                     last_modified_header,
                     etag_header,
                     series.fetched_at,
-                    json.dumps(series.attributes, sort_keys=True),
+                    json.dumps(attributes, sort_keys=True),
                 ),
             )
-            conn.execute("DELETE FROM observations WHERE series_id = ?", (series.series_id,))
+            conn.execute(
+                "DELETE FROM observations WHERE series_id = ? AND obs_date >= ?",
+                (
+                    series.series_id,
+                    series.observations[0].date.isoformat() if keep_older else "",
+                ),
+            )
             conn.executemany(
                 "INSERT INTO observations (series_id, period, obs_date, value, status) "
                 "VALUES (?, ?, ?, ?, ?)",

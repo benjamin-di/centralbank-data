@@ -17,6 +17,7 @@ from fastmcp import FastMCP
 from mcp.types import CallToolResult, TextContent, ToolAnnotations
 from pydantic import Field
 
+from centralbank_data.cache import PARTIAL_HISTORY
 from centralbank_data.errors import CentralBankError, ErrorCode
 from centralbank_data.mcp.schemas import (
     BankHitItem,
@@ -38,7 +39,6 @@ from centralbank_data.mcp.schemas import (
     SeriesResultItem,
 )
 from centralbank_data.models import SeriesData
-from centralbank_data.providers.base import PARTIAL_HISTORY
 from centralbank_data.service import CentralBankService
 from centralbank_data.telemetry import (
     CallMetrics,

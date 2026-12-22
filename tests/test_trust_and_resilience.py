@@ -9,6 +9,7 @@ import json
 import sqlite3
 import subprocess
 import sys
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -397,6 +398,10 @@ def test_oversized_series_is_fetched_without_row_notes(tmp_path: Path) -> None:
                 content=b"FREQ,REF_AREA,TIME_PERIOD,OBS_VALUE\nD,JP,2026-12-15,1.25\n",
                 request=request,
             )
+        if "lastNObservations=1" in seen[-1]:
+            row = b"FREQ,REF_AREA,UNIT_MEASURE,UNIT_MULT,TIME_PERIOD,OBS_VALUE\n"
+            row += b"D,JP,368,0,2026-12-15,1.25\n"
+            return httpx.Response(200, content=row, request=request)
         return httpx.Response(200, content=b"x" * 5000, request=request)
 
     transport = Transport(
@@ -409,7 +414,7 @@ def test_oversized_series_is_fetched_without_row_notes(tmp_path: Path) -> None:
     )
     series = svc.get_series("bis:WS_CBPOL:D.JP")
     assert (series.latest_value, series.unit) == (1.25, "Per cent per year")
-    assert len(seen) == 2
+    assert len(seen) == 3  # full, unit description, values only
 
 
 DK_POLICY = "nationalbanken:DNRENTD:INSTRUMENT=OIBNAA,LAND=DK,OPGOER=E"
@@ -471,6 +476,10 @@ def test_oversized_batch_is_repeated_as_one_batch(tmp_path: Path) -> None:
 
     def handler(request: httpx.Request) -> httpx.Response:
         calls.append(str(request.url))
+        if "lastNObservations=1" in calls[-1]:
+            head = b"FREQ,REF_AREA,UNIT_MEASURE,UNIT_MULT,TIME_PERIOD,OBS_VALUE\n"
+            rows = b"D,JP,368,0,2026-12-15,1.25\nD,US,368,0,2026-12-15,4.125\n"
+            return httpx.Response(200, content=head + rows, request=request)
         if "detail=dataonly" not in calls[-1]:
             return httpx.Response(200, content=b"x" * 5000, request=request)
         rows = b"FREQ,REF_AREA,TIME_PERIOD,OBS_VALUE\nD,JP,2026-12-15,1.25\nD,US,2026-12-15,4.125\n"
@@ -484,7 +493,38 @@ def test_oversized_batch_is_repeated_as_one_batch(tmp_path: Path) -> None:
     svc = CentralBankService(cache_dir=tmp_path, enabled_providers=["bis"], transport=transport)
     out = svc.get_many(["bis:WS_CBPOL:D.JP", "bis:WS_CBPOL:D.US"])
     assert [r.latest_value for r in out.values() if isinstance(r, SeriesData)] == [1.25, 4.125]
-    assert len(calls) == 2
+    assert len(calls) == 3 and all("JP+US" in c or "JP%2BUS" in c for c in calls)
+
+
+def test_oversized_response_keeps_the_scale_of_its_values(tmp_path: Path) -> None:
+    """Regression: without row notes BIS also drops UNIT_MULT, so USD 123 bn became USD 123."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        query, key = str(request.url.query, "ascii"), request.url.path.rsplit("/", 1)[-1]
+        areas = key.split(".")[1].split("+")
+        if "detail=dataonly" in query:
+            head = "FREQ,BORROWERS_CTY,TIME_PERIOD,OBS_VALUE\n"
+            rows = [f"Q,{a},2026-Q{n},{n}23\n" for a in areas for n in (1, 2)]
+        elif "lastNObservations=1" in query:
+            head = "FREQ,BORROWERS_CTY,UNIT_MEASURE,UNIT_MULT,TITLE,TIME_PERIOD,OBS_VALUE\n"
+            rows = [f"Q,{a},USD,9,Credit to {a},2026-Q2,223\n" for a in areas]
+        else:
+            return httpx.Response(200, content=b"x" * 5000, request=request)
+        return httpx.Response(200, content=(head + "".join(rows)).encode(), request=request)
+
+    transport = Transport(
+        min_interval_seconds=0.0,
+        max_response_bytes=1000,
+        client=httpx.Client(transport=httpx.MockTransport(handler)),
+    )
+    svc = CentralBankService(cache_dir=tmp_path, enabled_providers=["bis"], transport=transport)
+    batch = svc.get_many(["bis:WS_TC:Q.DE", "bis:WS_TC:Q.FR"])
+    single = svc.get_series("bis:WS_TC:Q.IT")
+    for series in (*batch.values(), single):
+        assert isinstance(series, SeriesData)
+        assert (series.unit_multiplier, series.unit) == (9, "USD")
+        assert series.title.startswith("Credit to")
+        assert [o.value for o in series.observations] == [123.0, 223.0]
 
 
 def test_incomplete_key_is_refused_even_when_periods_do_not_overlap(tmp_path: Path) -> None:
@@ -509,6 +549,40 @@ def test_incomplete_key_is_refused_even_when_periods_do_not_overlap(tmp_path: Pa
     assert len(both) == 2
     with pytest.raises(CentralBankError):
         svc.select("bis", "WS_SPP", "all", last_n=1)
+
+
+def test_empty_or_racing_danish_refresh_never_erases_history(tmp_path: Path) -> None:
+    clock = [NOW]
+    windows: list[str] = []
+    empty = [False]
+    normal = _danish_handler(windows, [False])
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if empty[0]:
+            return httpx.Response(
+                200, content=b"INSTRUMENT;LAND;OPGOER;TID;INDHOLD\n", request=request
+            )
+        response: httpx.Response = normal(request)
+        return response
+
+    svc = _service(tmp_path, handler, ["nationalbanken"], clock=lambda: clock[0])
+    svc.get_series(DK_POLICY)
+    recent = svc._cache.get_series(DK_POLICY)
+    assert recent is not None
+
+    # The background refresher stores full history after an interactive call has read the cache
+    older = Observation("1999-01-13", DAY(1999, 1, 13), 3.75)
+    full = replace(recent[0], observations=(older, *recent[0].observations), attributes={})
+    svc._cache.put_series(full)
+    svc._cache.put_series(recent[0], keep_older=True)
+    kept = svc.get_series(DK_POLICY)
+    assert [o.value for o in kept.observations] == [3.75, 2.35]
+    assert "history" not in kept.attributes
+
+    empty[0] = True
+    clock[0] += datetime.timedelta(hours=12)
+    after = svc.get_series(DK_POLICY)
+    assert after.stale and [o.value for o in after.observations] == [3.75, 2.35]
 
 
 def test_native_frequencies_are_recognised_without_a_curated_entry() -> None:

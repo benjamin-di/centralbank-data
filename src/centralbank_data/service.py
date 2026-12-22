@@ -9,7 +9,7 @@ from contextlib import nullcontext
 from dataclasses import replace
 from pathlib import Path
 
-from centralbank_data.cache import CacheStore
+from centralbank_data.cache import PARTIAL_HISTORY, CacheStore
 from centralbank_data.errors import CentralBankError, ErrorCode
 from centralbank_data.freshness import classify_freshness, default_max_age_days
 from centralbank_data.indicators import (
@@ -30,7 +30,7 @@ from centralbank_data.models import (
     SeriesID,
     parse_iso_date,
 )
-from centralbank_data.providers.base import PARTIAL_HISTORY, Provider
+from centralbank_data.providers.base import Provider
 from centralbank_data.providers.registry import build_providers
 from centralbank_data.search import countries_in, fts_expression, parse_query, score, tokenize
 from centralbank_data.supervisory.service import SupervisoryService
@@ -529,20 +529,19 @@ class CentralBankService:
     ) -> SeriesData:
         """Stamp and cache a full series; a shortened one only updates what it covers."""
         stamped = self._stamp(fetched)
-        if stamped.attributes.get(PARTIAL_HISTORY) and stamped.observations:
-            cached = self._cache.get_series(stamped.series_id)
-            first = stamped.observations[0].date
-            older = [o for o in cached[0].observations if o.date < first] if cached else []
-            if cached is not None and older:
-                attributes = dict(stamped.attributes)
-                if PARTIAL_HISTORY not in cached[0].attributes:
-                    del attributes[PARTIAL_HISTORY]
-                stamped = replace(
-                    stamped,
-                    observations=(*older, *stamped.observations),
-                    attributes=attributes,
-                )
-        self._cache.put_series(stamped, last_modified_header=last_modified, etag_header=etag)
+        partial = PARTIAL_HISTORY in stamped.attributes
+        if partial and not stamped.observations:
+            raise CentralBankError(
+                ErrorCode.PROVIDER_UNAVAILABLE,
+                f"Upstream returned no recent observations for {stamped.series_id}.",
+            )
+        self._cache.put_series(
+            stamped, last_modified_header=last_modified, etag_header=etag, keep_older=partial
+        )
+        if partial:
+            merged = self._cache.get_series(stamped.series_id)
+            if merged is not None:
+                return self._assess(merged[0])
         return stamped
 
     def get_many(

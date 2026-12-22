@@ -691,25 +691,48 @@ class SdmxEngine:
                 f"Upstream {self._config.key!r} returned HTTP {status_code} for {target}.",
             )
 
-    def _get_full_series(self, url: str, headers: dict[str, str]) -> HttpResponse:
-        """Request complete history, dropping row notes when they exceed the byte cap."""
+    def _get_full_series(
+        self, url: str, headers: dict[str, str]
+    ) -> tuple[HttpResponse, str | None]:
+        """Request complete history; return `(response, metadata CSV if it was cut down)`.
 
-        def _get(params: dict[str, str]) -> HttpResponse:
+        Long attribute text repeated on every row can exceed the byte cap. The cut-down form
+        drops every attribute, including the unit and its multiplier, so those are read from one
+        complete row per series. Without them USD 123 billion would be reported as USD 123.
+        """
+
+        def _get(extra: dict[str, str]) -> HttpResponse:
             return self._transport.get(
                 url,
                 provider=self._config.key,
                 allowed_hosts=self._config.allowed_hosts,
                 headers=headers,
-                params=params,
+                params={**self._config.data_format_params, **extra},
             )
 
         try:
-            return _get(dict(self._config.data_format_params))
+            return _get({}), None
         except CentralBankError as exc:
             if exc.code != ErrorCode.RESPONSE_TOO_LARGE or not self._config.compact_params:
                 raise
-        # Long attribute text repeated on every row can exceed the cap; the values cannot.
-        return _get({**self._config.data_format_params, **self._config.compact_params})
+        described = _get({"lastNObservations": "1"})
+        self._handle_data_status(described.status_code, url)
+        return _get(self._config.compact_params), described.text()
+
+    def _restore_metadata(self, series: SeriesData, described: SeriesData | None) -> SeriesData:
+        """Copy unit, multiplier and title onto a cut-down series, or refuse to return it."""
+        if described is None:
+            raise CentralBankError(
+                ErrorCode.PROVIDER_UNAVAILABLE,
+                f"Upstream {self._config.key!r} did not describe the unit of {series.series_id}.",
+            )
+        return replace(
+            series,
+            title=described.title,
+            unit=described.unit,
+            unit_multiplier=described.unit_multiplier,
+            attributes={**described.attributes, "omitted": "per-observation status"},
+        )
 
     def fetch_series(
         self,
@@ -729,7 +752,7 @@ class SdmxEngine:
         if etag:
             headers["If-None-Match"] = etag
 
-        resp = self._get_full_series(url, headers)
+        resp, metadata = self._get_full_series(url, headers)
         if resp.status_code == 304:
             return (
                 None,
@@ -746,20 +769,26 @@ class SdmxEngine:
             key=series_id.key,
         )
         curated_title = self._seed_titles.get(f"{series_id.dataset}:{series_id.key}")
-        parsed = parse_sdmx_csv(
-            resp.text(),
-            config=self._config,
-            dataset=series_id.dataset,
-            expected_key=series_id.key,
-            source_url=source_url,
-            last_updated=last_mod,
-            fetched_at=fetched_at,
-            curated_title=curated_title,
-        )
+
+        def _parse(csv_text: str) -> list[SeriesData]:
+            return parse_sdmx_csv(
+                csv_text,
+                config=self._config,
+                dataset=series_id.dataset,
+                expected_key=series_id.key,
+                source_url=source_url,
+                last_updated=last_mod,
+                fetched_at=fetched_at,
+                curated_title=curated_title,
+            )
+
+        parsed = _parse(resp.text())
         if not parsed:
             raise CentralBankError(
                 ErrorCode.NOT_FOUND, f"No observations returned for {series_id}."
             )
+        if metadata is not None:
+            parsed = [self._restore_metadata(parsed[0], next(iter(_parse(metadata)), None))]
         return self._with_curated_unit(parsed[0]), last_mod, resp_etag
 
     def _with_curated_unit(self, series: SeriesData) -> SeriesData:
@@ -777,22 +806,29 @@ class SdmxEngine:
         """Fetch multiple exact series sharing a single-dimension '+' union in one HTTP call."""
         path = self._config.data_path_template.format(dataset=dataset, key=union_key)
         url = f"{self._config.base_url.rstrip('/')}/{path.lstrip('/')}"
-        resp = self._get_full_series(url, dict(self._config.headers))
+        resp, metadata = self._get_full_series(url, dict(self._config.headers))
         self._handle_data_status(resp.status_code, f"{self._config.key}:{dataset}:{union_key}")
         last_mod = resp.headers.get("last-modified")
         resp_etag = resp.headers.get("etag")
         fetched_at = datetime.datetime.now(datetime.UTC).isoformat()
-        parsed = parse_sdmx_csv(
-            resp.text(),
-            config=self._config,
-            dataset=dataset,
-            expected_key=None,
-            source_url="",
-            last_updated=last_mod,
-            fetched_at=fetched_at,
-            curated_title=None,
-            key_dimensions=union_key.count(".") + 1,
-        )
+
+        def _parse(csv_text: str) -> list[SeriesData]:
+            return parse_sdmx_csv(
+                csv_text,
+                config=self._config,
+                dataset=dataset,
+                expected_key=None,
+                source_url="",
+                last_updated=last_mod,
+                fetched_at=fetched_at,
+                curated_title=None,
+                key_dimensions=union_key.count(".") + 1,
+            )
+
+        parsed = _parse(resp.text())
+        if metadata is not None:
+            described = {item.key: item for item in _parse(metadata)}
+            parsed = [self._restore_metadata(item, described.get(item.key)) for item in parsed]
         by_key: dict[str, SeriesData] = {}
         for item in parsed:
             src_url = self._config.source_url(dataset=dataset, key=item.key)
