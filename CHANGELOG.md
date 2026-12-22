@@ -2,6 +2,15 @@
 
 All notable changes to `centralbank-data` will be documented in this file.
 
+## [0.9.1] - 2026-12-22
+
+### Changed
+- The container image is built and smoke-tested in the release run and published only if it passes.
+
+### Upgrade
+- Action required: none.
+- Rollback: compatible with 0.9.0 and 0.8.1.
+
 ## [0.9.0] - 2026-12-22
 
 ### Changed
