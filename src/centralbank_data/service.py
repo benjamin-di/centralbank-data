@@ -134,6 +134,8 @@ def _dataset_hit(ds: DatasetInfo) -> SearchHit:
     )
 
 
+# Codes in everyday or EU use for countries that ISO 3166 lists under another code.
+_COUNTRY_CODE_ALIASES = {"UK": "GB", "EL": "GR"}
 # (latest, value at as_of, value at compare_to, fetched_at, stale)
 _Points = tuple[Observation | None, Observation | None, Observation | None, str, bool]
 
@@ -771,6 +773,7 @@ class CentralBankService:
             parse_iso_date(compare_to, field_name="compare_to") if compare_to is not None else None
         )
         wanted = {p.strip().lower() for p in providers} if providers is not None else None
+        requested: tuple[str, ...] = ()
         if countries is None:
             selected = [
                 member
@@ -780,8 +783,14 @@ class CentralBankService:
                 and member.provider in self._providers
             ]
         else:
-            norm_countries = {c.strip().upper() for c in countries if c.strip()}
-            include_all = "ALL" in norm_countries or "*" in norm_countries
+            codes = [c.strip().upper() for c in countries if c.strip()]
+            norm_countries = {_COUNTRY_CODE_ALIASES.get(c, c) for c in codes}
+            include_all = bool({"ALL", "*"} & norm_countries)
+            requested = tuple(
+                dict.fromkeys(
+                    _COUNTRY_CODE_ALIASES.get(c, c) for c in codes if c not in {"ALL", "*"}
+                )
+            )
             selected = [
                 member
                 for member in ind_def.members
@@ -844,6 +853,10 @@ class CentralBankService:
             compare_to=compare_to_dt.isoformat() if compare_to_dt is not None else None,
             step_fill=ind_def.step_fill,
             entries=tuple(entries),
+            not_covered=(
+                *(c for c in requested if c not in {m.country.upper() for m in selected}),
+                *sorted((wanted or set()) - {m.provider for m in selected}),
+            ),
         )
 
     @staticmethod

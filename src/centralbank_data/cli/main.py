@@ -356,6 +356,7 @@ def main(argv: Sequence[str] | None = None, *, service: CentralBankService | Non
                             "as_of": cmp.as_of,
                             "compare_to": cmp.compare_to,
                             "step_fill": cmp.step_fill,
+                            "not_covered": list(cmp.not_covered),
                             "entries": [
                                 {
                                     "provider": e.provider,
@@ -403,6 +404,8 @@ def main(argv: Sequence[str] | None = None, *, service: CentralBankService | Non
                         sys.stdout.write(
                             f"  {e.country or '--':2s}  {e.provider:14s}  ERROR: {e.error}\n"
                         )
+                if cmp.not_covered:
+                    sys.stdout.write(f"No series for: {', '.join(cmp.not_covered)}\n")
             return 0
 
         if args.command == "banks":

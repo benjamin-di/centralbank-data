@@ -147,6 +147,7 @@ class CompareIndicatorsOutput(OpenModel):
     compare_to: str | None = None
     step_fill: bool
     entries: list[CompareEntryItem]
+    not_covered: list[str] | None = None
 
 
 class BankHitItem(OpenModel):

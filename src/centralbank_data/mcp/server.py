@@ -608,7 +608,7 @@ def create_mcp_server(
             Field(description="Bypass cache TTL and revalidate upstream."),
         ] = False,
     ) -> CallToolResult:
-        """Compare one canonical macro indicator across multiple European & UK central banks."""
+        """Compare one macro indicator across countries; `not_covered` lists requested ones without data."""
         t0 = time.monotonic()
         metrics, m_tok = start_call_metrics()
         try:
@@ -653,6 +653,7 @@ def create_mcp_server(
                 compare_to=cmp.compare_to,
                 step_fill=cmp.step_fill,
                 entries=entry_items,
+                not_covered=list(cmp.not_covered) or None,
             )
             header = f"{cmp.name} ({cmp.indicator}, unit={cmp.unit}, as_of={cmp.as_of}"
             if cmp.compare_to:
@@ -686,6 +687,8 @@ def create_mcp_server(
                 else:
                     err_c = e.error.get("code", "error") if e.error else "error"
                     lines.append(f"- {label}: ERROR ({err_c})")
+            if cmp.not_covered:
+                lines.append(f"No series for: {', '.join(cmp.not_covered)}")
             return _finish_ok("cb_compare_indicators", t0, metrics, "\n".join(lines), out)
         except CentralBankError as exc:
             return _finish_error("cb_compare_indicators", t0, metrics, exc)

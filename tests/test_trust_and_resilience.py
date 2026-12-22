@@ -19,6 +19,7 @@ from fastmcp import Client
 
 from centralbank_data import __version__
 from centralbank_data.cache import CacheStore
+from centralbank_data.cli.main import main
 from centralbank_data.errors import CentralBankError, ErrorCode
 from centralbank_data.freshness import classify_freshness, default_max_age_days
 from centralbank_data.indicators import CANONICAL_INDICATORS
@@ -494,6 +495,38 @@ def test_oversized_batch_is_repeated_as_one_batch(tmp_path: Path) -> None:
     out = svc.get_many(["bis:WS_CBPOL:D.JP", "bis:WS_CBPOL:D.US"])
     assert [r.latest_value for r in out.values() if isinstance(r, SeriesData)] == [1.25, 4.125]
     assert len(calls) == 3 and all("JP+US" in c or "JP%2BUS" in c for c in calls)
+
+
+def test_a_comparison_names_the_countries_it_has_no_data_for(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Regression: asked for DE, FR and GB unemployment, the UK was missing without a word."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = _csv("une_rt_m.M.SA.TOTAL.PC_ACT.T.DE", [("2026-10", "4.1")])
+        return httpx.Response(200, content=body, request=request)
+
+    svc = _service(tmp_path, handler, ["ecb", "estat"])
+    ask = {"indicator": "unemployment_rate", "countries": ["DE", "uk", "GB", "XX"]}
+    assert svc.compare_indicators("unemployment_rate", countries=ask["countries"]).not_covered == (
+        "GB",
+        "XX",
+    )
+    by_provider = svc.compare_indicators(
+        "unemployment_rate", countries=["DE"], providers=["estat", "ecb", "typo"]
+    )
+    assert by_provider.not_covered == ("ecb", "typo")
+    assert svc.compare_indicators("unemployment_rate", countries=["ALL"]).not_covered == ()
+
+    async def over_mcp() -> Any:
+        async with Client(create_mcp_server(service=svc)) as client:
+            return await client.call_tool("cb_compare_indicators", ask)
+
+    result = asyncio.run(over_mcp())
+    assert result.structured_content["not_covered"] == ["GB", "XX"]
+    assert "No series for: GB, XX" in result.content[0].text
+    assert main(["compare", "unemployment_rate", "--countries", "DE,GB"], service=svc) == 0
+    assert "No series for: GB" in capsys.readouterr().out
 
 
 def test_oversized_response_keeps_the_scale_of_its_values(tmp_path: Path) -> None:

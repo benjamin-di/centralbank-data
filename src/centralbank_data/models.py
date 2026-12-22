@@ -355,7 +355,11 @@ class IndicatorComparisonEntry:
 
 @dataclass(frozen=True, slots=True)
 class IndicatorComparison:
-    """Aligned cross-bank comparison for one canonical macro indicator."""
+    """Aligned cross-bank comparison for one canonical macro indicator.
+
+    `not_covered` lists the requested countries and providers without a series, so an absent
+    one is never mistaken for one that was not asked for.
+    """
 
     indicator: str
     name: str
@@ -365,3 +369,4 @@ class IndicatorComparison:
     step_fill: bool
     entries: tuple[IndicatorComparisonEntry, ...]
     compare_to: str | None = None
+    not_covered: tuple[str, ...] = ()
