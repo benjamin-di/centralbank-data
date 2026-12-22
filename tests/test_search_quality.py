@@ -211,6 +211,57 @@ def test_parts_of_a_question_without_an_answer_are_reported(svc: CentralBankServ
     assert pair[HICP.format("DE")] == ("France",) and pair[HICP.format("FR")] == ("Germany",)
 
 
+@pytest.mark.parametrize(
+    ("query", "gap"),
+    [
+        ("German CPI MoM", "mom"),
+        ("Germany month on month inflation", "month on month"),
+        ("Germany GDP QoQ", "qoq"),
+        ("Germany real house prices", "real"),
+        ("Germany house price index", "index"),
+        ("UK inflation target", "target"),
+        ("Germany unemployment forecast", "forecast"),
+        ("Germany 5 year yield", "5"),
+        ("food inflation France", "food"),
+        ("energy inflation Germany", "energy"),
+        ("Germany monthly inflation", "monthly"),
+        ("euro area GDP quarterly growth", "quarterly"),
+        ("EUR/USD monthly average", "monthly"),
+        ("total number of unemployed Germany", "number of"),
+        ("youth unemployment Germany", "youth"),
+    ],
+)
+def test_a_word_that_changes_the_measure_is_matched_or_reported(
+    svc: CentralBankService, query: str, gap: str
+) -> None:
+    """Regression: these returned annual, nominal or observed values as a complete answer."""
+    series = [h for h in svc.search(query, limit=10) if h.kind == "series"]
+    assert series and gap in series[0].not_covered, series[:1]
+
+
+def test_matching_qualifiers_are_not_reported(svc: CentralBankService) -> None:
+    for query in ("Germany real GDP YoY", "Germany nominal house prices", "German CPI YoY"):
+        assert svc.search(query, limit=1)[0].not_covered == (), query
+
+
+def test_two_measures_both_appear(svc: CentralBankService) -> None:
+    gaps = {h.id: h.not_covered for h in svc.search("US inflation and interest rate", limit=10)}
+    assert gaps["bis:WS_LONG_CPI:M.US.771"] == ("interest rate",)
+    assert gaps["bis:WS_CBPOL:D.US"] == ("inflation",)
+
+
+def test_core_inflation_can_be_asked_for_by_what_it_excludes(svc: CentralBankService) -> None:
+    for query in ("France inflation excluding energy and food", "France core inflation"):
+        top = svc.search(query, limit=1)[0]
+        assert "XEF000" in top.id, query
+
+
+def test_narrow_and_broad_money_are_different_things(svc: CentralBankService) -> None:
+    assert "M3" in svc.search("euro area broad money", limit=1)[0].title
+    assert "M1" in svc.search("euro area narrow money", limit=1)[0].title
+    assert not [h for h in svc.search("Swiss narrow money", limit=10) if h.kind == "series"]
+
+
 def test_property_prices_are_never_answered_with_consumer_prices(svc: CentralBankService) -> None:
     """Regression: a tuned synonym turned Japanese property prices into consumer inflation."""
     for hit in svc.search("property price growth in Japan", limit=10):
@@ -247,6 +298,11 @@ def test_benchmark_names_do_not_match_inside_each_other(svc: CentralBankService)
         ("Germany\u2019s inflation", {"DE"}),
         ("Germany's inflation", {"DE"}),
         ("IS INFLATION RISING IN THE US", {"US"}),
+        ("IT GDP", {"IT"}),
+        ("Germany and IT inflation", {"DE", "IT"}),
+        ("NO inflation", {"NO"}),
+        ("3m ROBOR", {"RO"}),
+        ("3-month STIBOR", set()),
     ],
 )
 def test_country_codes_capitals_and_possessives(

@@ -527,6 +527,40 @@ def test_oversized_response_keeps_the_scale_of_its_values(tmp_path: Path) -> Non
         assert [o.value for o in series.observations] == [123.0, 223.0]
 
 
+@pytest.mark.parametrize(
+    "described",
+    [
+        "Q,DE,USD,,Credit,2026-Q2,223\n",  # blank multiplier
+        "Q,FR,USD,3,Credit,2026-Q2,223\n",  # another series
+        "",
+    ],
+)
+def test_oversized_response_without_a_proven_scale_is_refused(
+    tmp_path: Path, described: str
+) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        query = str(request.url.query, "ascii")
+        if "detail=dataonly" in query:
+            body = "FREQ,BORROWERS_CTY,TIME_PERIOD,OBS_VALUE\nQ,DE,2026-Q2,223\n"
+        elif "lastNObservations=1" in query:
+            head = "FREQ,BORROWERS_CTY,UNIT_MEASURE,UNIT_MULT,TITLE,TIME_PERIOD,OBS_VALUE\n"
+            body = head + described if described else ""
+        else:
+            body = "x" * 5000
+        return httpx.Response(200, content=body.encode(), request=request)
+
+    transport = Transport(
+        min_interval_seconds=0.0,
+        max_response_bytes=1000,
+        client=httpx.Client(transport=httpx.MockTransport(handler)),
+    )
+    svc = CentralBankService(cache_dir=tmp_path, enabled_providers=["bis"], transport=transport)
+    with pytest.raises(CentralBankError) as err:
+        svc.get_series("bis:WS_TC:Q.DE")
+    assert err.value.code == ErrorCode.PROVIDER_UNAVAILABLE
+    assert svc._cache.get_series("bis:WS_TC:Q.DE") is None
+
+
 def test_incomplete_key_is_refused_even_when_periods_do_not_overlap(tmp_path: Path) -> None:
     bis = (
         b"FREQ,REF_AREA,VALUE,UNIT_MEASURE,TIME_PERIOD,OBS_VALUE\n"

@@ -139,16 +139,16 @@ _STOPWORDS = frozenset(
         "growing",
         "increase",
         "increasing",
-        "level",
-        "mom",
+        "",
+        "",
         "move",
         "moving",
-        "number",
-        "numbers",
+        "",
+        "",
         "percent",
         "percentage",
         "pct",
-        "qoq",
+        "",
         "rise",
         "rising",
         "series",
@@ -159,7 +159,7 @@ _STOPWORDS = frozenset(
         "stats",
         "terms",
         "trend",
-        "yoy",
+        "",
         "current",
         "currently",
         "latest",
@@ -170,31 +170,13 @@ _STOPWORDS = frozenset(
         "today",
         "benchmark",
         "headline",
-        "real",
-        "target",
+        "",
+        "",
     ]
 )
 # Words that appear in most titles and therefore say little about relevance.
 _WEAK_TOKENS = frozenset(
-    [
-        "rate",
-        "year",
-        "month",
-        "index",
-        "total",
-        "bank",
-        "banks",
-        "banking",
-        "sector",
-        "level",
-        "annual",
-        "monthly",
-        "quarterly",
-        "daily",
-        "average",
-        "official",
-        "national",
-    ]
+    ["rate", "year", "month", "total", "bank", "banks", "banking", "sector", "official", "national"]
 )
 
 # Each entry: phrases people type -> phrases that satisfy them in a title or keyword list.
@@ -222,6 +204,10 @@ _CONCEPTS: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
             "core cpi",
             "core hicp",
             "underlying inflation",
+            "inflation excluding energy",
+            "inflation excluding food",
+            "inflation ex food",
+            "inflation ex energy",
         ),
         ("core inflation", "excluding energy"),
     ),
@@ -250,6 +236,8 @@ _CONCEPTS: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
             "key policy rate",
             "official bank rate",
             "official cash rate",
+            "fed funds target rate",
+            "target rate",
             "bank rate",
             "base rate",
             "cash rate",
@@ -336,9 +324,12 @@ _CONCEPTS: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
     ),
     (("estr", "ester"), ("str", "short term rate")),
     (("foreign exchange", "exchange rate", "fx rate", "forex", "fx"), ("exchange rate",)),
+    (("money supply",), ("money supply", "broad money", "narrow money")),
+    (("broad money",), ("broad money",)),
+    (("narrow money",), ("narrow money",)),
     (
-        ("money supply", "broad money", "narrow money"),
-        ("broad money", "money supply", "narrow money"),
+        ("interbank interest rate", "interbank lending rate", "interbank rate", "interbank"),
+        ("interbank rate",),
     ),
     (
         ("non performing loan ratio", "non performing loan", "npl ratio", "npl"),
@@ -401,6 +392,31 @@ def _expand_tenors(match: re.Match[str]) -> str:
     return f"{match.group(1)} {unit}"
 
 
+# Words that change what is measured. They never decide whether a series matches, but one that the
+# series does not carry is always reported: a nominal price is no answer to a "real" one.
+_QUALIFIERS: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
+    (
+        ("year on year", "year over year", "annual change", "yoy"),
+        ("yoy", "annual rate", "annual growth"),
+    ),
+    (("month on month", "month over month", "monthly change", "mom"), ("mom", "month on month")),
+    (
+        ("quarter on quarter", "quarter over quarter", "quarterly change", "qoq"),
+        ("qoq", "quarter on quarter"),
+    ),
+    (("in real terms", "real terms", "inflation adjusted", "real"), ("real",)),
+    (("nominal",), ("nominal",)),
+    (("annual", "yearly"), ("annual", "yoy")),
+    (("quarterly",), ("quarterly",)),
+    (("monthly",), ("monthly",)),
+    (("weekly",), ("weekly",)),
+    (("daily",), ("daily",)),
+    (("average",), ("average",)),
+    (("number of", "numbers of", "number"), ("number",)),
+    (("index",), ("index",)),
+    (("level",), ("level",)),
+)
+
 _CURRENCY_CODES = frozenset(
     phrase for typed, meant in _CONCEPTS for phrase in typed if (phrase,) == meant
 ) | {"usd", "eur", "gbp"}
@@ -438,7 +454,7 @@ class QueryGroup:
 
     alternatives: tuple[tuple[str, ...], ...]
     weight: float
-    kind: Literal["concept", "country", "word"]
+    kind: Literal["concept", "country", "qualifier", "word"]
     label: str
     country: str | None = None
     # Euro-area names, which answer for a member country on monetary policy only.
@@ -460,15 +476,26 @@ _STEMMED_WEAK = frozenset(_stem(t) for t in _WEAK_TOKENS)
 _STEMMED_STOP = frozenset(_stem(t) for t in _STOPWORDS)
 
 # Longest first, so "south korea" and "guinea bissau" win over their parts.
-_CONCEPT_PHRASES = tuple(
-    sorted(
-        (
-            (tokenize(phrase), _phrases(meant), phrase)
-            for typed, meant in _CONCEPTS
-            for phrase in typed
-        ),
-        key=lambda item: -len(item[0]),
+
+
+def _phrase_table(
+    entries: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...],
+) -> tuple[tuple[tuple[str, ...], tuple[tuple[str, ...], ...], str], ...]:
+    """Flatten a synonym table to `(typed tokens, meanings, label)`, longest phrase first."""
+    return tuple(
+        sorted(
+            ((tokenize(p), _phrases(meant), p) for typed, meant in entries for p in typed),
+            key=lambda item: -len(item[0]),
+        )
     )
+
+
+_CONCEPT_PHRASES = _phrase_table(_CONCEPTS)
+_QUALIFIER_PHRASES = _phrase_table(_QUALIFIERS)
+_OTHER_RATES = frozenset(
+    meant
+    for phrase, meant, label in _CONCEPT_PHRASES
+    if label in {"mortgage", "mortgage rate", "yield", "overnight", "deposit rate", "interbank"}
 )
 _WORDLIKE_CODES = frozenset({"AT", "BE", "IN", "IS", "IT", "MY", "NO"})
 _COUNTRY_PHRASES = tuple(
@@ -495,6 +522,15 @@ _IMPLIED_COUNTRY: tuple[tuple[tuple[str, ...], str], ...] = (
     (("pribor",), "CZ"),
     (("wibor",), "PL"),
     (("bubor",), "HU"),
+    (("robor",), "RO"),
+    (("stibor",), "SE"),
+    (("nibor",), "NO"),
+    (("cibor",), "DK"),
+    (("polstr",), "PL"),
+    (("tibor",), "JP"),
+    (("tona",), "JP"),
+    (("sofr",), "US"),
+    (("corra",), "CA"),
 )
 
 
@@ -509,6 +545,31 @@ def _find(tokens: Sequence[str | None], phrase: tuple[str, ...]) -> int:
 def _country_group(iso: str) -> QueryGroup:
     names = COUNTRIES.get(iso) or UNCURATED_COUNTRIES[iso]
     return QueryGroup(_COUNTRY_TABLE[iso], 1.5, "country", names[0], iso)
+
+
+_CONNECTORS = frozenset({"and", "or", "vs", "versus", "with", "to"})
+
+
+def _country_codes(raw_query: str) -> list[str]:
+    """Return upper-case ISO-2 codes meant as countries.
+
+    "IT", "IN" or "NO" may also be words. They count as words inside a sentence typed in
+    capitals, and "IN"/"AT" also in the middle of a phrase ("Inflation IN Germany"), unless a
+    connector shows a list of countries ("Germany and IT").
+    """
+    words = re.findall(r"[A-Za-z0-9]+", _plain(raw_query))
+    shouting = raw_query.isupper() and len(words) > 3
+    codes: list[str] = []
+    for at, word in enumerate(words):
+        if len(word) != 2 or not word.isupper() or word not in COUNTRIES:
+            continue
+        if word in _WORDLIKE_CODES:
+            neighbours = {w.lower() for w in words[max(0, at - 1) : at + 2]}
+            in_phrase = word in {"IN", "AT"} and 0 < at < len(words) - 1
+            if not neighbours & _CONNECTORS and (shouting or in_phrase):
+                continue
+        codes.append(word)
+    return codes
 
 
 def parse_query(raw_query: str) -> tuple[QueryGroup, ...]:
@@ -543,23 +604,24 @@ def parse_query(raw_query: str) -> tuple[QueryGroup, ...]:
     for name, iso in _COUNTRY_PHRASES:
         while take(name):
             countries.setdefault(iso, _country_group(iso))
-    # Upper-case ISO-2 codes are countries. Those that are also English words ("IN", "IT") count
-    # only in mixed-case text that does not already name a country.
-    words_likely = raw_query.isupper() or bool(countries)
-    for word in re.findall(r"\b[A-Z]{2}\b", _plain(raw_query)):
-        if word not in COUNTRIES or (word in _WORDLIKE_CODES and words_likely):
-            continue
+    for word in _country_codes(raw_query):
         if take((_stem(word.lower()),)):
             countries.setdefault(word, _country_group(word))
 
     for iso in EURO_AREA_MEMBERS & set(countries):
         countries[iso] = replace(countries[iso], monetary_union=_COUNTRY_TABLE["EA"])
 
-    # "Mortgage interest rate" asks about mortgages, not about the policy rate.
-    if len(concepts) > 1:
+    # "Mortgage interest rate" asks about mortgages, not about the policy rate as well. With an
+    # unrelated measure ("inflation and interest rate") both are wanted.
+    if any(g.alternatives in _OTHER_RATES for g in concepts):
         concepts = [g for g in concepts if g.label != "interest rate"]
+    qualifiers: list[QueryGroup] = []
+    for phrase, meant, label in _QUALIFIER_PHRASES:
+        while take(phrase):
+            if all(g.alternatives != meant for g in qualifiers):
+                qualifiers.append(QueryGroup(meant, 0.3, "qualifier", label))
 
-    groups = [*concepts, *countries.values()]
+    groups = [*concepts, *countries.values(), *qualifiers]
     typed = {_stem(t): t for t in _TOKEN_RE.findall(raw_query.lower())}
     words = [t for t in tokens if t is not None and t not in _STEMMED_STOP]
     groups += [
@@ -592,6 +654,20 @@ def _find_near(tokens: tuple[str, ...], phrase: tuple[str, ...]) -> bool:
         else:
             return True
     return False
+
+
+def _without_exclusions(tokens: tuple[str, ...]) -> tuple[str, ...]:
+    """Drop what a title says it leaves out: "excluding energy and food" is not about food."""
+    kept: list[str] = []
+    skipping = 0
+    for token in tokens:
+        if token in {"excluding", "excl", "except", "without"}:
+            skipping = 3
+        elif skipping:
+            skipping -= 1
+        else:
+            kept.append(token)
+    return tuple(kept)
 
 
 def _group_quality(group: QueryGroup, tokens: tuple[str, ...]) -> float:
@@ -633,15 +709,17 @@ def score(
     is_policy = any(
         g.alternatives in _POLICY_MEANINGS and _group_quality(g, tokens) > 0 for g in groups
     )
+    included = _without_exclusions(tokens)
     for group in groups:
-        quality = _group_quality(group, tokens)
+        quality = _group_quality(group, included if group.kind == "word" else tokens)
         if quality == 0.0 and is_policy and group.monetary_union:
             quality = float(any(_find(tokens, name) >= 0 for name in group.monetary_union))
-        if quality == 0.0 and group.weight >= 1.0:  # filler such as "rate" is not a gap
+        # Weak words such as "rate" are filler; a qualifier never is.
+        if quality == 0.0 and (group.weight >= 1.0 or group.kind == "qualifier"):
             missing.append(group.label)
         if group.kind == "country":
             country_found = country_found or quality > 0
-        else:
+        elif group.kind != "qualifier":
             topic_got += group.weight * quality if group.kind == "concept" or not has_concept else 0
         got += group.weight * quality
     if total <= 0 or topic_got < topic_total / 2:

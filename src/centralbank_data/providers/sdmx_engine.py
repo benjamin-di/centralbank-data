@@ -719,19 +719,43 @@ class SdmxEngine:
         self._handle_data_status(described.status_code, url)
         return _get(self._config.compact_params), described.text()
 
-    def _restore_metadata(self, series: SeriesData, described: SeriesData | None) -> SeriesData:
-        """Copy unit, multiplier and title onto a cut-down series, or refuse to return it."""
-        if described is None:
-            raise CentralBankError(
-                ErrorCode.PROVIDER_UNAVAILABLE,
-                f"Upstream {self._config.key!r} did not describe the unit of {series.series_id}.",
+    def _restore_metadata(self, series: SeriesData, metadata: str) -> SeriesData:
+        """Copy unit, multiplier and title onto a cut-down series, or refuse to return it.
+
+        The describing row must belong to this very series and state a multiplier; a guess here
+        would misreport every value by a factor of a thousand or more.
+        """
+        columns = self._config.column_map
+        reader = csv.DictReader(
+            io.StringIO(metadata.lstrip("\ufeff").strip()), delimiter=self._config.delimiter
+        )
+        key_columns = _dimension_columns(
+            list(reader.fieldnames or []),
+            layout=self._config.key_layout,
+            period_cols=columns.get("period", ("TIME_PERIOD",)),
+            count=series.key.count(".") + 1,
+        )
+        for row in reader:
+            key = ".".join((row.get(c) or "").strip() for c in key_columns)
+            multiplier = _first_present(row, columns.get("unit_mult", ("UNIT_MULT",)))
+            unit = _first_present(row, columns.get("unit", ("UNIT_MEASURE",)))
+            if key.upper() != series.key.upper():
+                continue
+            if multiplier is None or not multiplier.lstrip("-").isdigit():
+                break
+            title = sanitize_text(_first_present(row, columns.get("title", ("TITLE",))))
+            return replace(
+                series,
+                title=self._seed_titles.get(f"{series.dataset}:{series.key}")
+                or title
+                or series.title,
+                unit=self._config.unit_code_map.get(unit, unit) if unit else None,
+                unit_multiplier=int(multiplier),
+                attributes={**series.attributes, "omitted": "per-observation status"},
             )
-        return replace(
-            series,
-            title=described.title,
-            unit=described.unit,
-            unit_multiplier=described.unit_multiplier,
-            attributes={**described.attributes, "omitted": "per-observation status"},
+        raise CentralBankError(
+            ErrorCode.PROVIDER_UNAVAILABLE,
+            f"Upstream {self._config.key!r} did not state the scale of {series.series_id}.",
         )
 
     def fetch_series(
@@ -788,7 +812,7 @@ class SdmxEngine:
                 ErrorCode.NOT_FOUND, f"No observations returned for {series_id}."
             )
         if metadata is not None:
-            parsed = [self._restore_metadata(parsed[0], next(iter(_parse(metadata)), None))]
+            parsed = [self._restore_metadata(parsed[0], metadata)]
         return self._with_curated_unit(parsed[0]), last_mod, resp_etag
 
     def _with_curated_unit(self, series: SeriesData) -> SeriesData:
@@ -827,8 +851,7 @@ class SdmxEngine:
 
         parsed = _parse(resp.text())
         if metadata is not None:
-            described = {item.key: item for item in _parse(metadata)}
-            parsed = [self._restore_metadata(item, described.get(item.key)) for item in parsed]
+            parsed = [self._restore_metadata(item, metadata) for item in parsed]
         by_key: dict[str, SeriesData] = {}
         for item in parsed:
             src_url = self._config.source_url(dataset=dataset, key=item.key)

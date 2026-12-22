@@ -50,7 +50,7 @@ _LIVE_PAGINATED_PROVIDERS = frozenset({"bdp"})
 _MULTI_COUNTRY_PROVIDERS = frozenset({"bis", "ecb", "estat"})
 _HEADLINE_SERIES = frozenset(
     m.series_id for d in CANONICAL_INDICATORS.values() for m in d.members if m.default_member
-)
+) | {"ecb:BSI:M.U2.Y.V.M30.X.I.U2.2300.Z01.A"}  # M3 growth, the ECB's reference aggregate
 
 
 def _filter_and_paginate_dimensions(

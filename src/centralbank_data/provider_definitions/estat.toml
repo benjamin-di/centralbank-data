@@ -69,12 +69,38 @@ max_age_days = 200
 keywords = "gross domestic product economic growth output"
 countries = { AT = "AT", BE = "BE", BG = "BG", CH = "CH", CY = "CY", CZ = "CZ", DE = "DE", DK = "DK", EA = "EA21", EE = "EE", ES = "ES", FI = "FI", FR = "FR", GR = "EL", HR = "HR", HU = "HU", IE = "IE", IS = "IS", IT = "IT", LT = "LT", LU = "LU", LV = "LV", MK = "MK", MT = "MT", NL = "NL", NO = "NO", PL = "PL", PT = "PT", RO = "RO", RS = "RS", SE = "SE", SI = "SI", SK = "SK", TR = "TR" }
 
-[[seed_family]]
+[[seed_series]]
 dataset = "irt_st_m"
-key = "M.IRT_M3.{code}"
-title = "{country} 3-month interbank rate (monthly average)"
+key = "M.IRT_M3.CZ"
+title = "Czech Republic 3-month interbank rate (PRIBOR, monthly average)"
 frequency = "M"
 unit = "IRT_M3"
 max_age_days = 75
-keywords = "money market PRIBOR BUBOR WIBOR ROBOR"
-countries = { CZ = "CZ", HU = "HU", PL = "PL", RO = "RO" }
+keywords = "money market"
+
+[[seed_series]]
+dataset = "irt_st_m"
+key = "M.IRT_M3.HU"
+title = "Hungary 3-month interbank rate (BUBOR, monthly average)"
+frequency = "M"
+unit = "IRT_M3"
+max_age_days = 75
+keywords = "money market"
+
+[[seed_series]]
+dataset = "irt_st_m"
+key = "M.IRT_M3.PL"
+title = "Poland 3-month interbank rate (WIBOR, monthly average)"
+frequency = "M"
+unit = "IRT_M3"
+max_age_days = 75
+keywords = "money market"
+
+[[seed_series]]
+dataset = "irt_st_m"
+key = "M.IRT_M3.RO"
+title = "Romania 3-month interbank rate (ROBOR, monthly average)"
+frequency = "M"
+unit = "IRT_M3"
+max_age_days = 75
+keywords = "money market"
