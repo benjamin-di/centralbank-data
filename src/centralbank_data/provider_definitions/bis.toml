@@ -153,7 +153,7 @@ title = "{country} government debt (% of GDP, nominal value, BIS)"
 frequency = "Q"
 unit = "Percentage of GDP"
 max_age_days = 290
-keywords = "public debt national debt credit to government"
+keywords = "general gross public debt national debt credit to government"
 countries = { CH = "CH", TR = "TR", AU = "AU", BR = "BR", CA = "CA", CL = "CL", CN = "CN", CO = "CO", GB = "GB", HK = "HK", ID = "ID", IL = "IL", IN = "IN", JP = "JP", MX = "MX", MY = "MY", NZ = "NZ", RU = "RU", SA = "SA", SG = "SG", TH = "TH", US = "US", ZA = "ZA" }
 
 # Daily rates against the US dollar, published weekly

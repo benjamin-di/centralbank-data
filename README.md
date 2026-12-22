@@ -1,6 +1,6 @@
 # centralbank-data
 
-European and UK central bank statistics through one **Python SDK**, **CLI**, and **MCP server**.
+Central bank and official economic statistics for Europe and some 190 countries, through one **Python SDK**, **CLI**, and **MCP server**.
 
 Ask for "UK core inflation" or "policy rates across Europe" and get the official series, with its unit, source page, and an honest answer to *how old is this number?* The core needs only `httpx` and `defusedxml`; MCP is an optional extra.
 
@@ -33,7 +33,7 @@ centralbank-data-mcp --transport stdio
 
 ## What it covers
 
-**16 providers:** European Central Bank, Bank of England, Bank for International Settlements, Deutsche Bundesbank, Banco de España, Banco de Portugal, Eurostat, UK Office for National Statistics, OECD, US Federal Reserve Board, US Bureau of Economic Analysis, Danmarks Nationalbank, Norges Bank, National Bank of Belgium, Sveriges Riksbank, and Swiss National Bank. Any exact series ID works; more than 1,200 headline series are curated with a clear title, unit, and expected publishing cycle.
+**17 providers:** European Central Bank, Bank of England, Bank for International Settlements, Deutsche Bundesbank, Banco de España, Banco de Portugal, Eurostat, UK Office for National Statistics, OECD, International Monetary Fund, US Federal Reserve Board, US Bureau of Economic Analysis, Danmarks Nationalbank, Norges Bank, National Bank of Belgium, Sveriges Riksbank, and Swiss National Bank. Any exact series ID works; more than 2,800 headline series for some 190 countries are curated with a clear title, unit, and expected publishing cycle.
 
 **9 cross-country indicators:** `policy_rate`, `overnight_rate`, `gov_yield_10y`, `cpi_yoy`, `unemployment_rate`, `gdp_yoy`, `house_prices_yoy`, `core_cpi_yoy`, and `government_debt`.
 

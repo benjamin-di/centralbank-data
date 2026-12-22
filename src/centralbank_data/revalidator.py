@@ -33,7 +33,7 @@ RETRY_INTERVAL_SECONDS = 10 * 60.0
 RATE_LIMITED_RETRY_SECONDS = 3600.0
 # These answer one request for many countries. The OECD allows about 60 downloads an hour, which
 # asking for each country separately would use up by itself.
-BATCHED_PROVIDERS: frozenset[str] = frozenset({"bis", "ecb", "estat", "oecd"})
+BATCHED_PROVIDERS: frozenset[str] = frozenset({"bis", "ecb", "estat", "imf", "oecd"})
 CATALOG_CHECK_INTERVAL_SECONDS = 3600.0
 _PATIENCE = 2.5
 _FAST_FREQUENCIES = frozenset({"D", "B", "W"})

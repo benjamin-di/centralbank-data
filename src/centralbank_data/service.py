@@ -99,6 +99,10 @@ def _filter_and_paginate_dimensions(
     return out, max_remaining
 
 
+# More series in one request could exceed the response cap, and then each is asked for alone.
+_MAX_UNION = 60
+
+
 def _group_single_dim_unions(keys: Sequence[str]) -> list[tuple[str, list[str]]]:
     """Partition dot-separated SDMX keys into maximal groups differing in exactly 1 dimension."""
     unique_keys = list(dict.fromkeys(keys))
@@ -126,10 +130,12 @@ def _group_single_dim_unions(keys: Sequence[str]) -> list[tuple[str, list[str]]]
                 best_dim = dim_idx
                 best_members = members
         if len(best_members) >= 2 and best_dim >= 0:
-            vals = list(dict.fromkeys(parts_map[m][best_dim] for m in best_members))
-            union_parts = list(parts)
-            union_parts[best_dim] = "+".join(vals)
-            groups.append((".".join(union_parts), best_members))
+            for at in range(0, len(best_members), _MAX_UNION):
+                members = best_members[at : at + _MAX_UNION]
+                vals = list(dict.fromkeys(parts_map[m][best_dim] for m in members))
+                union_parts = list(parts)
+                union_parts[best_dim] = "+".join(vals)
+                groups.append((".".join(union_parts), members))
             used.update(best_members)
     return groups
 

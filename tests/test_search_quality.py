@@ -79,7 +79,8 @@ EXAM = [
     ("UK rent inflation", "ons:MM23:D7GQ.M"),
     ("UK consumer spending", "ons:QNA:ABJR.Q"),
     ("UK average weekly earnings", "ons:LMS:KAB9.M"),
-    ("UK GDP per capita", "ons:QNA:N3Y8.Q"),
+    ("UK GDP per capita growth", "ons:QNA:N3Y8.Q"),
+    ("UK GDP per capita", "imf:WEO:GBR.NGDPDPC.A"),
     ("US inflation", "bis:WS_LONG_CPI:M.US.771"),
     ("Swiss inflation", "snb:plkopr:D0=VVP"),
     ("eurozone inflation", HICP.format("U2")),
@@ -691,6 +692,38 @@ def test_near_misses_are_told_apart(
     svc: CentralBankService, query: str, series_id: str | None, gap: str | None
 ) -> None:
     """Regression: each of these returned a neighbouring measure as a complete answer."""
+    top = next((h for h in svc.search(query, limit=5) if h.kind == "series"), None)
+    assert (top.id if top else None) == series_id
+    assert top is None or top.not_covered == ((gap,) if gap else ())
+
+
+@pytest.mark.parametrize(
+    ("query", "series_id", "gap"),
+    [
+        ("Germany GDP", "estat:namq_10_gdp:Q.CLV_PCH_SM.SCA.B1GQ.DE", None),
+        ("how big is the German economy", "imf:WEO:DEU.NGDPD.A", None),
+        ("size of the US economy", "imf:WEO:USA.NGDPD.A", None),
+        ("Singapore current account balance as % of GDP", "imf:WEO:SGP.BCA_NGDPD.A", None),
+        ("New Zealand unemployment rate", "imf:LS:NZL.U.PT.Q", None),
+        ("US trade deficit", "imf:BOP:USA.NETCD_T.G.USD.Q", None),
+        ("US federal deficit", "imf:WEO:USA.GGXCNL_NGDP.A", None),
+        ("China monthly trade balance", "imf:BOP:CHN.NETCD_T.G.USD.Q", "monthly"),
+        ("China foreign exchange reserves", "imf:IL:CHN.TRGNV_REVS.USD.M", None),
+        ("bank reserves Germany", None, None),
+        ("Niger inflation", "imf:CPI:NER.CPI._T.YOY_PCH_PA_PT.M", None),
+        ("Dominica inflation", "imf:CPI:DMA.CPI._T.YOY_PCH_PA_PT.M", None),
+        ("Italy general government gross debt", "estat:gov_10q_ggdebt:Q.GD.S13.PC_GDP.IT", None),
+        (
+            "How fast did the US economy grow last quarter?",
+            "oecd:KEI:USA.Q.B1GQ_Q.GR._T.Y.G1",
+            None,
+        ),
+    ],
+)
+def test_the_rest_of_the_world_and_its_neighbours(
+    svc: CentralBankService, query: str, series_id: str | None, gap: str | None
+) -> None:
+    """Regression: adding 1,600 series for 190 countries moved several of these answers."""
     top = next((h for h in svc.search(query, limit=5) if h.kind == "series"), None)
     assert (top.id if top else None) == series_id
     assert top is None or top.not_covered == ((gap,) if gap else ())

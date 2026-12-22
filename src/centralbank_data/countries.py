@@ -67,7 +67,8 @@ COUNTRIES: dict[str, tuple[str, ...]] = {
     "ZA": ("South Africa", "south african", "sarb"),
 }
 
-# Recognised so a question about them is never answered with another country's series.
+# The rest of the world, covered by the IMF as far as it reports; recognised in any case, so a
+# question about them is never answered with another country's series.
 UNCURATED_COUNTRIES: dict[str, tuple[str, ...]] = {
     "AD": ("Andorra",),
     "AE": ("United Arab Emirates", "uae", "emirati"),
@@ -92,7 +93,7 @@ UNCURATED_COUNTRIES: dict[str, tuple[str, ...]] = {
     "BW": ("Botswana",),
     "BY": ("Belarus", "belarusian"),
     "BZ": ("Belize",),
-    "CD": ("Congo", "congolese"),
+    "CD": ("DR Congo", "congo", "congolese"),
     "CF": ("Central African Republic",),
     "CI": ("Ivory Coast", "ivorian"),
     "CM": ("Cameroon", "cameroonian"),
@@ -189,6 +190,25 @@ UNCURATED_COUNTRIES: dict[str, tuple[str, ...]] = {
     "ZW": ("Zimbabwe", "zimbabwean"),
 }
 
+# ISO-2 -> ISO-3, which the OECD and the IMF use.
+_ISO3_TABLE = """
+AD=AND AE=ARE AF=AFG AG=ATG AL=ALB AM=ARM AO=AGO AR=ARG AT=AUT AU=AUS AZ=AZE BA=BIH BB=BRB
+BD=BGD BE=BEL BF=BFA BG=BGR BH=BHR BI=BDI BJ=BEN BN=BRN BO=BOL BR=BRA BS=BHS BT=BTN BW=BWA
+BY=BLR BZ=BLZ CA=CAN CD=COD CF=CAF CH=CHE CI=CIV CL=CHL CM=CMR CN=CHN CO=COL CR=CRI CU=CUB
+CV=CPV CY=CYP CZ=CZE DE=DEU DJ=DJI DK=DNK DM=DMA DO=DOM DZ=DZA EC=ECU EE=EST EG=EGY ER=ERI
+ES=ESP ET=ETH FI=FIN FJ=FJI FR=FRA GA=GAB GB=GBR GE=GEO GH=GHA GM=GMB GN=GIN GR=GRC GT=GTM
+GY=GUY HK=HKG HN=HND HR=HRV HT=HTI HU=HUN ID=IDN IE=IRL IL=ISR IN=IND IQ=IRQ IR=IRN IS=ISL
+IT=ITA JM=JAM JO=JOR JP=JPN KE=KEN KG=KGZ KH=KHM KP=PRK KR=KOR KW=KWT KZ=KAZ LA=LAO LB=LBN
+LI=LIE LK=LKA LR=LBR LS=LSO LT=LTU LU=LUX LV=LVA LY=LBY MA=MAR MC=MCO MD=MDA ME=MNE MG=MDG
+MK=MKD ML=MLI MM=MMR MN=MNG MO=MAC MR=MRT MT=MLT MU=MUS MV=MDV MW=MWI MX=MEX MY=MYS MZ=MOZ
+NA=NAM NE=NER NG=NGA NI=NIC NL=NLD NO=NOR NP=NPL NZ=NZL OM=OMN PA=PAN PE=PER PG=PNG PH=PHL
+PK=PAK PL=POL PR=PRI PT=PRT PY=PRY QA=QAT RO=ROU RS=SRB RU=RUS RW=RWA SA=SAU SC=SYC SD=SDN
+SE=SWE SG=SGP SI=SVN SK=SVK SL=SLE SM=SMR SN=SEN SO=SOM SR=SUR SS=SSD SV=SLV SY=SYR SZ=SWZ
+TD=TCD TG=TGO TH=THA TJ=TJK TM=TKM TN=TUN TR=TUR TT=TTO TW=TWN TZ=TZA UA=UKR UG=UGA US=USA
+UY=URY UZ=UZB VE=VEN VN=VNM XK=XKX YE=YEM ZA=ZAF ZM=ZMB ZW=ZWE
+"""
+ISO3: dict[str, str] = {pair[:2]: pair[3:] for pair in _ISO3_TABLE.split()}
+
 # One monetary policy: "German policy rate" is the ECB's rate, not a substitute for it.
 EURO_AREA_MEMBERS = frozenset(
     [
@@ -219,5 +239,5 @@ EURO_AREA_MEMBERS = frozenset(
 
 def country_name(iso2: str) -> str:
     """Return the display name for an ISO-2/area code (or the code itself when unmapped)."""
-    entry = COUNTRIES.get(iso2.upper())
+    entry = COUNTRIES.get(iso2.upper()) or UNCURATED_COUNTRIES.get(iso2.upper())
     return entry[0] if entry else iso2.upper()

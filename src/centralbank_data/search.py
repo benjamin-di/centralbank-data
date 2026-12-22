@@ -180,6 +180,7 @@ _STOPWORDS = frozenset(
         "",
         "current",
         "currently",
+        "last",
         "latest",
         "newest",
         "now",
@@ -339,6 +340,86 @@ _CONCEPTS: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
             "labor market",
         ),
         ("unemployment",),
+    ),
+    (
+        ("trade deficit", "trade surplus", "balance of trade", "trade balance"),
+        ("trade balance",),
+    ),
+    (
+        (
+            "current account deficit",
+            "current account surplus",
+            "current account balance",
+            "current account",
+        ),
+        ("current account",),
+    ),
+    # A deficit without another word is the government's
+    (
+        (
+            "government budget deficit",
+            "government budget balance",
+            "federal budget deficit",
+            "budget deficit",
+            "budget surplus",
+            "budget balance",
+            "federal deficit",
+            "fiscal deficit",
+            "fiscal surplus",
+            "fiscal balance",
+            "government deficit",
+            "government surplus",
+            "public deficit",
+            "deficit",
+        ),
+        ("budget balance", "budget deficit", "public sector net borrowing"),
+    ),
+    # Nobody curates these; they are not the central bank's foreign currency
+    (("gold reserve",), ("gold holdings",)),
+    (("balance sheet",), ("central bank assets",)),
+    (("bank reserve", "reserve balance", "reserve requirement"), ("reserve balances",)),
+    (
+        ("gdp per capita growth", "gdp per head growth", "growth in gdp per capita"),
+        ("gdp per head growth",),
+    ),
+    # How large an economy is, or how rich its people: neither is its growth, so the series carry
+    # a joined word that the many questions about "GDP" cannot match
+    (
+        (
+            "gross domestic product per capita",
+            "gross domestic product per person",
+            "gdp per capita",
+            "gdp per person",
+            "gdp per head",
+            "income per capita",
+        ),
+        ("gdppercapita",),
+    ),
+    (
+        (
+            "nominal gross domestic product",
+            "nominal gdp",
+            "size of the economy",
+            "gdp in dollar",
+            "gdp in us dollar",
+            "gdp in usd",
+            "gdp size",
+            "gdp level",
+        ),
+        ("nominalgdp",),
+    ),
+    (
+        (
+            "foreign exchange reserve",
+            "foreign currency reserve",
+            "international reserve",
+            "official reserve",
+            "currency reserve",
+            "foreign reserve",
+            "forex reserve",
+            "fx reserve",
+        ),
+        ("foreign exchange reserve",),
     ),
     (
         (
@@ -622,6 +703,11 @@ _CORE_INFLATION, _CORE_CPI, _CORE_PCE, _POLICY_RATE = (
     next(meant for _, meant, label in _CONCEPT_PHRASES if label == wanted)
     for wanted in ("core inflation", "core cpi", "core pce", "policy rate")
 )
+_GDP, _NOMINAL_GDP = (
+    next(meant for _, meant, label in _CONCEPT_PHRASES if label == wanted)
+    for wanted in ("gdp", "nominal gdp")
+)
+_SIZE_WORDS = tuple(_stem(w) for w in ("size", "big", "biggest", "large", "largest"))
 # Naming the index makes "core" one measure: core CPI is never answered with core PCE.
 _CORE_FAMILIES = tuple(
     (tokenize(name), meant, label)
@@ -846,6 +932,11 @@ def parse_query(raw_query: str) -> tuple[QueryGroup, ...]:
         concepts.append(QueryGroup(_POLICY_RATE, 1.5, "concept", "policy rate"))
     for phrase in _phrases(("federal reserve", "fed")):  # the country is already known
         take(phrase)
+    # "How big is the German economy", "size of the US economy"
+    if any(take((word,)) for word in _SIZE_WORDS):
+        concepts = [
+            replace(g, alternatives=_NOMINAL_GDP) if g.alternatives == _GDP else g for g in concepts
+        ]
     for name, iso in _COUNTRY_PHRASES:
         while take(name):
             countries.setdefault(iso, _country_group(iso))
@@ -987,7 +1078,8 @@ def _group_quality(group: QueryGroup, tokens: tuple[str, ...]) -> float:
         if _find(tokens, phrase) >= 0:
             return 1.0
         if len(phrase) == 1 and len(phrase[0]) >= 4:
-            if any(t.startswith(phrase[0]) for t in tokens):
+            # "Niger" is not the beginning of "Nigeria".
+            if group.kind != "country" and any(t.startswith(phrase[0]) for t in tokens):
                 best = max(best, 0.5)
         elif len(phrase) > 1 and _find_near(tokens, phrase):
             best = max(best, 0.8)

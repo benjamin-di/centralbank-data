@@ -74,6 +74,14 @@ class ProviderConfig:
     dataset_names: dict[str, str] = field(default_factory=dict)
     # Power of ten per `dataset:unit` where the publisher's own multiplier is wrong.
     unit_multipliers: dict[str, int] = field(default_factory=dict)
+    # Datasets asked for with every attribute, although `data_format_params` leaves them out.
+    complete_datasets: frozenset[str] = frozenset()
+    # How much of a data structure to ask for; some keep code lists below their concepts.
+    structure_references: str = "children"
+    # Status the publisher sends for a dataset or key that does not exist, besides 400 and 404.
+    bad_key_status: int = 400
+    # Catalog entries to leave out, such as frozen copies of earlier editions.
+    hidden_datasets: str = ""
     # False when the publisher sends a meaningless Last-Modified date.
     trust_last_modified: bool = True
 

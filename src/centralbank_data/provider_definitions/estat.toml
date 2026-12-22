@@ -125,7 +125,7 @@ title = "{country} government debt (% of GDP)"
 frequency = "Q"
 unit = "PC_GDP"
 max_age_days = 300
-keywords = "public debt national debt"
+keywords = "general gross public debt national debt"
 countries = { AT = "AT", BE = "BE", BG = "BG", CY = "CY", CZ = "CZ", DE = "DE", DK = "DK", EA = "EA21", EE = "EE", ES = "ES", FI = "FI", FR = "FR", GR = "EL", HR = "HR", HU = "HU", IE = "IE", IT = "IT", LT = "LT", LU = "LU", LV = "LV", MT = "MT", NL = "NL", NO = "NO", PL = "PL", PT = "PT", RO = "RO", SE = "SE", SI = "SI", SK = "SK" }
 
 [[seed_family]]

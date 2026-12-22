@@ -7,7 +7,7 @@ from collections.abc import Callable
 from importlib import resources
 from typing import Any
 
-from centralbank_data.countries import country_name
+from centralbank_data.countries import ISO3, country_name
 from centralbank_data.errors import CentralBankError, ErrorCode
 from centralbank_data.providers.base import Provider, ProviderConfig, SeedSeriesDef
 from centralbank_data.providers.bde import BdeProvider
@@ -34,6 +34,7 @@ PROVIDER_FACTORIES: dict[str, ProviderFactory] = {
     "ecb": EcbProvider,
     "estat": EcbProvider,
     "fed": FedProvider,
+    "imf": EcbProvider,
     "nationalbanken": NationalbankenProvider,
     "nb": EcbProvider,
     "nbb": EcbProvider,
@@ -48,7 +49,10 @@ def _expand_families(raw: dict[str, Any]) -> list[SeedSeriesDef]:
     """Expand `[[seed_family]]` tables: one series per country from a key and title template."""
     out: list[SeedSeriesDef] = []
     for fam in raw.get("seed_family", []):
-        for iso, code in fam["countries"].items():
+        countries = fam["countries"]
+        if isinstance(countries, str):  # "SG TH" for a publisher that uses ISO-3 codes
+            countries = {iso: ISO3[iso] for iso in countries.split()}
+        for iso, code in countries.items():
             last = str(code).rsplit(".", 1)[-1]  # the currency in "KR.KRW"
             out.append(
                 SeedSeriesDef(
@@ -131,6 +135,10 @@ def _parse_provider_toml(raw: dict[str, Any]) -> ProviderConfig:
         dataset_aliases={str(k): str(v) for k, v in raw.get("dataset_aliases", {}).items()},
         dataset_names={str(k): str(v) for k, v in raw.get("dataset_names", {}).items()},
         unit_multipliers={str(k): int(v) for k, v in raw.get("unit_multipliers", {}).items()},
+        complete_datasets=frozenset(str(d) for d in sdmx_sec.get("complete_datasets", [])),
+        structure_references=str(sdmx_sec.get("structure_references", "children")),
+        bad_key_status=int(sdmx_sec.get("bad_key_status", 400)),
+        hidden_datasets=str(sdmx_sec.get("hidden_datasets", "")),
         trust_last_modified=bool(sdmx_sec.get("trust_last_modified", True)),
     )
 

@@ -183,12 +183,18 @@ def parse_dsd_xml(
 
     # 2. Collect concept names: concept_id -> name
     concepts: dict[str, str] = {}
-    for el in root.iter():
-        if _local(el.tag) == "Concept":
+    concept_codelists: dict[tuple[str, str], str] = {}  # by scheme, as names repeat between them
+    for scheme in root.iter():
+        for el in scheme:
+            if _local(el.tag) != "Concept":
+                continue
             cid = el.attrib.get("id", "").strip()
             cname = _pick_en_text(el, "Name")
             if cid and cname:
                 concepts[cid] = cname
+            for sub in el.iter():
+                if _local(sub.tag) == "Ref" and sub.attrib.get("class") == "Codelist":
+                    concept_codelists[(scheme.attrib.get("id", ""), cid)] = sub.attrib["id"]
 
     # 3. Parse Dimensions in position order
     needle = code_filter.lower().strip() if code_filter else None
@@ -205,6 +211,7 @@ def parse_dsd_xml(
         pos = int(pos_raw) if pos_raw.isdigit() else len(dims) + 1
         cl_id = ""
         concept_id = dim_id
+        scheme_id = ""
         for sub in el.iter():
             if _local(sub.tag) == "Ref":
                 cls_attr = sub.attrib.get("class", "")
@@ -212,6 +219,8 @@ def parse_dsd_xml(
                     cl_id = sub.attrib.get("id", "").strip()
                 elif cls_attr == "Concept":
                     concept_id = sub.attrib.get("id", dim_id).strip()
+                    scheme_id = sub.attrib.get("maintainableParentID", "")
+        cl_id = cl_id or concept_codelists.get((scheme_id, concept_id), "")
         all_codes = codelists.get(cl_id, [])
         if needle:
             filtered = [(c, n) for c, n in all_codes if needle in c.lower() or needle in n.lower()]
@@ -560,6 +569,13 @@ def parse_sdmx_csv(
         if len({o.period for o in obs_list}) < len(obs_list):
             raise _ambiguous(s_key)
         obs_list.sort(key=lambda o: (o.date, o.period))
+        if "actual_until" in col_map:
+            named_years = [first[c] or "" for c in col_map["actual_until"] if c in first]
+            obs_list, note = _only_actual(
+                obs_list, named_years[0] if named_years else None, fetched_at
+            )
+            if note:
+                attrs["projections"] = note
         results.append(
             SeriesData(
                 series_id=f"{config.key}:{dataset}:{s_key}",
@@ -578,6 +594,31 @@ def parse_sdmx_csv(
             )
         )
     return results
+
+
+def _only_actual(
+    observations: list[Observation], actual_until: str | None, fetched_at: str
+) -> tuple[list[Observation], str]:
+    """Drop projections, which must never be reported as the latest figure.
+
+    The publisher names the last actual year, as "2025" or "FY2024/25". It does not say which of
+    the two years a fiscal year is filed under, so only the first is certain to be actual. An
+    empty name (None: the dataset has no projections) counts as two years ago.
+    """
+    today = datetime.date.fromisoformat(fetched_at[:10])
+    # A period that has not begun is a mistake: Zimbabwe reported March 2027 in 2026.
+    kept = [
+        o
+        for o in observations
+        if (o.date.year, o.date.month if len(o.period) > 4 else 1) <= (today.year, today.month + 2)
+    ]
+    if actual_until is None:
+        return kept, ""
+    named = re.search(r"\d{4}", actual_until)
+    last_year = int(named[0]) if named else today.year - 2
+    actual = [o for o in kept if o.date.year <= last_year]
+    dropped = len(observations) - len(actual)
+    return actual, f"{dropped} projected years after {last_year} left out" if dropped else ""
 
 
 class SdmxEngine:
@@ -630,9 +671,19 @@ class SdmxEngine:
                 ErrorCode.PROVIDER_UNAVAILABLE,
                 f"Dataflow listing for {self._config.key!r} returned HTTP {resp.status_code}.",
             )
-        if self._config.structure_format == "json20":
-            return parse_dataflows_json(resp.body, self._config.key)
-        return parse_dataflows_xml(resp.body, self._config.key)
+        found = (
+            parse_dataflows_json(resp.body, self._config.key)
+            if self._config.structure_format == "json20"
+            else parse_dataflows_xml(resp.body, self._config.key)
+        )
+        hidden = self._config.hidden_datasets
+        return [d for d in found if not (hidden and re.search(hidden, d.dataset_id))]
+
+    def _format_params(self, dataset: str) -> dict[str, str]:
+        params = dict(self._config.data_format_params)
+        if self._short_name(dataset) in self._config.complete_datasets:
+            params.pop("detail", None)
+        return params
 
     def _resolve_structure_ref(self, dataset_info: DatasetInfo) -> tuple[str, str]:
         """Lazy-resolve DSD `(structure_id, structure_agency)` when allstubs omitted it."""
@@ -699,7 +750,7 @@ class SdmxEngine:
                 provider=self._config.key,
                 allowed_hosts=self._config.allowed_hosts,
                 headers=headers,
-                params={"references": "children"},
+                params={"references": self._config.structure_references},
             )
         except CentralBankError as exc:
             if exc.code != ErrorCode.RESPONSE_TOO_LARGE:
@@ -731,10 +782,10 @@ class SdmxEngine:
                 ErrorCode.NOT_FOUND,
                 f"Series or dataset not found: {target}.",
             )
-        if status_code == 400:
+        if status_code in {400, self._config.bad_key_status}:
             raise CentralBankError(
                 ErrorCode.INVALID_ARGUMENT,
-                f"Invalid series key or dimension count for {target}.",
+                f"Invalid dataset, series key or dimension count: {target}.",
             )
         if status_code != 200:
             raise CentralBankError(
@@ -743,7 +794,7 @@ class SdmxEngine:
             )
 
     def _get_full_series(
-        self, url: str, headers: dict[str, str]
+        self, url: str, headers: dict[str, str], dataset: str
     ) -> tuple[HttpResponse, str | None]:
         """Request complete history; return `(response, metadata CSV if it was cut down)`.
 
@@ -758,7 +809,7 @@ class SdmxEngine:
                 provider=self._config.key,
                 allowed_hosts=self._config.allowed_hosts,
                 headers=headers,
-                params={**self._config.data_format_params, **extra},
+                params={**self._format_params(dataset), **extra},
             )
 
         try:
@@ -827,7 +878,7 @@ class SdmxEngine:
         if etag:
             headers["If-None-Match"] = etag
 
-        resp, metadata = self._get_full_series(url, headers)
+        resp, metadata = self._get_full_series(url, headers, series_id.dataset)
         if resp.status_code == 304:
             return (
                 None,
@@ -915,7 +966,7 @@ class SdmxEngine:
             dataset=self._dataset_ref(dataset), key=union_key
         )
         url = f"{self._config.base_url.rstrip('/')}/{path.lstrip('/')}"
-        resp, metadata = self._get_full_series(url, dict(self._config.headers))
+        resp, metadata = self._get_full_series(url, dict(self._config.headers), dataset)
         self._handle_data_status(resp.status_code, f"{self._config.key}:{dataset}:{union_key}")
         last_mod = self._last_modified(resp)
         resp_etag = resp.headers.get("etag")
@@ -971,7 +1022,7 @@ class SdmxEngine:
             dataset=self._dataset_ref(dataset), key=key_pattern
         )
         url = f"{self._config.base_url.rstrip('/')}/{path.lstrip('/')}"
-        params = dict(self._config.data_format_params)
+        params = self._format_params(dataset)
         if start is not None:
             params["startPeriod"] = start.isoformat()
         if end is not None:

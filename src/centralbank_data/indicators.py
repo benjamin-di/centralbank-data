@@ -9,9 +9,10 @@ from __future__ import annotations
 import datetime
 from dataclasses import dataclass
 
-from centralbank_data.countries import country_name
+from centralbank_data.countries import ISO3, country_name
 from centralbank_data.freshness import inactive_after_days
 from centralbank_data.models import Observation
+from centralbank_data.providers.registry import load_provider_configs
 
 
 @dataclass(frozen=True, slots=True)
@@ -76,12 +77,23 @@ def _family(
     )
 
 
-# OECD area codes for countries it covers sooner, or more fully, than the other sources.
-_OECD_CODES = {
-    "AU": "AUS", "BR": "BRA", "CA": "CAN", "CL": "CHL", "CN": "CHN", "CO": "COL", "ID": "IDN",
-    "IL": "ISR", "IN": "IND", "JP": "JPN", "KR": "KOR", "MX": "MEX", "NZ": "NZL", "TR": "TUR",
-    "US": "USA", "ZA": "ZAF",
-}  # fmt: skip
+_IMF_SEEDS = tuple(f"imf:{s.dataset}:{s.key}" for s in load_provider_configs()["imf"].seed_series)
+
+
+def _imf(
+    dataset: str, rest: str, notes: str, *, unit: str, freq: str
+) -> tuple[IndicatorMember, ...]:
+    """Build a member for every country the IMF definitions list for this measure."""
+    listed = [iso for iso, code in ISO3.items() if f"imf:{dataset}:{code}.{rest}" in _IMF_SEEDS]
+    return _family(
+        f"imf:{dataset}:{{code}}.{rest}",
+        " ".join(listed),
+        notes,
+        unit=unit,
+        freq=freq,
+        codes=ISO3,
+    )
+
 
 # Non-European central banks and national CPIs that BIS republishes on schedule.
 _BIS_POLICY = "US JP CN AU BR CA CL CO HK ID KR KW MK MX MY NZ PE RS RU SA TH TR ZA"
@@ -106,6 +118,7 @@ _POLICY_RATE = (
     _member("RO", "bis:WS_CBPOL:D.RO", "BNR policy rate (BIS)", unit="PCPA", default=False),
     _member("IS", "bis:WS_CBPOL:D.IS", "Iceland policy rate (BIS)", unit="PCPA", default=False),
     *_family("bis:WS_CBPOL:D.{code}", _BIS_POLICY, "policy rate (BIS)", unit="PCPA", freq="D"),
+    *_imf("MFS_IR", "MFS166_RT_PT_A_PT.M", "policy rate (IMF, monthly)", unit="PCPA", freq="M"),
 )
 
 _OVERNIGHT_RATE = (
@@ -170,7 +183,7 @@ _GOV_YIELD_10Y = (
         "10Y government yield (OECD monthly avg)",
         unit="PCPA",
         freq="M",
-        codes=_OECD_CODES,
+        codes=ISO3,
     ),
     _member(
         "PL",
@@ -222,7 +235,7 @@ _CPI_YOY = (
         "national CPI YoY (OECD)",
         unit="PCCH",
         freq="M",
-        codes=_OECD_CODES,
+        codes=ISO3,
     ),
     _member(
         "NO",
@@ -239,6 +252,7 @@ _CPI_YOY = (
         freq="M",
         defaults="DE FR IT ES SE DK",
     ),
+    *_imf("CPI", "CPI._T.YOY_PCH_PA_PT.M", "national CPI YoY (IMF)", unit="PCCH", freq="M"),
 )
 
 _EUROSTAT_AREAS = (
@@ -265,7 +279,7 @@ _UNEMPLOYMENT = (
         "unemployment rate (OECD)",
         unit="PC_ACT",
         freq="M",
-        codes=_OECD_CODES,
+        codes=ISO3,
     ),
     _member(
         "GB",
@@ -274,6 +288,8 @@ _UNEMPLOYMENT = (
         unit="PC_ACT",
         freq="M",
     ),
+    *_imf("LS", "U.PT.Q", "unemployment rate (IMF, quarterly)", unit="PC_ACT", freq="Q"),
+    *_imf("WEO", "LUR.A", "unemployment rate (IMF, annual average)", unit="PC_ACT", freq="A"),
 )
 
 _GDP_YOY = (
@@ -292,9 +308,10 @@ _GDP_YOY = (
         "real GDP YoY (OECD)",
         unit="PCCH",
         freq="Q",
-        codes=_OECD_CODES,
+        codes=ISO3,
     ),
     _member("GB", "ons:QNA:IHYR.Q", "United Kingdom real GDP YoY (ONS)", unit="PCCH", freq="Q"),
+    *_imf("WEO", "NGDP_RPCH.A", "real GDP growth (IMF, annual)", unit="PCCH", freq="A"),
 )
 
 _HOUSE_PRICES_YOY = _family(
@@ -327,7 +344,7 @@ _CORE_CPI_YOY = (
         "core CPI YoY (OECD)",
         unit="PCCH",
         freq="M",
-        codes=_OECD_CODES,
+        codes=ISO3,
     ),
     *_family(
         "oecd:PRICES:{code}.M.N.CPI.PA._TXCP01_NRG.N.GY",
@@ -335,7 +352,7 @@ _CORE_CPI_YOY = (
         "core CPI YoY (OECD)",
         unit="PCCH",
         freq="M",
-        codes=_OECD_CODES,
+        codes=ISO3,
     ),
 )
 
@@ -357,6 +374,7 @@ _GOVERNMENT_DEBT = (
         freq="Q",
         defaults="GB",
     ),
+    *_imf("WEO", "GGXWDG_NGDP.A", "general government gross debt (IMF)", unit="PC_GDP", freq="A"),
 )
 
 

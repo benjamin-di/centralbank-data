@@ -1,0 +1,286 @@
+# International Monetary Fund (keyless SDMX REST)
+# Live-verified 2026-12-22 against https://api.imf.org/external/sdmx/2.1
+#
+# Each family lists the countries with recent data that no other provider here covers.
+
+[provider]
+key = "imf"
+name = "International Monetary Fund"
+protocol = "sdmx-2.1"
+base_url = "https://api.imf.org/external/sdmx/2.1"
+allowed_hosts = ["api.imf.org"]
+lazy_catalog = false
+canary_series_id = "imf:CPI:SGP.CPI._T.YOY_PCH_PA_PT.M"
+source_url_template = "https://data.imf.org/en/datasets"
+
+[sdmx]
+dataflow_path = "/dataflow/all/all/latest"
+dsd_path_template = "/datastructure/{agency}/{structure_id}/latest"
+data_path_template = "/data/{dataset}/{key}"
+# Every row repeats up to 3 KB of descriptions. Without them the stated scale is missing as well,
+# which is right: it is a display hint, and the values are already in single units.
+data_format_params = { detail = "dataonly" }
+headers = { Accept = "text/csv" }
+delimiter = ","
+has_key_col = false
+key_layout = "plain"
+missing_tokens = ["", ".", "..", "NaN"]
+# The outlook names its last actual year in those descriptions; later years are projections.
+complete_datasets = ["WEO"]
+structure_references = "descendants"
+bad_key_status = 403
+hidden_datasets = "_VINTAGE$"
+
+[column_map]
+period = ["TIME_PERIOD"]
+value = ["OBS_VALUE"]
+unit = ["UNIT_LABEL"]
+unit_mult = ["NONE_STATED"]
+freq = ["FREQUENCY"]
+actual_until = ["LATEST_ACTUAL_ANNUAL_DATA"]
+
+[[seed_family]]
+dataset = "CPI"
+key = "{code}.CPI._T.YOY_PCH_PA_PT.M"
+title = "{country} CPI headline inflation (YoY, IMF)"
+frequency = "M"
+unit = "PCH_SM"
+max_age_days = 200
+keywords = "consumer prices"
+headline = true
+countries = """
+AE AG AL AM AO AR AZ BA BB BD BF BH BI BJ BN BO BS BT BW BY BZ CI CR CV DJ DM DO EC EG ET FJ GE
+GH GT GY HN HT IQ IR IS JM JO KE KG KW KZ LA LB LK LR LS LY MA MD ME ML MN MR MU MV MW MZ NA NE
+NG NI NP OM PA PK PY RW SC SL SM SN SO SR SV TD TG TJ TN TT TZ UA UG UY UZ VE VN ZM"""
+
+[[seed_family]]
+dataset = "CPI"
+key = "{code}.CPI.CP01.YOY_PCH_PA_PT.M"
+title = "{country} CPI food inflation, food and soft drinks (YoY, IMF)"
+frequency = "M"
+unit = "PCH_SM"
+max_age_days = 200
+keywords = "food prices"
+countries = """
+AG AM AO AR AZ BA BB BD BH BI BN BO BT BW BY CV DJ DM DO DZ FJ GE HT IQ JO KG KW LA LB LR LS LY
+MA MD MR MW MY MZ NA NI OM PK PY RW SG SL SR SV TD TH TN TT UA US UZ VE VN ZM"""
+
+[[seed_family]]
+dataset = "LS"
+key = "{code}.U.PT.Q"
+title = "{country} unemployment rate (quarterly, IMF)"
+frequency = "Q"
+unit = "PC_ACT"
+max_age_days = 290
+keywords = "jobless labour market"
+headline = true
+countries = """
+NZ RU TH"""
+
+[[seed_family]]
+dataset = "WEO"
+key = "{code}.LUR.A"
+title = "{country} unemployment rate (annual average, IMF)"
+frequency = "A"
+unit = "PC_ACT"
+max_age_days = 1000
+keywords = "jobless labour market yearly"
+countries = """
+AD AL AM AR AZ BA BB BH BN BO BR BS BT BY BZ CN CR CV DO EC EG GE HK HN ID IN IR JM JO KG KZ LI
+LK MA MD MN MO MU MY NI PA PE PH PK PR PY RS SA SC SG SM SV TN TT TW UY UZ VN ZA"""
+
+[[seed_family]]
+dataset = "WEO"
+key = "{code}.NGDP_RPCH.A"
+title = "{country} real GDP growth (annual, IMF)"
+frequency = "A"
+unit = "PCH_SM"
+max_age_days = 1000
+keywords = "gross domestic product economic growth output yearly"
+headline = true
+countries = """
+AD AE AF AG AL AM AO AR AZ BA BB BD BF BH BI BJ BN BO BS BT BW BY BZ CI CM CR CV DJ DM DO DZ EC
+EG ET FJ GA GE GH GN GT GY HK HN HT IQ IR JM JO KE KG KH KW KZ LA LB LK LR LS MA MD ME MG ML MN
+MO MR MU MV MW MY MZ NA NE NG NI NP OM PA PE PG PH PK PR PY QA RU RW SA SC SG SL SN SO SR SS SV
+SZ TD TH TJ TM TN TT TW UA UG UY UZ VE VN YE ZM ZW"""
+
+[[seed_family]]
+dataset = "WEO"
+key = "{code}.NGDPD.A"
+title = "{country} nominal GDP in US dollars (annual, IMF)"
+frequency = "A"
+unit = "USD"
+max_age_days = 1000
+match = "{country} nominalgdp annual"
+countries = """
+AD AE AF AG AL AM AO AR AT AU AZ BA BB BD BE BF BG BH BI BJ BN BO BR BS BT BW BY BZ CA CH CI CL
+CM CN CO CR CV CY CZ DE DJ DK DM DO DZ EC EE EG ES ET FI FJ FR GA GB GE GH GN GR GT GY HK HN HR
+HT HU ID IE IL IN IQ IR IS IT JM JO JP KE KG KH KR KW KZ LA LB LK LR LS LT LU LV MA MD ME MG MK
+ML MN MO MR MT MU MV MW MX MY MZ NA NE NG NI NL NO NP NZ OM PA PE PG PH PK PL PR PT PY QA RO RS
+RU RW SA SC SE SG SI SK SL SN SO SR SS SV SZ TD TH TJ TM TN TR TT TW UA UG US UY UZ VE VN YE ZA
+ZM ZW"""
+
+[[seed_family]]
+dataset = "WEO"
+key = "{code}.NGDPDPC.A"
+title = "{country} GDP per capita in US dollars (annual, current prices, IMF)"
+frequency = "A"
+unit = "USD"
+max_age_days = 1000
+match = "{country} gdppercapita annual nominal"
+countries = """
+AD AE AF AG AL AM AO AR AT AU AZ BA BB BD BE BF BG BH BI BJ BN BO BR BS BT BW BY BZ CA CH CI CL
+CM CN CO CR CV CY CZ DE DJ DK DM DO DZ EC EE EG ES ET FI FJ FR GA GB GE GH GN GR GT GY HK HN HR
+HT HU ID IE IL IN IQ IR IS IT JM JO JP KE KG KH KR KW KZ LA LB LK LR LS LT LU LV MA MD ME MG MK
+ML MN MO MR MT MU MV MW MX MY MZ NA NE NG NI NL NO NP NZ OM PA PE PG PH PK PL PR PT PY QA RO RS
+RU RW SA SC SE SG SI SK SL SN SO SR SS SV SZ TD TH TJ TM TN TR TT TW UA UG US UY UZ VE VN YE ZA
+ZM ZW"""
+
+[[seed_family]]
+dataset = "BOP"
+key = "{code}.NETCD_T.CAB.USD.Q"
+title = "{country} current account balance (quarterly, US dollars, IMF)"
+frequency = "Q"
+unit = "USD"
+max_age_days = 290
+match = "{country} current account balance quarterly external"
+headline = true
+countries = """
+AD AL AM AO AR AZ BA BD BG BI BN BO BT BY BZ CD CR CV CY DJ DO DZ EC EG FJ GE GH GM GN GT HK HN
+HR IQ JM KH KW KZ LA LK LS MA MD ME MK MN MT MY MZ NA NG NP PA PE PG PH PK PY QA RO RS RU RW SC
+SG SR SV TH TJ TT TZ UA UG UY UZ VN ZM"""
+
+[[seed_family]]
+dataset = "WEO"
+key = "{code}.BCA_NGDPD.A"
+title = "{country} current account balance (% of GDP, annual, IMF)"
+frequency = "A"
+unit = "PC_GDP"
+max_age_days = 1000
+match = "{country} current account balance gdpshare annual external"
+countries = """
+AD AE AF AG AL AM AO AR AZ BA BB BD BF BG BH BI BN BO BS BT BW BY BZ CI CM CR CV CY DJ DM DO DZ
+EC EG ET FJ GE GH GN GT GY HK HN HR HT IQ IR JM JO KE KG KH KW KZ LA LB LK LR LS LY MA MD ME MG
+MK ML MN MO MR MT MU MV MW MY NA NE NG NI NP OM PA PE PG PH PK PY QA RO RS RU RW SC SG SL SM SN
+SR SS SV SZ TG TH TJ TM TN TT TW UA UG UY UZ VE VN YE ZM ZW"""
+
+[[seed_family]]
+dataset = "BOP"
+key = "{code}.NETCD_T.G.USD.Q"
+title = "{country} trade balance, goods (quarterly, US dollars, IMF)"
+frequency = "Q"
+unit = "USD"
+max_age_days = 290
+match = "{country} trade balance goods merchandise quarterly"
+headline = true
+countries = """
+AD AL AM AO AR AT AU AZ BA BD BE BG BI BN BO BR BT BY BZ CA CD CH CL CN CO CR CV CY CZ DE DJ DK
+DO DZ EC EE EG ES FI FJ FR GE GH GM GN GR GT HK HN HR HU ID IL IN IQ IS IT JM JP KH KR KW KZ LA
+LK LS LT LU LV MA MD ME MK MN MT MX MY MZ NA NG NL NO NP NZ PA PE PG PH PK PL PT PY QA RO RS RU
+RW SA SC SE SG SI SK SR SV TH TJ TR TT TZ UA UG US UY UZ VN ZA ZM"""
+
+[[seed_family]]
+dataset = "BOP"
+key = "{code}.NETCD_T.GS.USD.Q"
+title = "{country} trade balance, goods and services (quarterly, US dollars, IMF)"
+frequency = "Q"
+unit = "USD"
+max_age_days = 290
+match = "{country} trade balance goods and services quarterly"
+countries = """
+AD AL AM AO AR AT AU AZ BA BD BE BG BI BN BO BR BT BY BZ CA CD CH CL CN CO CR CV CY CZ DE DJ DK
+DO DZ EC EE EG ES FI FJ FR GE GH GM GN GR GT HK HN HR HU ID IL IN IQ IS IT JM JP KH KR KW KZ LA
+LK LS LT LU LV MA MD ME MK MN MT MX MY MZ NA NG NL NO NP NZ PA PE PG PH PK PL PT PY QA RO RS RU
+RW SA SC SE SG SI SK SR SV TH TJ TR TT TZ UA UG US UY UZ VN ZA ZM"""
+
+[[seed_family]]
+dataset = "ITG"
+key = "{code}.XG.FOB_USD.M"
+title = "{country} goods exports (monthly, US dollars, IMF)"
+frequency = "M"
+unit = "USD"
+max_age_days = 200
+match = "{country} exports goods merchandise monthly trade"
+countries = """
+AL AR AZ BA BD BG BN BO BW CI CR CY EC EG FJ GT GY HK HN HR JM KZ MA ME MK MN MT MV MY NA NP OM
+PE PH PY RO RU RW SG SN SV TH TN TW UY VN"""
+
+[[seed_family]]
+dataset = "ITG"
+key = "{code}.MG.CIF_USD.M"
+title = "{country} goods imports (monthly, US dollars, IMF)"
+frequency = "M"
+unit = "USD"
+max_age_days = 200
+match = "{country} imports goods merchandise monthly trade"
+countries = """
+AL AR AZ BA BD BG BN BO BW CI CR CY EC EG FJ GT GY HK HN HR JM KZ MA ME MK MN MT MV MY NA NP OM
+PE PH PY RO RW SG SN SV TH TN TW UY VN"""
+
+[[seed_family]]
+dataset = "IL"
+key = "{code}.TRGNV_REVS.USD.M"
+title = "{country} official foreign exchange reserves including gold (US dollars, IMF)"
+frequency = "M"
+unit = "USD"
+max_age_days = 200
+match = "{country} foreign exchange reserves official international fx currency gold monthly"
+countries = """
+AE AG AL AM AO AR AT AU AZ BA BB BD BE BG BH BN BR BT BW BY BZ CA CH CL CN CR CV CY CZ DE DJ DK
+DM DO DZ EC EE EG ES FI FJ FR GB GE GH GR GT HN HR HT HU ID IE IL IN IQ IS IT JM JO JP KE KG KH
+KR KW KZ LT LU LV MA MD ME MK MN MO MT MU MV MX MY NA NG NI NL NO NP NZ PA PG PH PK PL PT QA RO
+RS RW SA SE SG SI SK SM SR SV TH TN TR TT TW UA US UY UZ VN ZA ZW"""
+
+[[seed_family]]
+dataset = "WEO"
+key = "{code}.GGXWDG_NGDP.A"
+title = "{country} government debt (% of GDP, annual, IMF)"
+frequency = "A"
+unit = "PC_GDP"
+max_age_days = 1000
+keywords = "public debt national debt general gross yearly"
+headline = true
+countries = """
+AD AE AF AG AL AM AO AR AZ BA BB BD BF BH BI BJ BN BO BS BT BW BY BZ CF CI CM CR CV DJ DM DO DZ
+EC EG ET FJ GA GE GH GN GT GY HN HT IQ IR IS JM JO KE KG KH KR KW KZ LA LI LK LR LS LY MA MD ME
+MG MK ML MN MR MU MV MW NA NE NG NI NP OM PA PE PG PH PK PY QA RS RW SC SL SM SN SR SS SV SZ TD
+TG TJ TM TN TT TW UA UG UY UZ VN ZM ZW"""
+
+[[seed_family]]
+dataset = "WEO"
+key = "{code}.GGXCNL_NGDP.A"
+title = "{country} government budget balance (% of GDP, annual, negative = deficit, IMF)"
+frequency = "A"
+unit = "PC_GDP"
+max_age_days = 1000
+keywords = "budget deficit surplus fiscal balance public net lending yearly"
+headline = true
+countries = """
+AD AE AF AG AL AM AO AR AU AZ BA BB BD BF BH BI BJ BN BO BR BS BT BW BY BZ CA CF CH CI CL CM CN
+CO CR CV DJ DM DO DZ EC EG ET FJ GA GE GH GN GT GY HK HN HT ID IL IN IQ IR JM JO JP KE KG KH KR
+KW KZ LA LI LK LR LS LY MA MD ME MG MK ML MN MO MR MU MV MW MX MY NA NE NG NI NO NP NZ OM PA PE
+PG PH PK PY QA RS RU RW SA SC SG SL SM SN SO SR SS SV SZ TD TG TH TJ TM TN TR TT TW UA UG US UY
+UZ VN YE ZA ZM ZW"""
+
+[[seed_family]]
+dataset = "MFS_IR"
+key = "{code}.MFS166_RT_PT_A_PT.M"
+title = "{country} central bank policy rate (monthly, IMF)"
+frequency = "M"
+unit = "PCPA"
+max_age_days = 170
+countries = """
+AM AO AZ BD BS BY BZ CR CV GE GH GM GT JO MD MN MU NP QA TT"""
+
+[[seed_family]]
+dataset = "ER"
+key = "{code}.XDC_USD.PA_RT.M"
+title = "{country} exchange rate, local currency per US dollar (monthly average, IMF)"
+frequency = "M"
+unit = "local currency per US dollar"
+max_age_days = 200
+match = "{country} exchange rate usd currency dollar monthly average"
+countries = """
+AD AE AG AL AM AO AR AZ BA BB BD BF BH BI BJ BN BO BS BT BW BY BZ CF CI CM CR CV DJ DM DO EG ER
+FJ GA GE GM GT GY HN HT JM JO KE KG KH KZ LA LI LK LS MA MD ME ML MN MO MU MV NA NE NG NI NP OM
+PG PK PY QA RW SC SM SN SR SZ TD TG TJ TN TT UA UY UZ VE VN ZM ZW"""

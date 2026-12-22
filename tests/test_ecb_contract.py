@@ -25,6 +25,7 @@ def test_sdk_list_providers(tmp_path: Path) -> None:
         "ecb",
         "estat",
         "fed",
+        "imf",
         "nationalbanken",
         "nb",
         "nbb",
