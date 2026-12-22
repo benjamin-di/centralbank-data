@@ -207,7 +207,7 @@ max_age_days = 75
 [[seed_series]]
 dataset = "HICP"
 key = "M.U2.N.XEF000.4D0.ANR"
-title = "Euro Area HICP core inflation excluding energy and food (YoY)"
+title = "Euro Area HICP core inflation excluding energy, food, alcohol and tobacco (YoY)"
 keywords = "underlying"
 frequency = "M"
 unit = "PCCH"
@@ -835,6 +835,7 @@ max_age_days = 75
 [[seed_family]]
 dataset = "HICP"
 key = "M.{code}.N.000000.4D0.ANR"
+headline = true
 title = "{country} HICP headline inflation (annual rate of change)"
 frequency = "M"
 unit = "PCCH"
@@ -863,7 +864,7 @@ countries = { AU = "AUD", BR = "BRL", CA = "CAD", CZ = "CZK", HK = "HKD", HU = "
 [[seed_family]]
 dataset = "HICP"
 key = "M.{code}.N.XEF000.4D0.ANR"
-title = "{country} HICP core inflation excluding energy and food (YoY)"
+title = "{country} HICP core inflation excluding energy, food, alcohol and tobacco (YoY)"
 frequency = "M"
 unit = "PCCH"
 max_age_days = 75
@@ -891,6 +892,7 @@ countries = { BE = "BE", EE = "EE", FI = "FI", LT = "LT", LV = "LV", SI = "SI" }
 [[seed_family]]
 dataset = "HICP"
 key = "M.{code}.N.FOOD00.4D0.ANR"
+match = "{country} HICP food inflation YoY"
 title = "{country} HICP food inflation, food including alcohol and tobacco (YoY)"
 frequency = "M"
 unit = "PCCH"

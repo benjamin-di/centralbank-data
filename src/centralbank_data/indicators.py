@@ -431,8 +431,8 @@ CANONICAL_INDICATORS: dict[str, IndicatorDef] = {
             "core_cpi_yoy",
             "Core Consumer Price Inflation (YoY)",
             "PCCH",
-            "Inflation without food and energy, % on a year earlier (HICP; ONS for the UK, which "
-            "also leaves out alcohol and tobacco; OECD elsewhere, no US coverage).",
+            "Inflation without energy and food, % on a year earlier. HICP and the UK's ONS also "
+            "leave out alcohol and tobacco; the OECD figures elsewhere keep them. No US coverage.",
             _CORE_CPI_YOY,
             step_fill=False,
         ),

@@ -28,8 +28,9 @@ def _service(tmp_path: Path, seen: list[httpx.Request]) -> CentralBankService:
             for a in areas.split("+")
             for n in (0, 1)
         )
+        head = HEAD.replace("FREQ,", "FREQ,METHODOLOGY,") if len(rest) == 7 else HEAD
         headers = {"last-modified": "2023-11-08"}
-        return httpx.Response(200, content=(HEAD + rows).encode(), headers=headers, request=request)
+        return httpx.Response(200, content=(head + rows).encode(), headers=headers, request=request)
 
     transport = Transport(
         min_interval_seconds=0.0,
@@ -47,8 +48,34 @@ def test_trade_is_in_billions_whatever_the_rows_say(tmp_path: Path) -> None:
         assert not isinstance(series, CentralBankError)
         assert (series.unit, series.unit_multiplier) == ("USD", 9)
         assert series.unit_label == "billion US dollars"
+    full = "oecd:OECD.SDD.STES,DSD_KEI@DF_KEI,4.0:USA.M.EX.USD._T.Y._Z"
+    chosen = svc.select("oecd", "KEI", "USA+CAN.M.EX.USD._T.Y._Z", last_n=1)
+    assert len(chosen) == 2
+    for series in (svc.get_series(full), *chosen):  # however the dataset was asked for
+        assert series.unit_multiplier == 9
     share = svc.get_series("oecd:KEI:USA.M.UNEMP.PT_LF._T.Y._Z")
     assert (share.unit, share.unit_multiplier) == ("PC_ACT", 0)
+
+
+def test_a_price_growth_rate_is_not_an_interest_rate(tmp_path: Path) -> None:
+    for dataset, area in (("PRICES", "KOR"), ("PRICES2018", "JPN")):
+        series = _service(tmp_path, []).get_series(f"oecd:{dataset}:{area}.M.N.CPI.PA.CP01.N.GY")
+        assert series.unit_label == "percent change on a year earlier"
+
+
+def test_uk_money_supply_is_in_millions(tmp_path: Path) -> None:
+    """The publisher says so only in its prose; we reported pounds."""
+    body = "SERIES,DESCRIPTION\nLPMAUYN,M4 (in sterling millions)\n\nDATE,LPMAUYN\n31 Oct 2026,3314919\n"
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, content=body.encode(), request=request)
+
+    transport = Transport(
+        min_interval_seconds=0.0, client=httpx.Client(transport=httpx.MockTransport(handler))
+    )
+    svc = CentralBankService(cache_dir=tmp_path, enabled_providers=["boe"], transport=transport)
+    series = svc.get_series("boe:IADB:LPMAUYN")
+    assert (series.latest_value, series.unit_label) == (3314919.0, "million pounds sterling")
 
 
 def test_the_constant_last_modified_date_is_ignored(tmp_path: Path) -> None:

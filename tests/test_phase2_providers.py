@@ -184,9 +184,9 @@ def _make_phase2_transport() -> _Phase2Transport:
 def test_boe_titles_blank_cells_monthly_dates_and_302_error_interception(tmp_path: Path) -> None:
     svc = CentralBankService(cache_dir=tmp_path, transport=_make_phase2_transport())
 
-    # Title from CSVF=TT + blank trailing SONIA cell handled cleanly as None
+    # Curated title kept (it states units and direction) + blank trailing SONIA cell is None
     sonia = svc.get_series("boe:IADB:IUDSOIA")
-    assert sonia.title == "Daily Sterling overnight index average (SONIA) rate"
+    assert sonia.title == "Sterling Overnight Index Average (SONIA)"
     assert [(o.period, o.value) for o in sonia.observations] == [
         ("2026-11-25", 3.95),
         ("2026-11-26", None),

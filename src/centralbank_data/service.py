@@ -196,7 +196,7 @@ class CentralBankService:
                 self._max_age_days[seed.series_id(key)] = seed.max_age_days
                 if seed.headline:
                     self._headline.add(seed.series_id(key))
-                words = f"{hit.title} {seed.keywords}"
+                words = f"{seed.match or hit.title} {seed.keywords}"
                 # "Monthly unemployment" is a monthly series; "monthly inflation" is a change
                 # on the month, which a year-on-year title must not claim to be.
                 if not _HORIZON_RE.search(hit.title):

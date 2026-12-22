@@ -344,6 +344,19 @@ _CONCEPTS: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
     ),
     (("net interest margin", "nim"), ("net interest margin",)),
     (("liquidity coverage ratio", "lcr"), ("liquidity coverage",)),
+    # Nobody curates these; without them "bank debt" would match government debt
+    (
+        (
+            "banking sector debt",
+            "bank sector debt",
+            "banking debt",
+            "bank debt",
+            "bank net borrowing",
+            "bank borrowing",
+            "banking sector borrowing",
+        ),
+        ("bank liabilities",),
+    ),
     (("us dollar", "dollar", "buck", "usd"), ("usd",)),
     (("pound sterling", "british pound", "sterling", "pound", "cable", "gbp"), ("gbp", "sterling")),
     (("euro", "eur"), ("eur",)),
@@ -374,6 +387,15 @@ _CONCEPTS: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
     (("thai baht", "baht", "thb"), ("thb",)),
     (("malaysian ringgit", "ringgit", "myr"), ("myr",)),
     (("philippine peso", "php"), ("php",)),
+    (("chilean peso", "clp"), ("clp",)),
+    (("colombian peso", "cop"), ("cop",)),
+    (("algerian dinar", "dzd"), ("dzd",)),
+    (("kuwaiti dinar", "kwd"), ("kwd",)),
+    (("macedonian denar", "mkd"), ("mkd",)),
+    (("peruvian sol", "pen"), ("pen",)),
+    (("serbian dinar", "rsd"), ("rsd",)),
+    (("russian ruble", "russian rouble", "ruble", "rouble", "rub"), ("rub",)),
+    (("saudi riyal", "sar"), ("sar",)),
     (("krone", "kroner", "crown"), ("nok", "dkk")),
 )
 
@@ -565,6 +587,10 @@ def _country_group(iso: str) -> QueryGroup:
 
 _CONNECTORS = frozenset({"and", "or", "vs", "versus", "with", "to"})
 _PREPOSITIONS = frozenset({"of", "for", "from", "in"})
+_LOWER_US_RE = re.compile(
+    r"(?<!\bgive )(?<!\btell )(?<!\bshow )(?<!\blet )(?<!\bhelp )(?<!\bfor )(?<!\bto )"
+    r"(?<!\bwith )(?<!\bbetween )\bus\b"
+)
 _CLAUSE_BREAKS = _CONNECTORS | {"against", "than"}
 _QUESTION_WORDS = frozenset({"what", "how", "why", "when", "where", "which", "who", "there"})
 _MEASURE_WORDS = (
@@ -686,6 +712,11 @@ def parse_query(raw_query: str) -> tuple[QueryGroup, ...]:
     for name, iso in _COUNTRY_PHRASES:
         while take(name):
             countries.setdefault(iso, _country_group(iso))
+    # "US exports" in lower case; "tell us" and "give us" are not about America.
+    if _LOWER_US_RE.search(raw_query) and take(("us",)):
+        countries.setdefault("US", _country_group("US"))
+    # A total of both is not the same as either: "goods and services" asks for the total.
+    take(("good", "and", "service"))
     codes, undecided = _country_codes(raw_query)
     for word in codes:
         if take((_stem(word.lower()),)):
@@ -742,7 +773,9 @@ def reversed_pair(query: str, title: str) -> str | None:
     first, second = asked.get(base.lower()), asked.get(quote.lower())
     if first is None or second is None:
         return None
-    if ("per" in _TOKEN_RE.findall(query.lower())) == (second < first):
+    # "Dollars per pound" and "how many dollars to one pound" name the quoted currency first.
+    quoted_first = re.search(r"\bper\b|\bhow many\b", query.lower()) is not None
+    if quoted_first == (second < first):
         return None
     return f"{quote} to {base} (this is {quote} per {base})"
 

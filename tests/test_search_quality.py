@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import re
+
 import pytest
 
 from centralbank_data.countries import COUNTRIES, EURO_AREA_MEMBERS, UNCURATED_COUNTRIES
 from centralbank_data.models import DatasetInfo
+from centralbank_data.providers.registry import load_provider_configs
 from centralbank_data.search import countries_in, parse_query, reversed_pair, tokenize
 from centralbank_data.service import CentralBankService
 from tests.conftest import FakeTransport
@@ -288,6 +291,78 @@ def test_a_share_of_gdp_is_not_gdp(svc: CentralBankService, country: str) -> Non
 def test_a_pair_quoted_the_other_way_says_so(query: str, title: str, note: str | None) -> None:
     """Regression: 0.93 francs per euro was given for 'Swiss franc to euro'."""
     assert reversed_pair(query, title) == note
+
+
+def test_every_curated_pair_admits_when_it_is_the_other_way_round() -> None:
+    """Regression: roubles, pesos and dinars were missing from the check."""
+    pairs = 0
+    for config in load_provider_configs().values():
+        for seed in config.seed_series:
+            pair = re.search(r"\b([A-Z]{3})/([A-Z]{3})\b", seed.title)
+            if pair is None:
+                continue
+            base, quote = pair.groups()
+            pairs += 1
+            assert reversed_pair(f"{quote}/{base}", seed.title) is not None, seed.title
+            assert reversed_pair(f"{base}/{quote}", seed.title) is None, seed.title
+            assert reversed_pair(f"{quote} per {base}", seed.title) is None, seed.title
+    assert pairs > 60
+
+
+@pytest.mark.parametrize(
+    ("query", "expected"),
+    [
+        ("us exports", "oecd:KEI:USA.M.EX.USD._T.Y._Z"),
+        ("imports of the us", "oecd:KEI:USA.M.IM.USD._T.Y._Z"),
+        ("UK trade surplus", "ons:MRET:IKBJ.M"),
+        ("UK goods exports", "oecd:KEI:GBR.M.EX.USD._T.Y._Z"),
+        ("UK exports of goods and services", "ons:MRET:IKBH.M"),
+        ("how many dollars to one pound?", "boe:IADB:XUDLUSS"),
+        ("how many euros for one pound?", "boe:IADB:XUDLERS"),
+        ("how many yen is a dollar", "bis:WS_XRU:D.JP.JPY.A"),
+    ],
+)
+def test_context_in_a_title_does_not_decide_the_answer(
+    svc: CentralBankService, query: str, expected: str
+) -> None:
+    """Regression: 'us exports' found Australia, whose title said 'US dollars'."""
+    top = svc.search(query, limit=1)[0]
+    assert (top.id, top.not_covered) == (expected, ())
+
+
+@pytest.mark.parametrize(
+    ("query", "gap"),
+    [
+        ("France tobacco inflation", "tobacco"),
+        ("France alcohol inflation", "alcohol"),
+        ("US share price index", "index"),
+        ("US monthly share price change", "monthly"),
+    ],
+)
+def test_a_part_or_another_horizon_is_reported(
+    svc: CentralBankService, query: str, gap: str
+) -> None:
+    assert all(gap in h.not_covered for h in svc.search(query, limit=3))
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "German banking sector debt to GDP",
+        "UK banks net borrowing",
+        "France total labour costs",
+        "UK services imports",
+    ],
+)
+def test_what_nobody_publishes_here_has_no_exact_answer(
+    svc: CentralBankService, query: str
+) -> None:
+    assert all(h.not_covered for h in svc.search(query, limit=5))
+
+
+def test_us_as_a_pronoun_is_not_a_country() -> None:
+    for query in ("tell us about inflation in France", "give us the ECB rate"):
+        assert "US" not in {g.country for g in parse_query(query)}
 
 
 def test_matching_qualifiers_are_not_reported(svc: CentralBankService) -> None:

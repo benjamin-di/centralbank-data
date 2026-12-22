@@ -249,7 +249,7 @@ frequency = "M"
 unit = "GBP"
 max_age_days = 100
 path = "/economy/nationalaccounts/balanceofpayments/timeseries/ikbj/mret"
-keywords = "trade deficit"
+keywords = "trade deficit surplus"
 
 [[seed_series]]
 dataset = "PRDY"
@@ -329,6 +329,7 @@ keywords = "energy prices bills"
 [[seed_series]]
 dataset = "MRET"
 key = "IKBH.M"
+match = "UK exports"
 title = "UK exports of goods and services"
 frequency = "M"
 unit = "GBP"
@@ -339,6 +340,7 @@ keywords = "total trade"
 [[seed_series]]
 dataset = "MRET"
 key = "IKBI.M"
+match = "UK imports"
 title = "UK imports of goods and services"
 frequency = "M"
 unit = "GBP"
@@ -354,7 +356,6 @@ frequency = "M"
 unit = "GBP"
 max_age_days = 100
 path = "/economy/nationalaccounts/balanceofpayments/timeseries/boki/mret"
-keywords = "trade deficit"
 
 [[seed_series]]
 dataset = "MRET"
@@ -364,7 +365,6 @@ frequency = "M"
 unit = "GBP"
 max_age_days = 100
 path = "/economy/nationalaccounts/balanceofpayments/timeseries/ikbd/mret"
-keywords = "trade surplus"
 
 [[seed_series]]
 dataset = "LMS"

@@ -30,6 +30,8 @@ def parse_boe_iadb_csv(
     fallback_unit: str | None,
     source_url: str,
     fetched_at: str,
+    multiplier: int = 0,
+    curated: bool = False,
 ) -> SeriesData:
     """Parse BoE IADB `CSVF=TT` output (SERIES,DESCRIPTION preamble + tabular observations)."""
     lines = csv_text.lstrip("\ufeff").splitlines()
@@ -93,7 +95,7 @@ def parse_boe_iadb_csv(
         obs_list.append(Observation(period=period, date=dt, value=val, status=None))
 
     obs_list.sort(key=lambda o: (o.date, o.period))
-    title = titles.get(code_upper) or fallback_title or expected_code
+    title = (fallback_title if curated else titles.get(code_upper)) or fallback_title
     return SeriesData(
         series_id=f"boe:IADB:{expected_code}",
         provider="boe",
@@ -102,7 +104,7 @@ def parse_boe_iadb_csv(
         title=title,
         frequency=frequency,
         unit=fallback_unit,
-        unit_multiplier=0,
+        unit_multiplier=multiplier,
         source_url=source_url,
         last_updated=None,
         fetched_at=fetched_at,
@@ -247,6 +249,8 @@ class BoeProvider:
             fallback_unit=fallback_unit,
             source_url=source_url,
             fetched_at=fetched_at,
+            multiplier=seed.multiplier if seed else 0,
+            curated=seed is not None,
         )
         return parsed, resp.headers.get("last-modified"), resp.headers.get("etag")
 

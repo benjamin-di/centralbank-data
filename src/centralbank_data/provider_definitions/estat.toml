@@ -149,9 +149,9 @@ countries = { AT = "AT", BE = "BE", BG = "BG", CH = "CH", CY = "CY", CZ = "CZ", 
 [[seed_family]]
 dataset = "lc_lci_r2_q"
 key = "Q.CA.PCH_SM.B-S.D11.{code}"
+match = "{country} wage growth, hourly wages and salaries YoY earnings pay"
 title = "{country} wage growth, hourly wages and salaries (YoY, calendar adjusted)"
 frequency = "Q"
 unit = "PCH_SM"
 max_age_days = 200
-keywords = "earnings pay salaries labour cost"
 countries = { AT = "AT", BG = "BG", CY = "CY", CZ = "CZ", DE = "DE", DK = "DK", EA = "EA21", EE = "EE", ES = "ES", FI = "FI", FR = "FR", GR = "EL", HR = "HR", HU = "HU", IE = "IE", IS = "IS", IT = "IT", LT = "LT", LU = "LU", LV = "LV", MT = "MT", NL = "NL", NO = "NO", PL = "PL", PT = "PT", RO = "RO", RS = "RS", SE = "SE", SI = "SI", SK = "SK" }

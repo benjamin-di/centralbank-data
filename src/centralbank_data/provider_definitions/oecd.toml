@@ -49,6 +49,9 @@ PT_LF = "PC_ACT"
 PT_B1GQ = "PC_GDP"
 IX = "INDEX"
 PB = "BALANCE"
+# Here PA qualifies a growth rate over a year, not an annualised interest rate.
+"PRICES:PA" = "PCCH"
+"PRICES2018:PA" = "PCCH"
 
 # Trade is in billions of dollars although every row states a multiplier of zero.
 [unit_multipliers]
@@ -71,7 +74,7 @@ dataset = "PRICES"
 key = "{code}.M.N.CPI.PA._TXCP01_NRG.N.GY"
 title = "{country} CPI core inflation excluding food and energy (YoY, OECD)"
 frequency = "M"
-unit = "PCPA"
+unit = "PCCH"
 max_age_days = 75
 countries = { AU = "AUS", CO = "COL", IL = "ISR", KR = "KOR" }
 
@@ -80,7 +83,7 @@ dataset = "PRICES"
 key = "{code}.M.N.CPI.PA.CP01.N.GY"
 title = "{country} CPI food inflation, food and soft drinks (YoY, OECD)"
 frequency = "M"
-unit = "PCPA"
+unit = "PCCH"
 max_age_days = 75
 keywords = "food prices"
 countries = { AU = "AUS", CN = "CHN", CO = "COL", IL = "ISR", KR = "KOR" }
@@ -91,7 +94,7 @@ dataset = "PRICES2018"
 key = "{code}.M.N.CPI.PA._TXCP01_NRG.N.GY"
 title = "{country} CPI core inflation excluding food and energy (YoY, OECD)"
 frequency = "M"
-unit = "PCPA"
+unit = "PCCH"
 max_age_days = 75
 countries = { CA = "CAN", CL = "CHL", JP = "JPN", MX = "MEX", TR = "TUR" }
 
@@ -100,7 +103,7 @@ dataset = "PRICES2018"
 key = "{code}.M.N.CPI.PA.CP01.N.GY"
 title = "{country} CPI food inflation, food and soft drinks (YoY, OECD)"
 frequency = "M"
-unit = "PCPA"
+unit = "PCCH"
 max_age_days = 75
 keywords = "food prices"
 countries = { CA = "CAN", CL = "CHL", JP = "JPN", MX = "MEX", SA = "SAU", TR = "TUR", ZA = "ZAF" }
@@ -178,6 +181,7 @@ countries = { BR = "BRA", CA = "CAN", CO = "COL", IL = "ISR", JP = "JPN", KR = "
 [[seed_family]]
 dataset = "KEI"
 key = "{code}.M.EX.USD._T.Y._Z"
+match = "{country} goods exports merchandise trade"
 title = "{country} goods exports (seasonally adjusted, US dollars, OECD)"
 frequency = "M"
 unit = "USD"
@@ -188,6 +192,7 @@ countries = { AU = "AUS", BR = "BRA", CA = "CAN", CL = "CHL", CN = "CHN", CO = "
 [[seed_family]]
 dataset = "KEI"
 key = "{code}.M.IM.USD._T.Y._Z"
+match = "{country} goods imports merchandise trade"
 title = "{country} goods imports (seasonally adjusted, US dollars, OECD)"
 frequency = "M"
 unit = "USD"
@@ -218,11 +223,11 @@ countries = { AU = "AUS", CA = "CAN", JP = "JPN", KR = "KOR", US = "USA", ZA = "
 [[seed_family]]
 dataset = "KEI"
 key = "{code}.M.SHARE.GR._Z._Z.GY"
+match = "{country} share prices YoY growth stock market equity equities"
 title = "{country} share prices (YoY, monthly average, OECD)"
 frequency = "M"
 unit = "PCCH"
 max_age_days = 85
-keywords = "stock market equity index"
 countries = { AU = "AUS", BR = "BRA", CA = "CAN", CL = "CHL", CN = "CHN", CO = "COL", GB = "GBR", ID = "IDN", IL = "ISR", IN = "IND", JP = "JPN", KR = "KOR", MX = "MEX", NZ = "NZL", TR = "TUR", US = "USA", ZA = "ZAF" }
 
 [[seed_family]]

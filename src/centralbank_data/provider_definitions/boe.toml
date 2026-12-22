@@ -58,6 +58,7 @@ max_age_days = 10
 dataset = "IADB"
 key = "LPMAUYN"
 title = "UK M4 broad money outstanding (monthly)"
+multiplier = 6
 frequency = "M"
 unit = "GBP"
 max_age_days = 75

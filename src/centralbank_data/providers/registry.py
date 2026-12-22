@@ -58,6 +58,9 @@ def _expand_families(raw: dict[str, Any]) -> list[SeedSeriesDef]:
                     unit=str(fam["unit"]).format(code=code, last=last),
                     keywords=str(fam.get("keywords", "")),
                     headline=bool(fam.get("headline", False)),
+                    match=str(fam.get("match", "")).format(
+                        country=country_name(str(iso)), code=code, last=last
+                    ),
                 )
             )
     return out
@@ -80,6 +83,8 @@ def _parse_provider_toml(raw: dict[str, Any]) -> ProviderConfig:
             keywords=str(s.get("keywords", "")),
             path=str(s.get("path", "")),
             headline=bool(s.get("headline", False)),
+            match=str(s.get("match", "")),
+            multiplier=int(s.get("multiplier", 0)),
         )
         for s in raw.get("seed_series", [])
     ) + tuple(_expand_families(raw))

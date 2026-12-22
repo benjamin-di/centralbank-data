@@ -24,6 +24,11 @@ class SeedSeriesDef:
     path: str = ""
     # The figure people mean by the bare name; it wins ties against its own components.
     headline: bool = False
+    # Words searched instead of the title, when the title also names a part or its context:
+    # "food including alcohol" is not an alcohol series, "in US dollars" not an American one.
+    match: str = ""
+    # Power of ten the publisher states only in its prose, such as "in sterling millions".
+    multiplier: int = 0
 
     def series_id(self, provider: str) -> str:
         return f"{provider}:{self.dataset}:{self.key}"

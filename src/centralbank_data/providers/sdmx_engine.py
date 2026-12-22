@@ -401,6 +401,7 @@ def parse_sdmx_csv(
     fetched_at: str,
     curated_title: str | None = None,
     key_dimensions: int = 0,
+    unit_scope: str | None = None,
 ) -> list[SeriesData]:
     """Parse an SDMX-CSV response into one or more normalized SeriesData objects.
 
@@ -515,7 +516,12 @@ def parse_sdmx_csv(
         raw_title = _first_present(first, title_cols)
         title = curated_title or sanitize_text(raw_title) or s_key
         raw_unit = _first_present(first, unit_cols)
-        unit = config.unit_code_map.get(raw_unit, raw_unit) if raw_unit is not None else None
+        units = config.unit_code_map
+        unit = (
+            units.get(f"{unit_scope or dataset}:{raw_unit}", units.get(raw_unit, raw_unit))
+            if raw_unit is not None
+            else None
+        )
         mult_raw = _first_present(first, unit_mult_cols)
         if mult_raw is None or mult_raw in config.missing_tokens:
             unit_mult = 0
@@ -843,6 +849,7 @@ class SdmxEngine:
             return parse_sdmx_csv(
                 csv_text,
                 config=self._config,
+                unit_scope=self._short_name(series_id.dataset),
                 dataset=series_id.dataset,
                 expected_key=series_id.key,
                 source_url=source_url,
@@ -876,9 +883,19 @@ class SdmxEngine:
             )
         return aliases[dataset]
 
+    def _short_name(self, dataset: str) -> str:
+        """Return our short name for a dataset, however it was referred to."""
+        wanted = dataset.split(",")[:2]
+        for alias, reference in self._config.dataset_aliases.items():
+            if reference.split(",")[:2] == wanted:
+                return alias
+        return dataset
+
     def _with_curated_unit(self, series: SeriesData) -> SeriesData:
         """Correct a multiplier known to be wrong and fill a unit the response omitted."""
-        scale = self._config.unit_multipliers.get(f"{series.dataset}:{series.unit}")
+        scale = self._config.unit_multipliers.get(
+            f"{self._short_name(series.dataset)}:{series.unit}"
+        )
         if scale is not None:
             series = replace(series, unit_multiplier=scale)
         if series.unit is not None:
@@ -906,6 +923,7 @@ class SdmxEngine:
             return parse_sdmx_csv(
                 csv_text,
                 config=self._config,
+                unit_scope=self._short_name(dataset),
                 dataset=dataset,
                 expected_key=None,
                 source_url="",
@@ -978,9 +996,10 @@ class SdmxEngine:
             and not key_pattern.startswith(".")
             and not key_pattern.endswith(".")
         )
-        return parse_sdmx_csv(
+        parsed = parse_sdmx_csv(
             resp.text(),
             config=self._config,
+            unit_scope=self._short_name(dataset),
             dataset=dataset,
             expected_key=key_pattern if is_exact_key else None,
             source_url=source_url,
@@ -988,3 +1007,4 @@ class SdmxEngine:
             fetched_at=fetched_at,
             key_dimensions=key_pattern.count(".") + 1,
         )
+        return [self._with_curated_unit(series) for series in parsed]
