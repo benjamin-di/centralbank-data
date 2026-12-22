@@ -187,7 +187,7 @@ frequency = "M"
 unit = "USD"
 max_age_days = 130
 keywords = "merchandise trade"
-countries = { AU = "AUS", BR = "BRA", CA = "CAN", CL = "CHL", CN = "CHN", CO = "COL", GB = "GBR", ID = "IDN", IL = "ISR", IN = "IND", JP = "JPN", KR = "KOR", MX = "MEX", NZ = "NZL", SA = "SAU", TR = "TUR", US = "USA", ZA = "ZAF" }
+countries = { AT = "AUT", BE = "BEL", CH = "CHE", CZ = "CZE", DE = "DEU", DK = "DNK", EE = "EST", ES = "ESP", FI = "FIN", FR = "FRA", GR = "GRC", HU = "HUN", IE = "IRL", IS = "ISL", IT = "ITA", LT = "LTU", LU = "LUX", LV = "LVA", NL = "NLD", NO = "NOR", PL = "POL", PT = "PRT", SE = "SWE", SI = "SVN", SK = "SVK", AU = "AUS", BR = "BRA", CA = "CAN", CL = "CHL", CN = "CHN", CO = "COL", GB = "GBR", ID = "IDN", IL = "ISR", IN = "IND", JP = "JPN", KR = "KOR", MX = "MEX", NZ = "NZL", SA = "SAU", TR = "TUR", US = "USA", ZA = "ZAF" }
 
 [[seed_family]]
 dataset = "KEI"
@@ -198,7 +198,7 @@ frequency = "M"
 unit = "USD"
 max_age_days = 130
 keywords = "merchandise trade"
-countries = { AU = "AUS", BR = "BRA", CA = "CAN", CL = "CHL", CN = "CHN", CO = "COL", GB = "GBR", ID = "IDN", IL = "ISR", IN = "IND", JP = "JPN", KR = "KOR", MX = "MEX", NZ = "NZL", SA = "SAU", TR = "TUR", US = "USA", ZA = "ZAF" }
+countries = { AT = "AUT", BE = "BEL", CH = "CHE", CZ = "CZE", DE = "DEU", DK = "DNK", EE = "EST", ES = "ESP", FI = "FIN", FR = "FRA", GR = "GRC", HU = "HUN", IE = "IRL", IS = "ISL", IT = "ITA", LT = "LTU", LU = "LUX", LV = "LVA", NL = "NLD", NO = "NOR", PL = "POL", PT = "PRT", SE = "SWE", SI = "SVN", SK = "SVK", AU = "AUS", BR = "BRA", CA = "CAN", CL = "CHL", CN = "CHN", CO = "COL", GB = "GBR", ID = "IDN", IL = "ISR", IN = "IND", JP = "JPN", KR = "KOR", MX = "MEX", NZ = "NZL", SA = "SAU", TR = "TUR", US = "USA", ZA = "ZAF" }
 
 [[seed_family]]
 dataset = "KEI"
@@ -208,7 +208,7 @@ frequency = "Q"
 unit = "PC_GDP"
 max_age_days = 290
 keywords = "balance of payments"
-countries = { AU = "AUS", BR = "BRA", CA = "CAN", CL = "CHL", CN = "CHN", CO = "COL", ID = "IDN", IL = "ISR", IN = "IND", JP = "JPN", KR = "KOR", MX = "MEX", NZ = "NZL", SA = "SAU", TR = "TUR", US = "USA", ZA = "ZAF" }
+countries = { AT = "AUT", BE = "BEL", CH = "CHE", CZ = "CZE", DE = "DEU", DK = "DNK", EA = "EA20", EE = "EST", ES = "ESP", FI = "FIN", FR = "FRA", GR = "GRC", HU = "HUN", IE = "IRL", IS = "ISL", IT = "ITA", LT = "LTU", LU = "LUX", LV = "LVA", NL = "NLD", NO = "NOR", PL = "POL", PT = "PRT", SE = "SWE", SI = "SVN", SK = "SVK", AU = "AUS", BR = "BRA", CA = "CAN", CL = "CHL", CN = "CHN", CO = "COL", ID = "IDN", IL = "ISR", IN = "IND", JP = "JPN", KR = "KOR", MX = "MEX", NZ = "NZL", SA = "SAU", TR = "TUR", US = "USA", ZA = "ZAF" }
 
 [[seed_family]]
 dataset = "KEI"
@@ -228,7 +228,7 @@ title = "{country} share prices (YoY, monthly average, OECD)"
 frequency = "M"
 unit = "PCCH"
 max_age_days = 85
-countries = { AU = "AUS", BR = "BRA", CA = "CAN", CL = "CHL", CN = "CHN", CO = "COL", GB = "GBR", ID = "IDN", IL = "ISR", IN = "IND", JP = "JPN", KR = "KOR", MX = "MEX", NZ = "NZL", TR = "TUR", US = "USA", ZA = "ZAF" }
+countries = { AT = "AUT", BE = "BEL", CH = "CHE", CZ = "CZE", DE = "DEU", DK = "DNK", EE = "EST", ES = "ESP", FI = "FIN", FR = "FRA", GR = "GRC", HU = "HUN", IE = "IRL", IS = "ISL", IT = "ITA", LT = "LTU", LU = "LUX", LV = "LVA", NL = "NLD", NO = "NOR", PL = "POL", PT = "PRT", SE = "SWE", SI = "SVN", SK = "SVK", AU = "AUS", BR = "BRA", CA = "CAN", CL = "CHL", CN = "CHN", CO = "COL", GB = "GBR", ID = "IDN", IL = "ISR", IN = "IND", JP = "JPN", KR = "KOR", MX = "MEX", NZ = "NZL", TR = "TUR", US = "USA", ZA = "ZAF" }
 
 [[seed_family]]
 dataset = "KEI"

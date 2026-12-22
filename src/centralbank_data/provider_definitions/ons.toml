@@ -375,7 +375,7 @@ frequency = "M"
 unit = "GBP"
 max_age_days = 100
 path = "/employmentandlabourmarket/peopleinwork/earningsandworkinghours/timeseries/kab9/lms"
-keywords = "average pay wages salary"
+keywords = "average pay salary"
 
 [[seed_series]]
 dataset = "LMS"
@@ -385,7 +385,7 @@ frequency = "M"
 unit = "GBP"
 max_age_days = 100
 path = "/employmentandlabourmarket/peopleinwork/earningsandworkinghours/timeseries/kai7/lms"
-keywords = "average pay wages salary"
+keywords = "average pay salary"
 
 [[seed_series]]
 dataset = "QNA"
@@ -406,3 +406,13 @@ unit = "PCCH"
 max_age_days = 160
 path = "/economy/grossdomesticproductgdp/timeseries/n3y8/qna"
 keywords = "per capita"
+
+[[seed_series]]
+dataset = "DRSI"
+key = "J5EC.M"
+title = "Great Britain retail sales volume growth on the previous month (MoM)"
+frequency = "M"
+unit = "PCCH"
+max_age_days = 75
+path = "/businessindustryandtrade/retailindustry/timeseries/j5ec/drsi"
+keywords = "monthly"

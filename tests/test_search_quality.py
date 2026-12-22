@@ -172,11 +172,23 @@ EXAM = [
     ("Spain real GDP growth QoQ", "estat:namq_10_gdp:Q.CLV_PCH_PRE.SCA.B1GQ.ES"),
     ("How fast are wages growing in Czechia?", "estat:lc_lci_r2_q:Q.CA.PCH_SM.B-S.D11.CZ"),
     ("Denmark retail sales volume YoY", "estat:sts_trtu_m:M.VOL_SLS.G47.CA.PCH_SM.DK"),
+    ("Finland youth unemployment rate", "estat:une_rt_m:M.SA.Y_LT25.PC_ACT.T.FI"),
+    (
+        "Norway's latest producer price index annual change",
+        "estat:sts_inppd_m:M.PRC_PRR_DOM.B-E36.NSA.PCH_SM.NO",
+    ),
+    ("Ireland industrial production", "estat:sts_inpr_m:M.PRD.B-D.CA.PCH_SM.IE"),
+    ("Belgium budget deficit % of GDP", "estat:gov_10q_ggnfa:Q.PC_GDP.SCA.S13.B9.BE"),
+    ("Germany current account balance", "oecd:KEI:DEU.Q.CA_GDP.PT_B1GQ._T.Y._Z"),
+    ("household debt to GDP in South Africa", "bis:WS_TC:Q.ZA.H.A.M.770.A"),
+    ("BRAZIL SELIC RATE", "bis:WS_CBPOL:D.BR"),
+    ("how fast are wages growing in the UK", "ons:LMS:KAI9.M"),
+    ("UK retail sales volume monthly change", "ons:DRSI:J5EC.M"),
     ("Canada real GDP growth", "oecd:KEI:CAN.Q.B1GQ_Q.GR._T.Y.GY"),
     ("Japan 10-year government bond yield", "oecd:KEI:JPN.M.IRLT.PA._Z._Z._Z"),
     ("Japan core inflation", "oecd:PRICES2018:JPN.M.N.CPI.PA._TXCP01_NRG.N.GY"),
     ("USD KRW exchange rate", "bis:WS_XRU:D.KR.KRW.A"),
-    ("industrial production", "estat:STS_INPR_M"),
+    ("industrial production", "estat:sts_inpr_m:M.PRD.B-D.CA.PCH_SM.EA21"),
     ("systemic stress indicator", "ecb:CISS"),
 ]
 
@@ -257,7 +269,6 @@ def test_parts_of_a_question_without_an_answer_are_reported(svc: CentralBankServ
         ("Germany monthly inflation", "monthly"),
         ("EUR/USD monthly average", "monthly"),
         ("total number of unemployed Germany", "number of"),
-        ("youth unemployment Germany", "youth"),
     ],
 )
 def test_a_word_that_changes_the_measure_is_matched_or_reported(
@@ -609,7 +620,7 @@ def test_lower_case_words_are_not_country_codes() -> None:
 def test_ids_provider_names_and_uncurated_ids_resolve(svc: CentralBankService) -> None:
     assert svc.search("boe:IADB:IUDSOIA")[0].id == "boe:IADB:IUDSOIA"
     assert {h.provider for h in svc.search("snb", limit=50)} == {"snb"}
-    assert [h.id for h in svc.search("bis:WS_TC:Q.DE.P.A.M.770.A")] == ["bis:WS_TC"]
+    assert [h.id for h in svc.search("bis:WS_TC:Q.DE.N.A.M.770.A")] == ["bis:WS_TC"]
 
 
 def test_provider_filter_always_applies(svc: CentralBankService) -> None:

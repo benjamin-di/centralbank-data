@@ -148,6 +148,7 @@ countries = { AT = "AT", AU = "AU", BE = "BE", BG = "BG", BR = "BR", CA = "CA", 
 [[seed_family]]
 dataset = "WS_TC"
 key = "Q.{code}.G.A.N.770.A"
+headline = true
 title = "{country} government debt (% of GDP, nominal value, BIS)"
 frequency = "Q"
 unit = "Percentage of GDP"
@@ -164,3 +165,23 @@ frequency = "D"
 unit = "{last}"
 max_age_days = 21
 countries = { AU = "AU.AUD", BR = "BR.BRL", CA = "CA.CAD", CH = "CH.CHF", CL = "CL.CLP", CN = "CN.CNY", CO = "CO.COP", CZ = "CZ.CZK", DK = "DK.DKK", DZ = "DZ.DZD", GB = "GB.GBP", HK = "HK.HKD", HU = "HU.HUF", ID = "ID.IDR", IL = "IL.ILS", IN = "IN.INR", IS = "IS.ISK", JP = "JP.JPY", KR = "KR.KRW", KW = "KW.KWD", MK = "MK.MKD", MX = "MX.MXN", MY = "MY.MYR", NO = "NO.NOK", NZ = "NZ.NZD", PE = "PE.PEN", PH = "PH.PHP", PL = "PL.PLN", RO = "RO.RON", RS = "RS.RSD", RU = "RU.RUB", SA = "SA.SAR", SE = "SE.SEK", SG = "SG.SGD", TH = "TH.THB", TR = "TR.TRY", ZA = "ZA.ZAR" }
+
+[[seed_family]]
+dataset = "WS_TC"
+key = "Q.{code}.H.A.M.770.A"
+title = "{country} household debt (% of GDP, BIS)"
+frequency = "Q"
+unit = "Percentage of GDP"
+max_age_days = 290
+keywords = "household credit borrowing consumer"
+countries = { AT = "AT", AU = "AU", BE = "BE", BR = "BR", CA = "CA", CH = "CH", CL = "CL", CN = "CN", CO = "CO", CZ = "CZ", DE = "DE", DK = "DK", EA = "XM", ES = "ES", FI = "FI", FR = "FR", GB = "GB", GR = "GR", HK = "HK", HU = "HU", ID = "ID", IE = "IE", IL = "IL", IN = "IN", IT = "IT", JP = "JP", KR = "KR", LU = "LU", MX = "MX", MY = "MY", NL = "NL", NO = "NO", NZ = "NZ", PL = "PL", PT = "PT", RU = "RU", SA = "SA", SE = "SE", SG = "SG", TH = "TH", TR = "TR", US = "US", ZA = "ZA" }
+
+[[seed_family]]
+dataset = "WS_TC"
+key = "Q.{code}.P.A.M.770.A"
+title = "{country} private sector debt, households and companies (% of GDP, BIS)"
+frequency = "Q"
+unit = "Percentage of GDP"
+max_age_days = 290
+keywords = "private non-financial credit"
+countries = { AT = "AT", AU = "AU", BE = "BE", BR = "BR", CA = "CA", CH = "CH", CL = "CL", CN = "CN", CO = "CO", CZ = "CZ", DE = "DE", DK = "DK", EA = "XM", ES = "ES", FI = "FI", FR = "FR", GB = "GB", GR = "GR", HK = "HK", HU = "HU", ID = "ID", IE = "IE", IL = "IL", IN = "IN", IT = "IT", JP = "JP", KR = "KR", LU = "LU", MX = "MX", MY = "MY", NL = "NL", NO = "NO", NZ = "NZ", PL = "PL", PT = "PT", RU = "RU", SA = "SA", SE = "SE", SG = "SG", TH = "TH", TR = "TR", US = "US", ZA = "ZA" }

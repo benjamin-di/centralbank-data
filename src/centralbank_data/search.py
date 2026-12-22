@@ -245,6 +245,8 @@ _CONCEPTS: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
             "official rate",
             "policy rate",
             "repo rate",
+            "selic rate",
+            "selic",
             "interest rate",
         ),
         ("policy rate", "bank rate", "deposit facility rate"),
@@ -440,6 +442,11 @@ _QUALIFIERS: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
     (("index",), ("index",)),
     (("level",), ("level",)),
     (("public sector banks",), ("including public sector banks",)),
+    # "How fast are wages growing" is not answered by how high they are
+    (
+        ("how fast", "growing", "growth", "rising", "increasing"),
+        ("growth", "inflation", "yoy", "qoq", "mom", "change", "annual rate"),
+    ),
 )
 
 _CURRENCY_CODES = frozenset(
@@ -569,6 +576,7 @@ _IMPLIED_COUNTRY: tuple[tuple[tuple[str, ...], str], ...] = (
     (("tona",), "JP"),
     (("sofr",), "US"),
     (("corra",), "CA"),
+    (("selic",), "BR"),
 )
 
 
