@@ -6,6 +6,7 @@
     "sdk:CentralBankService.search",
     "sdk:CentralBankService.describe_dataset",
     "sdk:CentralBankService.get_series",
+    "sdk:CentralBankService.get_many",
     "sdk:CentralBankService.select",
     "sdk:CentralBankService.sync_catalog",
     "sdk:CentralBankService.compare_indicators",

@@ -22,18 +22,7 @@ class EcbProvider:
         return self._config
 
     def seed_hits(self) -> list[SearchHit]:
-        return [
-            SearchHit(
-                kind="series",
-                provider=self._config.key,
-                id=s.series_id(self._config.key),
-                title=s.title,
-                dataset=s.dataset,
-                frequency=s.frequency,
-                unit=s.unit,
-            )
-            for s in self._config.seed_series
-        ]
+        return self._config.seed_hits()
 
     def list_dataflows(self) -> list[DatasetInfo]:
         return self._engine.list_dataflows()

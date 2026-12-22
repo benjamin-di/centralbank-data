@@ -19,6 +19,7 @@ data_format_params = {}
 headers = { Accept = "application/vnd.sdmx.data+csv;version=1.0.0" }
 delimiter = ","
 has_key_col = false
+key_layout = "plain"
 missing_tokens = ["", ".", "..", "NaN"]
 
 [column_map]

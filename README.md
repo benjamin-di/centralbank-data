@@ -1,73 +1,64 @@
 # centralbank-data
 
-Unified **Python SDK**, **CLI**, **local metadata catalog & cache**, and **MCP server** for European and UK central bank data warehouses — starting with the **European Central Bank (ECB)**.
+European and UK central bank statistics through one **Python SDK**, **CLI**, and **MCP server**.
 
-`centralbank-data` is built **library-first** with a **2-dependency pure-Python core** (`httpx` + `defusedxml`): downstream Python applications, risk/analytics pipelines, and notebooks can import the core package directly with zero MCP, pandas, pyarrow, or lxml overhead, while AI agents query the exact same normalized service through a compact, read-only MCP surface.
+Ask for "UK mortgage rates" or "policy rates across Europe" and get the official series, with its unit, source page, and an honest answer to *how old is this number?* The core needs only `httpx` and `defusedxml`; MCP is an optional extra.
 
-> **Status:** `v0.3.0` — All 10 roadmap providers (**ECB, Bank of England, BIS, Bundesbank, Norges Bank, Eurostat, NBB, SNB, Sveriges Riksbank, Danmarks Nationalbank**), `cbdata` CLI, and 6-tool FastMCP 4 MCP server are implemented and verified.
-
-## Quick Start
+## Quick start
 
 ```bash
-# Core Python SDK + CLI (only httpx + defusedxml, Python >=3.11)
-uv add centralbank-data
-
-# With optional FastMCP 4 MCP server
-uv add "centralbank-data[mcp]"
+uv add centralbank-data            # Python SDK and CLI (Python >= 3.11)
+uv add "centralbank-data[mcp]"     # plus the MCP server
 ```
 
 ```python
 from centralbank_data import CentralBankService
 
 cb = CentralBankService()
-hits = cb.search("EUR/USD")
-exr = cb.get_series("ecb:EXR:D.USD.EUR.SP00.A", last_n=5)
+cb.search("Germany unemployment rate")[0].id      # estat:une_rt_m:M.SA.TOTAL.PC_ACT.T.DE
+
+rate = cb.get_series("boe:IADB:IUDBEDR", last_n=5)
+rate.latest_value, rate.latest_period, rate.unit  # newest value, its date, its unit
+rate.freshness, rate.age_days                     # "current", 4
+
+cb.compare_indicators("cpi_yoy", countries=["DE", "FR", "GB"], compare_to="2025-12-31")
 ```
 
 ```bash
-cbdata search "Deposit Facility Rate"
+cbdata search "UK house prices"
 cbdata fetch ecb:FM:D.U2.EUR.4F.KR.DFR.LEV --last-n 5 --format csv
+cbdata compare policy_rate --countries ALL --compare-to 2025-12-31
 centralbank-data-mcp --transport stdio
 ```
 
-## Why this exists
+## What it covers
 
-European and UK central banks publish rich, free, authoritative macroeconomic and financial datasets — policy rates, yield curves, exchange rates, HICP inflation, money supply, bank lending surveys, credit aggregates, and balance sheets — but their data warehouses are fragmented across:
+**12 providers:** European Central Bank, Bank of England, Bank for International Settlements, Deutsche Bundesbank, Banco de España, Banco de Portugal, Eurostat, Danmarks Nationalbank, Norges Bank, National Bank of Belgium, Sveriges Riksbank, and Swiss National Bank. Any exact series ID works; more than 200 headline series are curated with a clear title, unit, and expected publishing cycle.
 
-- **SDMX 2.1 / 3.0 REST APIs** (ECB, Deutsche Bundesbank, Norges Bank, National Bank of Belgium, BIS, Eurostat)
-- **Custom REST / Cube & StatBank APIs** (Swiss National Bank, Sveriges Riksbank, Danmarks Nationalbank)
-- **Legacy CSV endpoints** (Bank of England IADB)
+**7 cross-country indicators:** `policy_rate`, `overnight_rate`, `gov_yield_10y`, `cpi_yoy`, `unemployment_rate`, `gdp_yoy`, and `house_prices_yoy`.
 
-Working directly against these warehouses has two recurring friction points:
-1. **Cryptic series keys & heavy metadata**: querying ECB requires knowing keys like `FM.D.U2.EUR.4F.KR.DFR.LEV` across 215 SDMX dataflows; Bank of England IADB has no search API at all; Eurostat's dataflow catalog alone is 7.08 MB (8,167 datasets).
-2. **Inconsistent wire formats & dialects**: CSV delimiters (`,` vs `;`, locale-dependent on Bundesbank), UTF-8 BOMs, missing-value tokens (`"."` on Bundesbank, blank cells on BoE), non-ISO dates (`02 Jan 2026`, `2026M11D26`), and historical revisions vary by bank.
+**Bank-level supervisory data:** EBA Transparency Exercises and Stress Tests, and the ECB SSM Stress Test (`cbdata banks`).
 
-`centralbank-data` solves both once:
-- **Normalized data model**: exact-key `SeriesID` (`<provider>:<dataset>:<key>`), one `Observation` schema with full-series atomic replace caching, and canonical cross-bank indicator mappings.
-- **Local SQLite FTS5 catalog & observation cache**: plain-English search (sanitized against FTS5 syntax errors) across dataflows, codelists, and curated series without dumping megabytes of SDMX XML into LLM context.
-- **Multiple thin interfaces over one synchronous core**:
-  - **Python SDK** (`pip install centralbank-data`) — 2 pure-Python deps (`httpx`, `defusedxml`), zero MCP/pandas/pyarrow/lxml bloat.
-  - **CLI** (`cbdata`) — ad-hoc inspection, catalog sync, CSV/JSON output.
-  - **MCP server** (`pip install "centralbank-data[mcp]"`) — compact, read-only 5-tool FastMCP 4 server over stdio or Streamable HTTP.
+## How it treats data
 
-## Roadmap (10 High-Signal Providers)
+- **Age is always visible.** `freshness` is `current`, `overdue`, or `inactive`, judged against each series' publishing cycle. A table its publisher abandoned is never presented as today's value. `stale` is separate: it means our cached copy could not be refreshed.
+- **Units travel with values.** Every result carries `unit` and `unit_multiplier`.
+- **One failure stays one failure.** Series are requested in batches, a slow publisher falls back to the cached copy, and other countries still answer.
+- **Search understands plain English**, including synonyms, adjectives, and tenors: "Swiss inflation", "jobless rate in Spain", "UK 10y gilt".
+- **Polite by construction.** All traffic passes one module with host allowlists, pacing, a response size cap, and a circuit breaker.
 
-| Phase | Central Banks / Hubs | Protocol Family |
-|---|---|---|
-| **Phase 1 (`v0.1.0`)** | **ECB** (215 dataflows on `data-api.ecb.europa.eu`) | SDMX 2.1 dialect engine (`defusedxml` + `csv`) |
-| **Phase 2 (`v0.2.0`)** | **Bank of England (BoE IADB)** + **BIS**, **Bundesbank**, **Norges Bank**, **Eurostat**, **NBB** | BoE IADB CSV adapter + 5 SDMX profiles + `cb_compare_indicators` |
-| **Phase 3 (`v0.3.0`)** | **SNB**, **Sveriges Riksbank** (SWEA + SWESTR), **Danmarks Nationalbank** | Non-Eurozone sovereign REST / Cube / StatBank adapters |
+It does not provide tick data, forecasts, or historical data vintages: revisions replace earlier values.
 
-*(Narrow FX-only/SOAP adapters and redundant/WAF-blocked Eurozone NCBs are documented in [docs/CENTRAL_BANKS.md](docs/CENTRAL_BANKS.md) and intentionally parked — their headline FX and policy rates are already covered via ECB and BIS.)*
+## MCP server
+
+9 read-only tools: `cb_search_series`, `cb_get_series`, `cb_compare_indicators`, `cb_describe_dataset`, `cb_list_providers`, `cb_status`, `cb_search_banks`, `cb_list_bank_metrics`, and `cb_get_bank_facts`. Runs over stdio or Streamable HTTP; see [Permissions](docs/PERMISSIONS.md) for the HTTP security boundary.
 
 ## Documentation
 
-- [Architecture & Design](docs/DESIGN.md) — system layers, exact-key data model, full-replace SQLite WAL cache, SDMX dialect profiles, CLI/MCP contracts, verification bar, and prior-art record.
-- [Central Bank Data Warehouses](docs/CENTRAL_BANKS.md) — live-verified technical reference of the 10 target institutions plus parked/blocked European central banks.
-- [Provider Capability Matrix](docs/PROVIDERS.md) — per-provider scope, status, dialect quirks, and documented limits.
-- [Permissions & Multi-User Model](docs/PERMISSIONS.md) — read-only public-data boundary and HTTP bearer contract.
-- [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md)
+- [Architecture and design](docs/DESIGN.md)
+- [Provider matrix](docs/PROVIDERS.md) and [warehouse reference](docs/CENTRAL_BANKS.md)
+- [Permissions](docs/PERMISSIONS.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md)
 
 ## License
 
-Apache-2.0 — see [LICENSE](LICENSE).
+Apache-2.0. See [LICENSE](LICENSE). Each publisher's own terms apply to its data.

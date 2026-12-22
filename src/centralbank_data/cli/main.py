@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from centralbank_data.errors import CentralBankError, ErrorCode
+from centralbank_data.indicators import CANONICAL_INDICATORS
 from centralbank_data.service import CentralBankService
 
 
@@ -58,10 +59,14 @@ def _build_parser() -> argparse.ArgumentParser:
     p_cmp = sub.add_parser("compare", help="Compare a canonical macro indicator across banks.")
     p_cmp.add_argument(
         "indicator",
-        help="Indicator key (policy_rate, overnight_rate, gov_yield_10y, cpi_yoy).",
+        help=f"Indicator key ({', '.join(CANONICAL_INDICATORS)}).",
     )
     p_cmp.add_argument("--providers", default=None, help="Comma-separated provider filter.")
+    p_cmp.add_argument(
+        "--countries", default=None, help="Comma-separated ISO-2 codes, or ALL for every country."
+    )
     p_cmp.add_argument("--as-of", default=None, help="ISO alignment date YYYY-MM-DD.")
+    p_cmp.add_argument("--compare-to", default=None, help="Earlier ISO date to report a change.")
     p_cmp.add_argument("--refresh", action="store_true")
     p_cmp.add_argument("--format", choices=["json", "table"], default="table")
 
@@ -259,6 +264,11 @@ def main(argv: Sequence[str] | None = None, *, service: CentralBankService | Non
             )
             if series.stale:
                 sys.stderr.write(f"warning: serving stale cached data for {series.series_id}\n")
+            if series.freshness in {"overdue", "inactive"}:
+                sys.stderr.write(
+                    f"warning: {series.series_id} is {series.freshness}: newest value is "
+                    f"{series.age_days} days old ({series.latest_period})\n"
+                )
             if args.format == "csv":
                 sys.stdout.write(
                     _write_csv(
@@ -279,6 +289,11 @@ def main(argv: Sequence[str] | None = None, *, service: CentralBankService | Non
                             "unit": series.unit,
                             "unit_multiplier": series.unit_multiplier,
                             "stale": series.stale,
+                            "freshness": series.freshness,
+                            "age_days": series.age_days,
+                            "latest_period": series.latest_period,
+                            "latest_value": series.latest_value,
+                            "last_updated": series.last_updated,
                             "source_url": series.source_url,
                             "observations": [
                                 {
@@ -320,7 +335,13 @@ def main(argv: Sequence[str] | None = None, *, service: CentralBankService | Non
             cmp = svc.compare_indicators(
                 args.indicator,
                 providers=prov_list,
+                countries=(
+                    [c.strip() for c in args.countries.split(",") if c.strip()]
+                    if args.countries
+                    else None
+                ),
                 as_of=args.as_of,
+                compare_to=args.compare_to,
                 refresh=args.refresh,
             )
             if args.format == "json":
@@ -331,10 +352,12 @@ def main(argv: Sequence[str] | None = None, *, service: CentralBankService | Non
                             "name": cmp.name,
                             "unit": cmp.unit,
                             "as_of": cmp.as_of,
+                            "compare_to": cmp.compare_to,
                             "step_fill": cmp.step_fill,
                             "entries": [
                                 {
                                     "provider": e.provider,
+                                    "country": e.country,
                                     "series_id": e.series_id,
                                     "ok": e.ok,
                                     "unit": e.unit,
@@ -342,6 +365,12 @@ def main(argv: Sequence[str] | None = None, *, service: CentralBankService | Non
                                     "as_of_value": e.as_of_value,
                                     "latest_period": e.latest_period,
                                     "latest_value": e.latest_value,
+                                    "compare_to_period": e.compare_to_period,
+                                    "compare_to_value": e.compare_to_value,
+                                    "change": e.change,
+                                    "stale": e.stale,
+                                    "age_days": e.age_days,
+                                    "freshness": e.freshness,
                                     "error": e.error,
                                 }
                                 for e in cmp.entries
@@ -357,12 +386,21 @@ def main(argv: Sequence[str] | None = None, *, service: CentralBankService | Non
                 )
                 for e in cmp.entries:
                     if e.ok:
+                        change = f"  change={e.change:+.4g}" if e.change is not None else ""
+                        late = (
+                            f"  [{e.freshness}, {e.age_days} days old]"
+                            if e.freshness in {"overdue", "inactive"}
+                            else ""
+                        )
                         sys.stdout.write(
-                            f"  {e.provider:8s}  as_of={e.as_of_value} ({e.as_of_period})  "
-                            f"latest={e.latest_value} ({e.latest_period})\n"
+                            f"  {e.country or '--':2s}  {e.provider:14s}  "
+                            f"as_of={e.as_of_value} ({e.as_of_period})  "
+                            f"latest={e.latest_value} ({e.latest_period}){change}{late}\n"
                         )
                     else:
-                        sys.stdout.write(f"  {e.provider:8s}  ERROR: {e.error}\n")
+                        sys.stdout.write(
+                            f"  {e.country or '--':2s}  {e.provider:14s}  ERROR: {e.error}\n"
+                        )
             return 0
 
         if args.command == "banks":

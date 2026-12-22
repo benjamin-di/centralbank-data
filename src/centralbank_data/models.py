@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from typing import Any, Literal
 
 from centralbank_data.errors import CentralBankError, ErrorCode
+from centralbank_data.freshness import Freshness
 
 _ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
 _CTRL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
@@ -49,6 +50,35 @@ def sanitize_text(value: str | None) -> str:
     return " ".join(cleaned.split()).strip()
 
 
+def infer_frequency(period: str) -> str | None:
+    """Infer a frequency from a canonical period; None for full dates (daily, weekly, irregular)."""
+    text = period.strip()
+    for pattern, freq in (
+        (_ISO_MONTH_RE, "M"),
+        (_ISO_QUARTER_RE, "Q"),
+        (_ISO_WEEK_RE, "W"),
+        (_ISO_HALF_RE, "S"),
+        (_ISO_YEAR_RE, "A"),
+    ):
+        if pattern.match(text):
+            return freq
+    return None
+
+
+def _period_for_day(day: datetime.date, freq: str) -> tuple[str, datetime.date]:
+    """Convert a full date into the period its declared frequency covers."""
+    if freq == "M":
+        last = calendar.monthrange(day.year, day.month)[1]
+        return f"{day.year:04d}-{day.month:02d}", day.replace(day=last)
+    if freq == "Q":
+        quarter = (day.month - 1) // 3 + 1
+        last = calendar.monthrange(day.year, quarter * 3)[1]
+        return f"{day.year:04d}-Q{quarter}", datetime.date(day.year, quarter * 3, last)
+    if freq == "A":
+        return f"{day.year:04d}", datetime.date(day.year, 12, 31)
+    return day.isoformat(), day
+
+
 def normalize_period(raw_period: str, frequency: str = "D") -> tuple[str, datetime.date]:
     """Normalize a provider period string into `(canonical_period, period_end_date)`."""
     text = raw_period.strip()
@@ -56,11 +86,7 @@ def normalize_period(raw_period: str, frequency: str = "D") -> tuple[str, dateti
 
     if m := _ISO_DAY_RE.match(text):
         y, mo, d = int(m.group(1)), int(m.group(2)), int(m.group(3))
-        dt = datetime.date(y, mo, d)
-        if freq == "M":
-            last = calendar.monthrange(y, mo)[1]
-            return f"{y:04d}-{mo:02d}", datetime.date(y, mo, last)
-        return dt.isoformat(), dt
+        return _period_for_day(datetime.date(y, mo, d), freq)
 
     if m := _BOE_DATE_RE.match(text):
         d = int(m.group(1))
@@ -70,11 +96,7 @@ def normalize_period(raw_period: str, frequency: str = "D") -> tuple[str, dateti
             raise CentralBankError(
                 ErrorCode.INTERNAL_ERROR, f"Unrecognized month in period: {raw_period!r}"
             )
-        dt = datetime.date(y, mo, d)
-        if freq == "M":
-            last = calendar.monthrange(y, mo)[1]
-            return f"{y:04d}-{mo:02d}", datetime.date(y, mo, last)
-        return dt.isoformat(), dt
+        return _period_for_day(datetime.date(y, mo, d), freq)
 
     if m := _DK_DATE_RE.match(text):
         y, mo, d = int(m.group(1)), int(m.group(2)), int(m.group(3))
@@ -194,7 +216,12 @@ class Observation:
 
 @dataclass(frozen=True, slots=True)
 class SeriesData:
-    """Normalized time-series payload returned by SDK, CLI, and MCP."""
+    """Normalized time-series payload returned by SDK, CLI, and MCP.
+
+    `stale` means the cached copy outlived its TTL and could not be refreshed. `freshness` judges
+    the data itself: whether the newest non-missing observation (`latest_*`, of the full series
+    rather than the requested window) is as recent as the publishing cycle implies.
+    """
 
     series_id: str
     provider: str
@@ -210,6 +237,11 @@ class SeriesData:
     observations: tuple[Observation, ...]
     stale: bool = False
     attributes: dict[str, str] = field(default_factory=dict)
+    latest_period: str | None = None
+    latest_date: datetime.date | None = None
+    latest_value: float | None = None
+    age_days: int | None = None
+    freshness: Freshness = "unknown"
 
     def to_pandas(self) -> Any:
         """Convert observations to a pandas DataFrame (imports pandas lazily)."""
@@ -285,11 +317,18 @@ class ProviderStatus:
     breaker_open: bool
     breaker_retry_after_seconds: int | None
     canary_ok: bool | None = None
+    canary_age_days: int | None = None
+    canary_freshness: Freshness | None = None
+    catalog_expired: bool = False
 
 
 @dataclass(frozen=True, slots=True)
 class IndicatorComparisonEntry:
-    """Single provider's aligned value or per-provider error in a cross-bank comparison."""
+    """Single provider's aligned value or per-provider error in a cross-bank comparison.
+
+    `as_of_value` is None when the newest observation on or before the date is so old that the
+    series had stopped being published; `latest_*` still reports what exists.
+    """
 
     provider: str
     series_id: str
@@ -308,6 +347,8 @@ class IndicatorComparisonEntry:
     fetched_at: str | None = None
     stale: bool | None = None
     error: dict[str, Any] | None = None
+    age_days: int | None = None
+    freshness: Freshness | None = None
 
 
 @dataclass(frozen=True, slots=True)

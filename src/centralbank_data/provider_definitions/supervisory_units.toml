@@ -11,31 +11,22 @@
 #   1. [exact] match on full item_code (e.g. "2531017")
 #   2. [suffix] match on 5-digit suffix of 7-digit EBA item_code "<YY><suffix>"
 #   3. [template_defaults] match on lowercased template name
-#   4. "eur_mn" fallback is NEVER inferred from labels; unmapped items get "unknown".
+#   4. unmapped items get "unknown"; a unit is NEVER inferred from a label.
+#
+# Every template in the EBA dictionaries reports EUR millions except the items listed
+# in [suffix]. tests/fixtures/eba_items.csv holds the official label and the largest
+# observed magnitude for each item, and test_supervisory_units.py checks this map
+# against it. Re-derive the fixture when adding an exercise.
+# Units are resolved when read, so a correction here also applies to stored data.
 
 [exact]
 "2531017" = "code"
 
 [suffix]
-# EBA Transparency Exercise (TE) capital & leverage ratios (decimal fractions: 0.177 = 17.7%)
-"20140" = "ratio"  # CET1 capital ratio (transitional)
-"20141" = "ratio"  # Tier 1 capital ratio (transitional)
-"20142" = "ratio"  # Total capital ratio (transitional)
-"20143" = "ratio"  # CET1 capital ratio (fully loaded)
-"20144" = "ratio"  # Tier 1 capital ratio (fully loaded)
-"20145" = "ratio"  # Total capital ratio (fully loaded)
-"20146" = "ratio"  # Combined buffer requirement ratio
-"20147" = "ratio"  # Capital conservation buffer ratio
-"20148" = "ratio"  # Countercyclical capital buffer ratio
-"20149" = "ratio"  # Systemic risk buffer ratio
-"20150" = "ratio"  # O-SII / G-SII buffer ratio
-"20151" = "ratio"  # Pillar 2 requirement (P2R) ratio
-"20152" = "ratio"  # Pillar 2 guidance (P2G) ratio
-"20401" = "ratio"  # Leverage ratio (transitional)
-"20402" = "ratio"  # Leverage ratio (fully loaded)
-"20403" = "ratio"  # Leverage ratio (excl. central bank exposures)
+# Categorical
+"31017" = "code"  # IFRS 9 transitional arrangements?
 
-# Explicit TE monetary items (EUR mn) whose labels may mention ratios/percentages
+# EUR millions despite a label that mentions a ratio, a tax or a yes/no concept
 "20215" = "eur_mn"
 "20216" = "eur_mn"
 "20217" = "eur_mn"
@@ -50,11 +41,6 @@
 "21008" = "eur_mn"
 "21207" = "eur_mn"
 "21215" = "eur_mn"
-
-# EBA Stress Test (ST) categorical / code items
-"31017" = "code"
-
-# EBA Stress Test (ST) monetary items (EUR mn)
 "31001" = "eur_mn"
 "31002" = "eur_mn"
 "31003" = "eur_mn"
@@ -66,43 +52,89 @@
 "37073" = "eur_mn"
 "37074" = "eur_mn"
 
-# EBA Stress Test (ST) ratios (decimal fractions: 0.177 = 17.7%)
-"37061" = "ratio"  # CET1 capital ratio (transitional)
-"37062" = "ratio"  # CET1 capital ratio (fully loaded)
-"37063" = "ratio"  # Tier 1 capital ratio (transitional)
-"37064" = "ratio"  # Tier 1 capital ratio (fully loaded)
-"37065" = "ratio"  # Total capital ratio (transitional)
-"37066" = "ratio"  # Total capital ratio (fully loaded)
-"37077" = "ratio"
-"37078" = "ratio"
-"37079" = "ratio"
-"37080" = "ratio"
-"37081" = "ratio"
-"37082" = "ratio"
-"37083" = "ratio"
-"37084" = "ratio"
-"37085" = "ratio"
-"37086" = "ratio"
-"37087" = "ratio"
-"37088" = "ratio"
-"37089" = "ratio"
-"37100" = "ratio"
-"37101" = "ratio"
+# Decimal fractions
+"20140" = "ratio"  # COMMON EQUITY TIER 1 CAPITAL RATIO (transitional period)
+"20141" = "ratio"  # TIER 1 CAPITAL RATIO (transitional period)
+"20142" = "ratio"  # TOTAL CAPITAL RATIO (transitional period)
+"20146" = "ratio"  # COMMON EQUITY TIER 1 CAPITAL RATIO (fully loaded)
+"20155" = "ratio"  # COMMON EQUITY TIER 1 CAPITAL RATIO (transitional period - pre floor)
+"20156" = "ratio"  # TIER 1 CAPITAL RATIO (transitional period - pre floor)
+"20157" = "ratio"  # TOTAL CAPITAL RATIO (transitional period - pre floor)
+"20905" = "ratio"  # Leverage ratio - using a transitional definition of Tier 1 capital
+"20906" = "ratio"  # Leverage ratio - using a fully phased-in definition of Tier 1 capital
+"21109" = "ratio"  # Common Equity Tier 1 (as a percentage of risk exposure amount) - transitional definition
+"21110" = "ratio"  # Common Equity Tier 1 (as a percentage of risk exposure amount) - transitional definition -
+"21111" = "ratio"  # Tier 1 (as a percentage of risk exposure amount) - transitional definition
+"21112" = "ratio"  # Tier 1 (as a percentage of risk exposure amount) as if IFRS 9 or analogous ECLs transition
+"21113" = "ratio"  # Total capital (as a percentage of risk exposure amount) - transitional definition
+"21114" = "ratio"  # Total capital (as a percentage of risk exposure amount) as if IFRS 9 or analogous ECLs tra
+"21116" = "ratio"  # Leverage ratio - using a transitional definition of Tier 1 capital
+"31005" = "ratio"  # Coverage ratio: non-performing exposure (%)
+"31008" = "ratio"  # Common Equity Tier 1 ratio %
+"31009" = "ratio"  # Fully loaded Common Equity Tier 1 ratio %
+"31012" = "ratio"  # Leverage ratio %
+"31013" = "ratio"  # Fully loaded leverage ratio %
+"31018" = "ratio"  # Memorandum item related to the application of IFRS-17 for banks with insurance subsidiarie
+"32005" = "ratio"  # IRB - Coverage ratios
+"33005" = "ratio"  # SA - Coverage ratios
+"37061" = "ratio"  # Common Equity Tier 1 Capital ratio (transitional)
+"37062" = "ratio"  # Tier 1 Capital ratio (transitional)
+"37063" = "ratio"  # Total Capital ratio (transitional)
+"37067" = "ratio"  # Common Equity Tier 1 Capital ratio (fully loaded)
+"37068" = "ratio"  # Tier 1 Capital ratio (fully loaded)
+"37069" = "ratio"  # Total Capital ratio (fully loaded)
+"37075" = "ratio"  # Leverage ratio (transitional)
+"37076" = "ratio"  # Leverage ratio (fully loaded)
+"37077" = "ratio"  # Capital conservation buffer
+"37078" = "ratio"  # Countercyclical capital buffer
+"37079" = "ratio"  # O-SII buffer
+"37080" = "ratio"  # G-SII buffer
+"37081" = "ratio"  # Systemic risk buffer applied to exposures according to article 133 of CRD
+"37083" = "ratio"  # Combined buffer
+"37084" = "ratio"  # Pillar 2 capital requirement
+"37085" = "ratio"  # Pillar 2 capital requirement - of which: CET1
+"37086" = "ratio"  # Total SREP capital requirement (applicable requirement to be met at all times - including
+"37087" = "ratio"  # Total SREP capital requirement (applicable requirement to be met at all times - including
+"37088" = "ratio"  # Overall capital requirement (applicable requirement under the baseline scenario according
+"37089" = "ratio"  # Overall capital requirement (applicable requirement under the baseline scenario according
+"37100" = "ratio"  # Pillar 2 capital requirement - of which: AT1
+"37101" = "ratio"  # Leverage Ratio pillar 2 requirement
+"37106" = "ratio"  # Common Equity Tier 1 Capital ratio (fully loaded) - With application of IFRS-17
+"37114" = "ratio"  # AT1/T2 shortages of Pillar 1 and Pillar 2 risk-based requirements as % of total risk expos
+"40015" = "ratio"  # IRB - Public guarantees Coverage ratios
+"41015" = "ratio"  # STA - Public guarantees Coverage ratios
 
 [template_defaults]
+"assets" = "eur_mn"
 "capital" = "eur_mn"
+"collateral" = "eur_mn"
+"credit risk" = "eur_mn"
+"credit risk_irb_b" = "eur_mn"
+"credit risk_sta_b" = "eur_mn"
+"financial assets" = "eur_mn"
+"forborne" = "eur_mn"
+"forborne exposures" = "eur_mn"
+"key metrics" = "eur_mn"
+"leverage" = "eur_mn"
+"liabilities" = "eur_mn"
+"market risk" = "eur_mn"
+"nace" = "eur_mn"
+"npe" = "eur_mn"
 "p&l" = "eur_mn"
 "profit and loss" = "eur_mn"
-"market risk" = "eur_mn"
-"credit risk" = "eur_mn"
-"sovereign" = "eur_mn"
-"sovereign exposures" = "eur_mn"
-"npe" = "eur_mn"
-"forborne" = "eur_mn"
-"collateral" = "eur_mn"
-"financial assets" = "eur_mn"
-"leverage" = "eur_mn"
 "rea" = "eur_mn"
 "risk exposure amounts" = "eur_mn"
-"assets" = "eur_mn"
+"rwa ov1" = "eur_mn"
+"sovereign" = "eur_mn"
+"sovereign exposures" = "eur_mn"
 "summary" = "eur_mn"
+"tra_cap" = "eur_mn"
+"tra_capmeas" = "eur_mn"
+"tra_cr_covid19_irb" = "eur_mn"
+"tra_cr_covid19_sta" = "eur_mn"
+"tra_cr_irb" = "eur_mn"
+"tra_cr_sec" = "eur_mn"
+"tra_cr_sta" = "eur_mn"
+"tra_p&l" = "eur_mn"
+"tra_rea" = "eur_mn"
+"tra_sum" = "eur_mn"

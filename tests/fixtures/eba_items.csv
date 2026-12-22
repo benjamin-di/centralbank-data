@@ -1,0 +1,494 @@
+suffix,template,label,max_abs_observed
+20101,Capital,OWN FUNDS,1.391e+05
+20102,Capital,COMMON EQUITY TIER 1 CAPITAL (net of deductions and after applying transitional adjustments),1.141e+05
+20103,Capital,Capital instruments eligible as CET1 Capital (including share premium and net own capital instruments),5.461e+04
+20104,Capital,Retained earnings,9.673e+04
+20105,Capital,Accumulated other comprehensive income,3.959e+04
+20106,Capital,Other Reserves,1.114e+05
+20107,Capital,Funds for general banking risk,1225
+20108,Capital,Minority interest given recognition in CET1 capital,8746
+20109,Capital,Adjustments to CET1 due to prudential filters,4068
+20110,Capital,(-) Intangible assets (including Goodwill),1.931e+04
+20111,Capital,(-) DTAs that rely on future profitability and do not arise from temporary differences net of associated DTLs,4207
+20112,Capital,(-) IRB shortfall of credit risk adjustments to expected losses,3037
+20113,Capital,(-) Defined benefit pension fund assets,2103
+20114,Capital,(-) Reciprocal cross holdings in CET1 Capital,506.1
+20115,Capital,(-) Excess deduction from AT1 items over AT1 Capital,27.69
+20116,Capital,(-) Deductions related to assets which can alternatively be subject to a 1250% risk weight,791.1
+20117,Capital,(-) Deductions related to assets which can alternatively be subject to a 1250% risk weight - Of which: from securitisation positions (-),645.7
+20118,Capital,(-) Holdings of CET1 capital instruments of financial sector entities where the institiution does not have a significant investment,205.8
+20119,Capital,(-) Deductible DTAs that rely on future profitability and arise from temporary differences,1967
+20120,Capital,(-) Holdings of CET1 capital instruments of financial sector entities where the institiution has a significant investment,3291
+20121,Capital,(-) Amount exceding the 17.65% threshold,914.3
+20122,Capital,(-) Additional deductions of CET1 Capital due to Article 3 CRR,2006
+20123,Capital,CET1 capital elements or deductions - other,3188
+20124,Capital,Transitional adjustments,2078
+20125,Capital,Transitional adjustments due to grandfathered CET1 Capital instruments (+/-),0
+20126,Capital,Transitional adjustments due to additional minority interests (+/-),59.28
+20127,Capital,Other transitional adjustments to CET1 Capital (+/-),2078
+20128,Capital,ADDITIONAL TIER 1 CAPITAL (net of deductions and after transitional adjustments),1.646e+04
+20129,Capital,Additional Tier 1 Capital instruments,1.691e+04
+20130,Capital,(-) Excess deduction from T2 items over T2 capital,0
+20131,Capital,Other Additional Tier 1 Capital components and deductions,813.8
+20132,Capital,Additional Tier 1 transitional adjustments,3078
+20133,Capital,TIER 1 CAPITAL (net of deductions and after transitional adjustments),1.225e+05
+20134,Capital,TIER 2 CAPITAL (net of deductions and after transitional adjustments),2.109e+04
+20135,Capital,Tier 2 Capital instruments,2.163e+04
+20136,Capital,Other Tier 2 Capital components and deductions,3804
+20137,Capital,Tier 2 transitional adjustments,5110
+20138,Capital,TOTAL RISK EXPOSURE AMOUNT,7.888e+05
+20139,Capital,TOTAL RISK EXPOSURE AMOUNT - Of which: Transitional adjustments included,5805
+20140,Capital,COMMON EQUITY TIER 1 CAPITAL RATIO (transitional period),5.303
+20141,Capital,TIER 1 CAPITAL RATIO (transitional period),5.303
+20142,Capital,TOTAL CAPITAL RATIO (transitional period),5.303
+20143,Capital,COMMON EQUITY TIER 1 CAPITAL (fully loaded),1.116e+05
+20146,Capital,COMMON EQUITY TIER 1 CAPITAL RATIO (fully loaded),5.303
+20147,Capital,Adjustments to CET1 due to IFRS 9 transitional arrangements,2078
+20148,Capital,Adjustments to AT1 due to IFRS 9 transitional arrangements,0
+20149,Capital,Adjustments to T2 due to IFRS 9 transitional arrangements,746.6
+20150,Capital,Adjustments included in RWAs due to IFRS 9 transitional arrangements,600.6
+20151,Capital,(-) Insufficient coverage for non-performing exposures,533.4
+20152,Capital,(-) Minimum value commitment shortfalls,93.19
+20153,Capital,(-) Other foreseeable tax charges,0.2189
+20154,Capital,TOTAL RISK EXPOSURE AMOUNT - PRE FLOOR,7.888e+05
+20155,Capital,COMMON EQUITY TIER 1 CAPITAL RATIO (transitional period - pre floor),3.527
+20156,Capital,TIER 1 CAPITAL RATIO (transitional period - pre floor),3.527
+20157,Capital,TOTAL CAPITAL RATIO (transitional period - pre floor),3.527
+20201,RWA OV1,Credit risk (excluding CCR and Securitisations),6.11e+05
+20202,RWA OV1,Credit risk (excluding CCR and Securitisations): Of which the standardised approach,2.931e+05
+20203,RWA OV1,Credit risk (excluding CCR and Securitisations): Of which the foundation IRB (FIRB) approach,1.252e+05
+20204,RWA OV1,Credit risk (excluding CCR and Securitisations): Of which the advanced IRB (AIRB) approach,3.241e+05
+20205,RWA OV1,Credit risk (excluding CCR and Securitisations): Of which equity IRB,7.598e+04
+20206,RWA OV1,"Counterparty credit risk (CCR, excluding CVA)",4.698e+04
+20207,RWA OV1,Credit valuation adjustment - CVA,1.25e+04
+20208,RWA OV1,Settlement risk,561.2
+20209,RWA OV1,Securitisation exposures in the banking book (after the cap),2.07e+04
+20210,RWA OV1,"Position, foreign exchange and commodities risks (Market risk)",4.382e+04
+20211,RWA OV1,"Position, foreign exchange and commodities risks (Market risk): Of which the standardised approach",4.382e+04
+20212,RWA OV1,"Position, foreign exchange and commodities risks (Market risk): Of which IMA",2.327e+04
+20213,RWA OV1,"Position, foreign exchange and commodities risks (Market risk): Of which securitisations and resecuritisations in the trading book",3319
+20214,RWA OV1,Large exposures in the trading book,0
+20215,RWA OV1,Operational risk,1.066e+05
+20216,RWA OV1,Operational risk : Of which basic indicator approach,1.102e+04
+20217,RWA OV1,Operational risk : Of which standardised approach,7.235e+04
+20218,RWA OV1,Operational risk : Of which advanced measurement approach,5.894e+04
+20219,RWA OV1,Other risk exposure amounts,3.654e+04
+20220,RWA OV1,Total Risk exposure amount,7.888e+05
+20221,RWA OV1,Total risk exposure amount pre-floor,7.888e+05
+20222,RWA OV1,Floor adjustment,2268
+20301,P&L,Interest income,1.139e+05
+20302,P&L,Interest income - Of which debt securities income,1.561e+04
+20303,P&L,Interest income - Of which loans and advances income,8.653e+04
+20304,P&L,Interest expenses,8.204e+04
+20305,P&L,Interest expenses - (Of which deposits expenses),4.587e+04
+20306,P&L,Interest expenses - (Of which debt securities issued expenses),1.495e+04
+20307,P&L,(Expenses on share capital repayable on demand),2.085e-07
+20308,P&L,Dividend income,3306
+20309,P&L,Net Fee and commission income,1.757e+04
+20310,P&L,Gains or (-) losses on derecognition of financial assets and liabilities not measured at fair value through profit or loss_ and of non financial assets_ net,886.6
+20311,P&L,Gains or (-) losses on financial assets and liabilities held for trading_ net,1.105e+04
+20312,P&L,Gains or (-) losses on financial assets and liabilities designated at fair value through profit or loss_ net,1.387e+04
+20313,P&L,Gains or (-) losses from hedge accounting_ net,1206
+20314,P&L,Exchange differences [gain or (-) loss]_ net,2543
+20315,P&L,Net other operating income /(expenses),4410
+20316,P&L,TOTAL OPERATING INCOME_ NET,6.192e+04
+20317,P&L,(Administrative expenses),2.734e+04
+20318,P&L,(Depreciation),3285
+20319,P&L,(Provisions or (-) reversal of provisions),3882
+20320,P&L,(Provisions or (-) reversal of provisions) - (Commitments and guarantees given),274.9
+20321,P&L,(Provisions or (-) reversal of provisions) - (Other provisions),3841
+20322,P&L,(Other provisions) - Of which pending legal issues and tax litigation,1389
+20323,P&L,(Other provisions) - Of which restructuring,585.8
+20324,P&L,(Impairment or (-) reversal of impairment on financial assets not measured at fair value through profit or loss),1.247e+04
+20325,P&L,(Financial assets at fair value through other comprehensive income),85.67
+20326,P&L,(Financial assets at amortised cost),1.243e+04
+20327,P&L,(Impairment or (-) reversal of impairment of investments in subsidaries_ joint ventures and associates and on non-financial assets),1002
+20328,P&L,(Impairment or (-) reversal of impairment of investments in subsidaries_ joint ventures and associates and on non-financial assets) - (of which Goodwill),991.7
+20329,P&L,Negative goodwill recognised in profit or loss,1171
+20330,P&L,Share of the profit or (-) loss of investments in subsidaries_ joint ventures and associates,2707
+20331,P&L,Profit or (-) loss from non-current assets and disposal groups classified as held for sale not qualifying as discontinued operations,3309
+20332,P&L,PROFIT OR (-) LOSS BEFORE TAX FROM CONTINUING OPERATIONS,1.895e+04
+20333,P&L,PROFIT OR (-) LOSS AFTER TAX FROM CONTINUING OPERATIONS,1.375e+04
+20334,P&L,Profit or (-) loss after tax from discontinued operations,2947
+20335,P&L,PROFIT OR (-) LOSS FOR THE YEAR,1.375e+04
+20336,P&L,PROFIT OR (-) LOSS FOR THE YEAR - Of which attributable to owners of the parent,1.257e+04
+20337,P&L,"(Increases or (-) decreases of the fund for general banking risks, net)",200
+20338,P&L,"Modification gains or (-) losses, net",651.8
+20339,P&L,(Cash contributions to resolution funds and deposit guarantee schemes),1429
+20340,P&L,(Provisions or (-) reversal of provisions) - (payment commitments to resolution funds and deposit guarantee schemes),1103
+20401,Market Risk,TOTAL RISK EXPOSURE AMOUNT,4.372e+04
+20402,Market Risk,TOTAL RISK EXPOSURE AMOUNT - by Product,3.81e+04
+20403,Market Risk,TOTAL RISK EXPOSURE AMOUNT - Traded Debt Instruments - by Risk,2.028e+04
+20404,Market Risk,TOTAL RISK EXPOSURE AMOUNT - Equities - by Risk,3258
+20411,Market Risk,VAR - MULTIPLICATION FACTOR (mc) x AVERAGE OF PREVIOUS 60 WORKING DAYS (VaRavg),620.7
+20412,Market Risk,VAR - MULTIPLICATION FACTOR (mc) x AVERAGE OF PREVIOUS 60 WORKING DAYS (VaRavg) - by Product,639.2
+20413,Market Risk,VAR - MULTIPLICATION FACTOR (mc) x AVERAGE OF PREVIOUS 60 WORKING DAYS (VaRavg) - Traded Debt Instruments - by Risk,631.4
+20414,Market Risk,VAR - MULTIPLICATION FACTOR (mc) x AVERAGE OF PREVIOUS 60 WORKING DAYS (VaRavg) - Equities - by Risk,200.9
+20421,Market Risk,VAR - PREVIOUS DAY (VaRt-1),175.1
+20422,Market Risk,VAR - PREVIOUS DAY (VaRt-1) - by Product,151.6
+20423,Market Risk,VAR - PREVIOUS DAY (VaRt-1) - Traded Debt Instruments - by Risk,149.9
+20424,Market Risk,VAR - PREVIOUS DAY (VaRt-1) - Equities - by Risk,68.54
+20431,Market Risk,SVAR - MULTIPLICATION FACTOR (ms) x AVERAGE OF PREVIOUS 60 WORKING DAYS (SVaRavg),1107
+20432,Market Risk,SVAR - MULTIPLICATION FACTOR (ms) x AVERAGE OF PREVIOUS 60 WORKING DAYS (SVaRavg) - by Product,1393
+20433,Market Risk,SVAR - MULTIPLICATION FACTOR (ms) x AVERAGE OF PREVIOUS 60 WORKING DAYS (SVaRavg) - Traded Debt Instruments - by Risk,1384
+20434,Market Risk,SVAR - MULTIPLICATION FACTOR (ms) x AVERAGE OF PREVIOUS 60 WORKING DAYS (SVaRavg) - Equities - by Risk,628.1
+20441,Market Risk,SVAR - LATEST AVAILABLE (SVaRt-1),348.4
+20442,Market Risk,SVAR - LATEST AVAILABLE (SVaRt-1) - by Product,441.4
+20443,Market Risk,SVAR - LATEST AVAILABLE (SVaRt-1) - Traded Debt Instruments - by Risk,439
+20444,Market Risk,SVAR - LATEST AVAILABLE (SVaRt-1) - Equities - by Risk,124.9
+20451,Market Risk,INCREMENTAL DEFAULT AND MIGRATION RISK CAPITAL CHARGE - 12 WEEKS AVERAGE MEASURE,640.3
+20461,Market Risk,INCREMENTAL DEFAULT AND MIGRATION RISK CAPITAL CHARGE - LAST MEASURE,612.3
+20471,Market Risk,ALL PRICE RISKS CAPITAL CHARGE FOR CTP - FLOOR,68.49
+20481,Market Risk,ALL PRICE RISKS CAPITAL CHARGE FOR CTP - 12 WEEKS AVERAGE MEASURE,100.4
+20491,Market Risk,ALL PRICE RISKS CAPITAL CHARGE FOR CTP - LAST MEASURE,80.1
+20501,Credit Risk_STA_b,Original Exposure (SA_and_IRB),
+20502,Credit Risk_STA_b,Original Exposure - by exposure class (SA_and_IRB),
+20503,Credit Risk_STA_b,Original Exposure - SME - by exposure class (SA_and_IRB),
+20504,Credit Risk_IRB_b,Original Exposure - Corporates - Specialised Lending (IRB),
+20505,Credit Risk_IRB_b,Original Exposure - Retail - by type (IRB),
+20506,Credit Risk_IRB_b,Original Exposure - Retail_non SME - by type (IRB),
+20512,Credit Risk_IRB_b,Original Exposure - of which_DEFAULTED - by exposure class (SA_and_IRB),
+20513,Credit Risk_IRB_b,Original Exposure - SME_of which_DEFAULTED - by exposure class (SA_and_IRB),
+20514,Credit Risk_IRB_b,Original Exposure - Corporates_Specialised Lending - of which_DEFAULTED (IRB),
+20515,Credit Risk_IRB_b,Original Exposure - Retail of which_DEFAULTED - by type (IRB),
+20516,Credit Risk_IRB_b,Original Exposure - Retail - non SME - of which_DEFAULTED - by type (IRB),
+20521,Credit Risk_STA_b,Exposure value (SA_and_IRB),
+20522,Credit Risk_STA_b,Exposure value - by exposure class (SA_and_IRB),
+20523,Credit Risk_STA_b,Exposure value - SME - by exposure class (SA_and_IRB),
+20524,Credit Risk_IRB_b,Exposure value - Corporates_Specialised Lending (IRB),
+20525,Credit Risk_IRB_b,Exposure value - Retail - by type (IRB),
+20526,Credit Risk_IRB_b,Exposure value - Retail - non SME - by type (IRB),
+20531,Credit Risk_STA_b,Risk exposure amount (SA_and_IRB),
+20532,Credit Risk_STA_b,Risk exposure amount - by exposure class (SA_and_IRB),
+20533,Credit Risk_STA_b,Risk exposure amount - SME - by exposure class (SA_and_IRB),
+20534,Credit Risk_IRB_b,Risk Exposure amount - Corporates_Specialised Lending (IRB),
+20535,Credit Risk_IRB_b,Risk Exposure amount - Retail - by type (IRB),
+20536,Credit Risk_IRB_b,Risk Exposure amount - Retail - non SME - by type (IRB),
+20542,Credit Risk_IRB_b,Risk Exposure amount - of which_DEFAULTED - by exposure class (IRB),
+20543,Credit Risk_IRB_b,Risk Exposure amount - SME - of which_DEFAULTED - by exposure class (IRB),
+20544,Credit Risk_IRB_b,Risk Exposure amount - Corporates_Specialised Lending - of which_DEFAULTED (IRB),
+20545,Credit Risk_IRB_b,Risk Exposure amount - Retail - of which_DEFAULTED - by type (IRB),
+20546,Credit Risk_IRB_b,Risk Exposure amount - Retail - non SME - of which_DEFAULTED - by type (IRB),
+20551,Credit Risk_STA_b,Value adjustments and provisions (SA_and_IRB),
+20552,Credit Risk_STA_b,Value adjustments and provisions - by exposure class (SA_and_IRB),
+20553,Credit Risk_IRB_b,Value adjustments and provisions - SME - by exposure class (SA_and_IRB),
+20554,Credit Risk_IRB_b,Value adjustments and provisions - Corporates_Specialised Lending (IRB),
+20555,Credit Risk_IRB_b,Value adjustments and provisions - Retail - by type (IRB),
+20556,Credit Risk_IRB_b,Value adjustments and provisions - Retail - non SME - by type (IRB),
+20601,NPE,Gross carrying amount on DEBT INSTRUMENTS other than HFT,
+20602,NPE,Gross carrying amount on Debt securities (including at amortised cost and fair value),
+20603,NPE,Gross carrying amount on Loans and advances (including at amortised cost and fair value),
+20604,NPE,Gross carrying amount on Debt securities (including at amortised cost and fair value) - by exposure,
+20605,NPE,Gross carrying amount on Loans and advances (including at amortised cost and fair value) - by exposure,
+20606,NPE,Gross carrying amount on OFF-BALANCE SHEET EXPOSURES,
+20608,NPE,Gross carrying amount on Cash balances at central banks and other demand deposits,
+20611,NPE,"Accumulated impairment, accumulated changes in fair value due to credit risk and provisions on DEBT INSTRUMENTS other than HFT",
+20612,NPE,"Accumulated impairment, accumulated changes in fair value due to credit risk and provisions on Debt securities (including at amortised cost and fair value)",
+20613,NPE,"Accumulated impairment, accumulated changes in fair value due to credit risk and provisions on Loans and advances (including at amortised cost and fair value)",
+20614,NPE,"Accumulated impairment, accumulated changes in fair value due to credit risk and provisions on Debt securities (including at amortised cost and fair value) - by",
+20615,NPE,"Accumulated impairment, accumulated changes in fair value due to credit risk and provisions on Loans and advances (including at amortised cost and fair value) -",
+20616,NPE,"Accumulated impairment, accumulated changes in fair value due to credit risk and provisions on OFF-BALANCE SHEET EXPOSURES",
+20618,NPE,"Accumulated impairment, accumulated changes in fair value due to credit risk and provisions on Cash balances at central banks and other demand deposits",
+20621,NPE,Collaterals and financial guarantees received on non-performing exposures on DEBT INSTRUMENTS other than HFT,
+20622,NPE,Collaterals and financial guarantees received on non-performing exposures on Debt securities (including at amortised cost and fair value),
+20623,NPE,Collaterals and financial guarantees received on non-performing exposures on Loans and advances (including at amortised cost and fair value),
+20624,NPE,Collaterals and financial guarantees received on non-performing exposures on Debt securities (including at amortised cost and fair value) - by exposure,
+20625,NPE,Collaterals and financial guarantees received on non-performing exposures on Loans and advances (including at amortised cost and fair value) - by exposure,
+20626,NPE,Collaterals and financial guarantees received on non-performing exposures on OFF-BALANCE SHEET EXPOSURES,
+20628,NPE,Collaterals and financial guarantees received on non-performing exposures on Cash balances at central banks and other demand deposits,
+20701,Forborne exposures,Exposures with forbearance measures - Gross carrying amount on DEBT INSTRUMENTS other than HFT,
+20702,Forborne exposures,Exposures with forbearance measures - Gross carrying amount on Debt securities (including at amortised cost and fair value),
+20703,Forborne exposures,Exposures with forbearance measures - Gross carrying amount on Loans and advances (including at amortised cost and fair value),
+20704,Forborne exposures,Exposures with forbearance measures - Gross carrying amount on Debt securities (including at amortised cost and fair value) - by exposure,
+20705,Forborne exposures,Exposures with forbearance measures - Gross carrying amount on Loans and advances (including at amortised cost and fair value) - by exposure,
+20706,Forborne exposures,Exposures with forbearance measures - Gross carrying amount on Loan commitments given,
+20708,Forborne exposures,Exposures with forbearance measures - Gross carrying amount on Cash balances at central banks and other demand deposits,
+20709,Forborne exposures,Quality of forbearance Gross carrying amount on Loans and advances that have been forborne more than twice,
+20710,Forborne exposures,Quality of forbearance Gross carrying amount on Non-performing forborne loans and advances that failed to meet the non-performing exit criteria,
+20711,Forborne exposures,"Exposures with forbearance measures - Accumulated impairment, accumulated changes in fair value due to credit risk and provisions on DEBT INSTRUMENTS other than",
+20712,Forborne exposures,"Exposures with forbearance measures - Accumulated impairment, accumulated changes in fair value due to credit risk and provisions on Debt securities (including ",
+20713,Forborne exposures,"Exposures with forbearance measures - Accumulated impairment, accumulated changes in fair value due to credit risk and provisions on Loans and advances (includi",
+20714,Forborne exposures,"Exposures with forbearance measures - Accumulated impairment, accumulated changes in fair value due to credit risk and provisions on Debt securities (including ",
+20715,Forborne exposures,"Exposures with forbearance measures - Accumulated impairment, accumulated changes in fair value due to credit risk and provisions on Loans and advances (includi",
+20716,Forborne exposures,"Exposures with forbearance measures - Accumulated impairment, accumulated changes in fair value due to credit risk and provisions on Loan commitments given",
+20718,Forborne exposures,"Exposures with forbearance measures - Accumulated impairment, accumulated changes in fair value due to credit risk and provisions on Cash balances at central ba",
+20721,Forborne exposures,Exposures with forbearance measures - Collateral and financial guarantees received on DEBT INSTRUMENTS other than HFT,
+20722,Forborne exposures,Exposures with forbearance measures - Collateral and financial guarantees received on Debt securities (including at amortised cost and fair value),
+20723,Forborne exposures,Exposures with forbearance measures - Collateral and financial guarantees received on Loans and advances (including at amortised cost and fair value),
+20724,Forborne exposures,Exposures with forbearance measures - Collateral and financial guarantees received on Debt securities (including at amortised cost and fair value) - by exposure,
+20725,Forborne exposures,Exposures with forbearance measures - Collateral and financial guarantees received on Loans and advances (including at amortised cost and fair value) - by expos,
+20726,Forborne exposures,Exposures with forbearance measures - Collateral and financial guarantees received on Loan commitments given,
+20728,Forborne exposures,Exposures with forbearance measures - Collateral and financial guarantees received on Cash balances at central banks and other demand deposits,
+20810,Sovereign,Direct exposures - On balance sheet - Total gross carrying amount of non-derivative financial assets,
+20811,Sovereign,Direct exposures - On balance sheet - Total carrying amount of non-derivative financial assets (net of short positions),
+20812,Sovereign,Direct exposures - On balance sheet - Non-derivative financial assets by accounting portfolio of which: Financial assets held for trading,
+20813,Sovereign,Direct exposures - On balance sheet - Non-derivative financial assets by accounting portfolio of which: Financial assets designated at fair value through profit,
+20814,Sovereign,Direct exposures - On balance sheet - Non-derivative financial assets by accounting portfolio of which: Financial assets at fair value through other comprehensi,
+20815,Sovereign,Direct exposures - On balance sheet - Non-derivative financial assets by accounting portfolio of which: Financial assets at amortised cost,
+20816,Sovereign,Direct exposures - Derivatives - Derivatives with positive fair value - Carrying amount,
+20817,Sovereign,Direct exposures - Derivatives - Derivatives with positive fair value - Notional amount,
+20818,Sovereign,Direct exposures - Derivatives - Derivatives with negative fair value - Carrying amount,
+20819,Sovereign,Direct exposures - Derivatives - Derivatives with negative fair value - Notional amount,
+20820,Sovereign,Direct exposures - Off balance sheet - Off-balance sheet exposures - Nominal,
+20821,Sovereign,Direct exposures - Off balance sheet - Off-balance sheet exposures - Provisions,
+20822,Sovereign,Risk weighted exposure amount,
+20901,Leverage,Tier 1 capital - transitional definition (numerator of Leverage ratio),1.225e+05
+20902,Leverage,Tier 1 capital - fully phased-in definition,1.188e+05
+20903,Leverage,Total leverage ratio exposures - using a transitional definition of Tier 1 capital,2.638e+06
+20904,Leverage,Total leverage ratio exposures - using a fully phased-in definition of Tier 1 capital,2.638e+06
+20905,Leverage,Leverage ratio - using a transitional definition of Tier 1 capital,0.2396
+20906,Leverage,Leverage ratio - using a fully phased-in definition of Tier 1 capital,0.2396
+21001,Assets,"Cash, cash balances at central banks and other demand deposits",3.628e+05
+21002,Assets,Financial assets held for trading,9.136e+05
+21003,Assets,Non-trading financial assets mandatorily at fair value through profit or loss,1.563e+05
+21004,Assets,Financial assets designated at fair value through profit or loss,1.963e+05
+21005,Assets,Financial assets at fair value through other comprehensive income,9.019e+04
+21006,Assets,Financial assets at amortised cost,1.437e+06
+21007,Assets,Derivatives – Hedge accounting,5.078e+04
+21008,Assets,Fair value changes of the hedged items in portfolio hedge of interest rate risk,2.884e+04
+21009,Assets,Other assets,3.785e+05
+21010,Assets,Total Assets,2.766e+06
+21016,Assets,"Gross carrying amount: Financial assets at fair value through other comprehensive income, Debt securities",8.563e+04
+21017,Assets,"Gross carrying amount: Financial assets at fair value through other comprehensive income, Loans and advances",1.183e+04
+21018,Assets,"Gross carrying amount: Financial assets at amortised cost, Debt securities",1.517e+05
+21019,Assets,"Gross carrying amount: Financial assets at amortised cost, Loans and advances",1.179e+06
+21026,Assets,"Accumulated impairment: Financial assets at fair value through other comprehensive income, Debt securities",135.2
+21027,Assets,"Accumulated impairment: Financial assets at fair value through other comprehensive income, Loans and advances",142.7
+21028,Assets,"Accumulated impairment: Financial assets at amortised cost, Debt securities",327.2
+21029,Assets,"Accumulated impairment: Financial assets at amortised cost, Loans and advances",1.436e+04
+21101,Key metrics,Common Equity Tier 1 (CET1) capital - transitional period,1.088e+05
+21102,Key metrics,Common Equity Tier 1 (CET1) capital - transitional period - as if IFRS 9 or analogous ECLs transitional arrangements had not been applied,1.082e+05
+21103,Key metrics,Tier 1 capital - transitional period,1.16e+05
+21104,Key metrics,Tier 1 capital as if IFRS 9 or analogous ECLs transitional arrangements had not been applied - transitional definition,1.154e+05
+21105,Key metrics,Total capital - transitional period,1.336e+05
+21106,Key metrics,Total capital - transitional period - as if IFRS 9 or analogous ECLs transitional arrangements had not been applied,1.331e+05
+21107,Key metrics,Total risk exposure amount,7.662e+05
+21108,Key metrics,Total risk exposure amount as if IFRS 9 or analogous ECLs transitional arrangements had not been applied,7.664e+05
+21109,Key metrics,Common Equity Tier 1 (as a percentage of risk exposure amount) - transitional definition,5.303
+21110,Key metrics,Common Equity Tier 1 (as a percentage of risk exposure amount) - transitional definition - as if IFRS 9 or analogous ECLs transitional arrangements had not been,5.303
+21111,Key metrics,Tier 1 (as a percentage of risk exposure amount) - transitional definition,5.303
+21112,Key metrics,Tier 1 (as a percentage of risk exposure amount) as if IFRS 9 or analogous ECLs transitional arrangements had not been applied,5.303
+21113,Key metrics,Total capital (as a percentage of risk exposure amount) - transitional definition,5.303
+21114,Key metrics,Total capital (as a percentage of risk exposure amount) as if IFRS 9 or analogous ECLs transitional arrangements had not been applied,5.303
+21115,Key metrics,Leverage ratio total exposure measure - using a transitional definition of Tier 1 capital,2.638e+06
+21116,Key metrics,Leverage ratio - using a transitional definition of Tier 1 capital,0.2182
+21201,Liabilities,Financial liabilities held for trading,8.402e+05
+21202,Liabilities,Trading financial liabilities1,1440
+21203,Liabilities,Financial liabilities designated at fair value through profit or loss,1.933e+05
+21204,Liabilities,Financial liabilities measured at amortised cost,1.548e+06
+21205,Liabilities,Non-trading non-derivative financial liabilities measured at a cost-based method1,5.887e+04
+21206,Liabilities,Derivatives – Hedge accounting,4.671e+04
+21207,Liabilities,Fair value changes of the hedged items in portfolio hedge of interest rate risk,2.241e+04
+21208,Liabilities,Provisions,9395
+21209,Liabilities,Tax liabilities,1.042e+04
+21210,Liabilities,Share capital repayable on demand,17.44
+21211,Liabilities,Other liabilities,2.322e+05
+21212,Liabilities,Liabilities included in disposal groups classified as held for sale,8.371e+04
+21213,Liabilities,Haircuts for trading liabilities at fair value1,0
+21214,Liabilities,TOTAL LIABILITIES,2.641e+06
+21215,Liabilities,Financial liabilities - by instrument and by counterparty sector,2.337e+06
+21216,Liabilities,TOTAL EQUITY,1.511e+05
+21217,Liabilities,TOTAL EQUITY AND TOTAL LIABILITIES,2.766e+06
+21301,NACE,Gross carrying amount,
+21302,NACE,Accumulated impairment,
+21303,NACE,Accumulated negative changes in fair value due to credit risk on non-performing exposures,
+21701,Collateral,Gross carrying amount on Loans and advances,
+21702,Collateral,Accumulated impairment for secured assets,
+21703,Collateral,Collateral Of which value capped at the value of exposure,
+21704,Collateral,Collateral Of which value capped at the value of exposure Of which immovable property,
+21705,Collateral,Collateral Of which value above the cap,
+21706,Collateral,Collateral Of which value above the cap Of which immovable property,
+21707,Collateral,Financial guarantees received,
+21708,Collateral,Accumulated partial write-off,
+31001,TRA_SUM,Net interest income,5.322e+04
+31002,TRA_SUM,Gains or losses on financial assets and liabilities held for trading and trading financial assets and trading financial liabilities,2.555e+04
+31003,TRA_SUM,Impairment (-) or reversal of impairment (+) on financial assets not measured at fair value through profit or loss,2.112e+04
+31004,TRA_SUM,Profit or (-) loss for the year,1.969e+04
+31005,TRA_SUM,Coverage ratio: non-performing exposure (%),0.8105
+31006,TRA_SUM,Common Equity Tier 1 capital,1.228e+05
+31007,TRA_SUM,Total Risk exposure amount (all transitional adjustments included),8.695e+05
+31008,TRA_SUM,Common Equity Tier 1 ratio %,0.3531
+31009,TRA_SUM,Fully loaded Common Equity Tier 1 ratio %,0.3531
+31010,TRA_SUM,Tier 1 capital,1.301e+05
+31011,TRA_SUM,Total leverage ratio exposures,2.464e+06
+31012,TRA_SUM,Leverage ratio %,0.1495
+31013,TRA_SUM,Fully loaded leverage ratio %,0.1495
+31017,TRA_SUM,IFRS 9 transitional arrangements?,2
+31018,TRA_SUM,Memorandum item related to the application of IFRS-17 for banks with insurance subsidiaries or participations: Fully loaded Common Equity Tier 1 ratio - With ap,0.3531
+32001,TRA_CR_IRB,IRB - Exposure values - by status (Defaulted and Non defaulted) and by Portfolio (AIRB and FIRB),
+32002,TRA_CR_IRB,IRB - Risk Exposures amounts - by status (Defaulted and Non defaulted) and by Portfolio (AIRB and FIRB),
+32003,TRA_CR_IRB,IRB - Exposures by IFRS9 Stages,
+32004,TRA_CR_IRB,IRB - Stock of Provisions by IFRS9 Stages,
+32005,TRA_CR_IRB,IRB - Coverage ratios,
+33001,TRA_CR_STA,SA - Exposure values - by status (Defaulted and Non defaulted) and by Portfolio (SA),
+33002,TRA_CR_STA,SA - Risk Exposures amounts - by status (Defaulted and Non defaulted) and by Portfolio (SA),
+33003,TRA_CR_STA,SA - Exposures by IFRS9 Stages,
+33004,TRA_CR_STA,SA - Stock of Provisions by IFRS9 Stages,
+33005,TRA_CR_STA,SA - Coverage ratios,
+34001,TRA_CR_SEC,SEC - Exposure values (actual/restated figures) - by Portfolio,
+34002,TRA_CR_SEC,SEC - Risk Exposures amounts (actual/restated and projected figures) - by Portfolio,
+34003,TRA_CR_SEC,SEC - Impairments (actual/restated and projected figures),
+34004,TRA_CR_SEC,SEC - Risk Exposures amounts - additional risk exposure amount,
+35001,TRA_REA,Risk exposure amount for credit risk,7.465e+05
+35002,TRA_REA,Risk exposure amount for credit risk - Of which: Risk exposure amount for securitisations and re-securitisations,7.396e+04
+35003,TRA_REA,Risk exposure amount for credit risk - Of which: Risk exposure amount other credit risk,6.974e+05
+35004,TRA_REA,Risk exposure amount for market risk,4.995e+04
+35005,TRA_REA,Risk exposure amount for operational risk,1.166e+05
+35006,TRA_REA,Other risk exposure amounts,3.727e+04
+35007,TRA_REA,Total risk exposure amount,8.653e+05
+35008,TRA_REA,Total Risk exposure amount (transitional),8.695e+05
+35009,TRA_REA,Total Risk exposure amount (fully loaded),9.297e+05
+35010,TRA_REA,Total Risk exposure amount before Output floor,8.695e+05
+35011,TRA_REA,Unfloored Total Risk exposure amount (transitional),8.695e+05
+35012,TRA_REA,Unfloored Total Risk exposure amount (fully loaded),8.767e+05
+35013,TRA_REA,Standardised Risk exposure amount for credit risk exposures,1.053e+06
+35014,TRA_REA,Standardised Risk exposure amount for market risk exposures,8.526e+04
+35015,TRA_REA,Standardised Risk exposure amount for operational risk,1.166e+05
+35016,TRA_REA,Other Standardised risk exposure amounts,1.211e+04
+35017,TRA_REA,Standardised Total risk exposure amount (S-TREA) for Output floor (transitional),1.137e+06
+35018,TRA_REA,Standardised Total risk exposure amount (S-TREA) for Output floor (fully loaded),1.282e+06
+36001,TRA_P&L,Net interest income,5.322e+04
+36002,TRA_P&L,Interest income,7.805e+05
+36003,TRA_P&L,Interest expense,7.674e+05
+36004,TRA_P&L,Dividend income,3306
+36005,TRA_P&L,Net fee and commission income,1.757e+04
+36006,TRA_P&L,Gains or losses on financial assets and liabilities held for trading and trading financial assets and trading financial liabilities,2.555e+04
+36007,TRA_P&L,Gains or losses on non-trading financial assets mandatorily at fair value through profit or loss by instrument and Gains or losses on financial assets and liabi,1.653e+04
+36008,TRA_P&L,Other operating income not listed above - net,1.236e+04
+36009,TRA_P&L,Total operating income - net,6.772e+04
+36010,TRA_P&L,Impairment (-) or reversal of impairment (+) on financial assets not measured at fair value through profit or loss,2.112e+04
+36011,TRA_P&L,Other income and expenses not listed above - net,3.329e+04
+36012,TRA_P&L,Profit or (-) loss before tax from continuing operations,2.812e+04
+36013,TRA_P&L,Tax expenses or (-) income related to profit or loss from continuing operations,8437
+36014,TRA_P&L,Profit or (-) loss after tax from discontinued operations (disposed at cut-off date),673.2
+36015,TRA_P&L,Profit or (-) loss for the year,1.969e+04
+36016,TRA_P&L,Amount of dividends paid and minority interests after MDA-related adjustments,1.129e+04
+36017,TRA_P&L,Attributable to owners of the parent net of estimated dividends,1.357e+04
+36018,TRA_P&L,Memo row: Impact of one-off adjustments,928.3
+36019,TRA_P&L,Total post-tax MDA-related adjustment,3203
+36020,TRA_P&L,Memorandum item for banks with insurance subsidiaries or participations: Profit or (-) loss for the year - With application of IFRS-17,4049
+36021,TRA_P&L,Total assets,2.433e+06
+37001,TRA_CAP,OWN FUNDS,1.474e+05
+37002,TRA_CAP,COMMON EQUITY TIER 1 CAPITAL (net of deductions and after applying transitional adjustments),1.228e+05
+37003,TRA_CAP,Capital instruments eligible as CET1 Capital (including share premium and net own capital instruments),5.461e+04
+37004,TRA_CAP,Capital instruments eligible as CET1 Capital (including share premium and net own capital instruments) - of which: CET1 instruments subscribed by Government,7616
+37005,TRA_CAP,Retained earnings,1.144e+05
+37006,TRA_CAP,Accumulated other comprehensive income,4.298e+04
+37007,TRA_CAP,"Accumulated other comprehensive income - Arising from full revaluation, cash flow hedge and liquidity reserves",4.014e+04
+37008,TRA_CAP,Accumulated other comprehensive income - OCI Impact of defined benefit pension plans [gain or (-) loss],4463
+37009,TRA_CAP,Accumulated other comprehensive income - Other OCI contributions,1.66e+04
+37010,TRA_CAP,Other Reserves,1.045e+05
+37011,TRA_CAP,Funds for general banking risk,905.5
+37012,TRA_CAP,Minority interest given recognition in CET1 capital,8866
+37013,TRA_CAP,Adjustments to CET1 due to prudential filters,4885
+37014,TRA_CAP,Adjustments to CET1 due to prudential filters - (-) Value adjustments due to the requirements for prudent valuation (AVA),4898
+37015,TRA_CAP,Adjustments to CET1 due to prudential filters - Cash flow hedge reserve,3331
+37016,TRA_CAP,Adjustments to CET1 due to prudential filters - Other adjustments,1955
+37017,TRA_CAP,(-) Intangible assets (including Goodwill),1.931e+04
+37018,TRA_CAP,(-) DTAs that rely on future profitability and do not arise from temporary differences net of associated DTLs,7639
+37019,TRA_CAP,(-) IRB shortfall of credit risk adjustments to expected losses,4379
+37021,TRA_CAP,(-) Defined benefit pension fund assets,1885
+37022,TRA_CAP,(-) Reciprocal cross holdings in CET1 Capital,9.517
+37023,TRA_CAP,(-) Excess deduction from AT1 items over AT1 Capital,22
+37024,TRA_CAP,(-) Deductions related to assets which can alternatively be subject to a 1250% risk weight,791.1
+37025,TRA_CAP,(-) Deductions related to assets which can alternatively be subject to a 1250% risk weight - of which: from securitisation positions (-),645.7
+37026,TRA_CAP,(-) Holdings of CET1 capital instruments of financial sector entities where the institution does not have a significant investment,38.6
+37027,TRA_CAP,(-) Deductible DTAs that rely on future profitability and arise from temporary differences,3215
+37028,TRA_CAP,(-) CET1 instruments of financial sector entities where the institution has a significant investment,1750
+37029,TRA_CAP,(-) Amount exceeding the 17.65% threshold,2669
+37030,TRA_CAP,(-) Additional deductions of CET1 Capital due to Article 3 of Regulation (EU) No 575/2013,1415
+37031,TRA_CAP,CET1 capital elements or deductions - other,2289
+37032,TRA_CAP,Amount subject to IFRS 9 transitional arrangements,9986
+37033,TRA_CAP,Amount subject to IFRS 9 transitional arrangements - Increase in IFRS 9 ECL provisions net of EL as of 01/01/2018 compared to related IAS 39 figures as at 31/12,4305
+37034,TRA_CAP,Amount subject to IFRS 9 transitional arrangements - Increase in non-credit-impaired IFRS 9 ECL provisions net of EL compared to related IFRS 9 figures as at be,237.3
+37035,TRA_CAP,"Amount subject to IFRS 9 transitional arrangements - Increase of CET1 capital due to the tax deductibility of the amounts above (""static part + old dynamic part",1318
+37036,TRA_CAP,Transitional adjustments,2536
+37039,TRA_CAP,Transitional adjustments - Adjustments due to IFRS 9 transitional arrangements,2536
+37040,TRA_CAP,Transitional adjustments - Adjustments due to IFRS 9 transitional arrangements - From the increased IFRS 9 ECL provisions net of EL,2073
+37041,TRA_CAP,Transitional adjustments - Adjustments due to IFRS 9 transitional arrangements - From the amount of DTAs that is deducted from CET1 capital,760.7
+37042,TRA_CAP,Transitional adjustments - Other transitional adjustments to CET1 Capital,1755
+37043,TRA_CAP,Transitional adjustments - Other transitional adjustments to CET1 Capital - of which: due to DTAs that rely on future profitability and do not arise from tempor,531.4
+37044,TRA_CAP,Transitional adjustments - Other transitional adjustments to CET1 Capital - of which: due to DTAs that rely on future profitability and arise from temporary dif,33.95
+37045,TRA_CAP,ADDITIONAL TIER 1 CAPITAL (net of deductions and after transitional adjustments),1.564e+04
+37046,TRA_CAP,Additional Tier 1 Capital instruments,1.609e+04
+37047,TRA_CAP,(-) Excess deduction from T2 items over T2 capital,11.2
+37048,TRA_CAP,Other Additional Tier 1 Capital components and deductions,450
+37049,TRA_CAP,Additional Tier 1 transitional adjustments,2813
+37050,TRA_CAP,Additional Tier 1 transitional adjustments - of which: adjustments due to IFRS 9 transitional arrangements,0
+37051,TRA_CAP,TIER 1 CAPITAL (net of deductions and after transitional adjustments),1.301e+05
+37052,TRA_CAP,TIER 2 CAPITAL (net of deductions and after transitional adjustments),1.842e+04
+37053,TRA_CAP,Tier 2 Capital instruments,1.935e+04
+37054,TRA_CAP,Other Tier 2 Capital components and deductions,3785
+37055,TRA_CAP,Tier 2 transitional adjustments,4375
+37056,TRA_CAP,Tier 2 transitional adjustments - of which: adjustments due to IFRS 9 transitional arrangements,1513
+37057,TRA_CAP,Grandfathered Additional Tier 1 Capital instruments eligible as Tier 2,821.7
+37058,TRA_CAP,TOTAL RISK EXPOSURE AMOUNT,8.653e+05
+37059,TRA_CAP,TOTAL RISK EXPOSURE AMOUNT - of which: Transitional adjustments included,6138
+37060,TRA_CAP,TOTAL RISK EXPOSURE AMOUNT - Adjustments due to IFRS 9 transitional arrangements,1363
+37061,TRA_CAP,Common Equity Tier 1 Capital ratio (transitional),0.3531
+37062,TRA_CAP,Tier 1 Capital ratio (transitional),0.3531
+37063,TRA_CAP,Total Capital ratio (transitional),0.3635
+37064,TRA_CAP,COMMON EQUITY TIER 1 CAPITAL (fully loaded),1.228e+05
+37065,TRA_CAP,TIER 1 CAPITAL (fully loaded),1.301e+05
+37066,TRA_CAP,TOTAL CAPITAL (fully loaded),1.474e+05
+37067,TRA_CAP,Common Equity Tier 1 Capital ratio (fully loaded),0.3531
+37068,TRA_CAP,Tier 1 Capital ratio (fully loaded),0.3531
+37069,TRA_CAP,Total Capital ratio (fully loaded),0.3635
+37073,TRA_CAP,Total leverage ratio exposures (transitional),2.464e+06
+37074,TRA_CAP,Total leverage ratio exposures (fully loaded),2.464e+06
+37075,TRA_CAP,Leverage ratio (transitional),0.1495
+37076,TRA_CAP,Leverage ratio (fully loaded),0.1495
+37077,TRA_CAP,Capital conservation buffer,0.025
+37078,TRA_CAP,Countercyclical capital buffer,0.025
+37079,TRA_CAP,O-SII buffer,0.03
+37080,TRA_CAP,G-SII buffer,0.015
+37081,TRA_CAP,Systemic risk buffer applied to exposures according to article 133 of CRD,0.032
+37083,TRA_CAP,Combined buffer,0.09854
+37084,TRA_CAP,Pillar 2 capital requirement,0.04
+37085,TRA_CAP,Pillar 2 capital requirement - of which: CET1,0.0225
+37086,TRA_CAP,Total SREP capital requirement (applicable requirement to be met at all times - including adverse scenario - according to EBA/GL/2018/03),0.12
+37087,TRA_CAP,Total SREP capital requirement (applicable requirement to be met at all times - including adverse scenario - according to EBA/GL/2018/03) - of which: CET1,0.0675
+37088,TRA_CAP,Overall capital requirement (applicable requirement under the baseline scenario according to EBA/GL/2018/03),0.1987
+37089,TRA_CAP,Overall capital requirement (applicable requirement under the baseline scenario according to EBA/GL/2018/03) - of which: CET1 (relevant input for maximum distri,0.1547
+37090,TRA_CAP,Amount subject to IFRS 9 transitional arrangements - Increase in non-credit-impaired IFRS 9 ECL provisions net of EL compared to related IFRS 9 figures as at 01,1.184e+04
+37091,TRA_CAP,Amount subject to IFRS 9 transitional arrangements - Increase in non-credit-impaired IFRS 9 ECL provisions net of EL compared to related IFRS 9 figures as at 01,3551
+37092,TRA_CAP,Transitional adjustments - Other transitional adjustments to CET1 Capital - of which: due to unrealised gains and losses measured at fair value through other co,374.9
+37093,TRA_CAP,(-) Intangible assets (including Goodwill) - of which: Goodwill (-),1.69e+04
+37094,TRA_CAP,(-) Intangible assets (including Goodwill) - of which: Software assets (-),2269
+37095,TRA_CAP,(-) Intangible assets (including Goodwill) - of which: Other intangible assets (-),2592
+37096,TRA_CAP,(-) Insufficient coverage for non-performing exposures,9953
+37097,TRA_CAP,(-) Minimum value commitment shortfalls,18.45
+37098,TRA_CAP,(-) Other foreseeable tax charges,0
+37099,TRA_CAP,Transitional adjustments - Other transitional adjustments to CET1 Capital - of which: exemption from deduction of Equity Holdings in Insurance Companies from CE,0
+37100,TRA_CAP,Pillar 2 capital requirement - of which: AT1,0.0225
+37101,TRA_CAP,Leverage Ratio pillar 2 requirement,0.03
+37102,TRA_CAP,COMMON EQUITY TIER 1 CAPITAL (fully loaded) - Restated as of 1st January 2023 after first application of IFRS-17,1.009e+05
+37103,TRA_CAP,COMMON EQUITY TIER 1 CAPITAL (fully loaded) - With application of IFRS-17,6.327e+04
+37104,TRA_CAP,TOTAL RISK EXPOSURE AMOUNT - Restated as of 1st January 2023 after first application of IFRS-17,7.428e+05
+37105,TRA_CAP,TOTAL RISK EXPOSURE AMOUNT - With application of IFRS-17,4.675e+05
+37106,TRA_CAP,Common Equity Tier 1 Capital ratio (fully loaded) - With application of IFRS-17,0.3531
+37107,TRA_CAP,Transitional adjustments - Other transitional adjustments to CET1 Capital - of which: due to temporary treatment of unrealised gains and losses measured at fair,2073
+37108,TRA_CAP,TOTAL RISK EXPOSURE AMOUNT BEFORE OUTPUT FLOOR (UTREA) (transitional),8.695e+05
+37109,TRA_CAP,TOTAL RISK EXPOSURE AMOUNT BEFORE OUTPUT FLOOR (UTREA) (fully loaded),8.767e+05
+37110,TRA_CAP,STANDARDISED TOTAL RISK EXPOSURE AMOUNT (STREA) FOR OUTPUT FLOOR (transitional),1.137e+06
+37111,TRA_CAP,STANDARDISED TOTAL RISK EXPOSURE AMOUNT (STREA) FOR OUTPUT FLOOR (fully loaded),1.282e+06
+37112,TRA_CAP,TOTAL RISK EXPOSURE AMOUNT (transitional),8.695e+05
+37113,TRA_CAP,TOTAL RISK EXPOSURE AMOUNT (fully loaded),9.297e+05
+37114,TRA_CAP,AT1/T2 shortages of Pillar 1 and Pillar 2 risk-based requirements as % of total risk exposure amount,0.04813
+38001,TRA_CAPMEAS,Impact on Common Equity Tier 1 - Raising of capital instruments eligible as CET1 capital (+),3260
+38002,TRA_CAPMEAS,Impact on Common Equity Tier 1 - Repayment of CET1 capital -buybacks (-),301.6
+38003,TRA_CAPMEAS,Impact on Common Equity Tier 1 - Conversion to CET1 of hybrid instruments (+),0
+38004,TRA_CAPMEAS,Impact on Additional Tier 1 and Tier 2- Net issuance of Additional Tier 1 and T2 Instruments with a trigger at or above banks post stress test CET1 ratio in the,3435
+38005,TRA_CAPMEAS,Impact on Additional Tier 1 and Tier 2 - Net issuance of Additional Tier 1 and T2 Instrument with a trigger below banks post stress test CET1 ratio in the adver,2930
+38006,TRA_CAPMEAS,Realised fines/litigation costs (net of provisions) (-),76.59
+38007,TRA_CAPMEAS,Other material losses and provisions (-),327
+40011,TRA_CR_COVID19_IRB,IRB - Public guarantees Exposure values - by Portfolio (AIRB and FIRB),
+40012,TRA_CR_COVID19_IRB,IRB - Public guarantees Risk Exposures amounts - by Portfolio (AIRB and FIRB),
+40013,TRA_CR_COVID19_IRB,IRB - Public guarantees Exposures by IFRS9 Stages,
+40014,TRA_CR_COVID19_IRB,IRB - Public guarantees Stock of Provisions by IFRS9 Stages,
+40015,TRA_CR_COVID19_IRB,IRB - Public guarantees Coverage ratios,
+41011,TRA_CR_COVID19_STA,STA - Public guarantees Exposure values,
+41012,TRA_CR_COVID19_STA,STA - Public guarantees Risk Exposures amounts,
+41013,TRA_CR_COVID19_STA,STA - Public guarantees Exposures by IFRS9 Stages,
+41014,TRA_CR_COVID19_STA,STA - Public guarantees Stock of Provisions by IFRS9 Stages,
+41015,TRA_CR_COVID19_STA,STA - Public guarantees Coverage ratios,

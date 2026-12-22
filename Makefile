@@ -13,7 +13,7 @@ check-fast:
 	git diff --check
 
 check: check-fast
-	ENFORCE_SKIP_LEDGER=1 uv run pytest -m "not live" --junitxml=junit-python.xml
+	ENFORCE_SKIP_LEDGER=1 uv run pytest -m "not live" -n auto --dist loadfile --junitxml=junit-python.xml
 
 live:
-	uv run pytest -m live -v
+	uv run pytest -m live -n 6 -v

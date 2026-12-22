@@ -10,8 +10,12 @@ import sqlite3
 from collections.abc import Callable
 from pathlib import Path
 
-from centralbank_data.errors import CentralBankError, ErrorCode
-from centralbank_data.models import DatasetInfo, DimensionInfo, Observation, SearchHit, SeriesData
+from centralbank_data.models import DatasetInfo, DimensionInfo, Observation, SeriesData
+from centralbank_data.sqlite_support import (
+    begin_schema_build,
+    configure_connection,
+    discard_if_damaged,
+)
 
 CACHE_SCHEMA_VERSION = 1
 CATALOG_TTL_SECONDS = 7 * 24 * 3600  # 7 days
@@ -27,6 +31,11 @@ TTL_BY_FREQUENCY_SECONDS: dict[str, int] = {
     "S": 72 * 3600,
     "A": 72 * 3600,
 }
+
+_LATEST_SQL = (
+    "SELECT period, obs_date, value, status FROM observations "
+    "WHERE series_id = ? AND value IS NOT NULL ORDER BY obs_date DESC, period DESC LIMIT 1"
+)
 
 _FTS_TOKEN_RE = re.compile(r"[A-Za-z0-9_]+")
 
@@ -77,13 +86,15 @@ class CacheStore:
     def _connect(self) -> sqlite3.Connection:
         conn = sqlite3.connect(self._db_path, timeout=5.0, isolation_level=None)
         conn.row_factory = sqlite3.Row
-        conn.execute("PRAGMA journal_mode=WAL")
-        conn.execute("PRAGMA busy_timeout=5000")
-        conn.execute("PRAGMA synchronous=NORMAL")
+        configure_connection(conn)
         return conn
 
     def _init_db(self) -> None:
-        conn = self._connect()
+        try:
+            conn = self._connect()
+        except sqlite3.DatabaseError as exc:
+            discard_if_damaged(self._db_path, exc)
+            conn = self._connect()
         try:
             ver_row = conn.execute("PRAGMA user_version").fetchone()
             current_ver = int(ver_row[0]) if ver_row else 0
@@ -109,38 +120,29 @@ class CacheStore:
                 str(r["name"]) for r in conn.execute("PRAGMA table_info(series_meta)").fetchall()
             }
             if "etag_header" not in cols:
-                conn.execute("ALTER TABLE series_meta ADD COLUMN etag_header TEXT")
+                try:
+                    conn.execute("ALTER TABLE series_meta ADD COLUMN etag_header TEXT")
+                except sqlite3.OperationalError as exc:
+                    if "duplicate column" not in str(exc):  # another process added it first
+                        raise
         except sqlite3.DatabaseError as exc:
             conn.close()
-            # Corrupt or incompatible cache file — drop and rebuild cleanly
-            for suffix in ("", "-wal", "-shm"):
-                p = Path(f"{self._db_path}{suffix}")
-                if p.exists():
-                    p.unlink()
+            discard_if_damaged(self._db_path, exc)
             conn = self._connect()
-            try:
-                self._rebuild_schema(conn)
-            except sqlite3.DatabaseError as exc2:
-                raise CentralBankError(
-                    ErrorCode.INTERNAL_ERROR,
-                    f"Failed to initialize SQLite cache: {exc2}",
-                ) from exc2
-            raise CentralBankError(
-                ErrorCode.INTERNAL_ERROR,
-                f"Corrupt cache rebuilt: {exc}",
-            ) from exc
+            self._rebuild_schema(conn)
         finally:
             conn.close()
 
     def _rebuild_schema(self, conn: sqlite3.Connection) -> None:
-        existing_tables = [
-            str(r[0])
-            for r in conn.execute(
-                "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"
-            ).fetchall()
-        ]
-        conn.execute("BEGIN IMMEDIATE")
+        if not begin_schema_build(conn, CACHE_SCHEMA_VERSION):
+            return
         try:
+            existing_tables = [
+                str(r[0])
+                for r in conn.execute(
+                    "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"
+                ).fetchall()
+            ]
             for tbl in existing_tables:
                 conn.execute(f'DROP TABLE IF EXISTS "{tbl}"')
             ddl_statements = [
@@ -264,6 +266,7 @@ class CacheStore:
                         params,
                     ).fetchall()
                 )
+            latest = conn.execute(_LATEST_SQL, (series_id,)).fetchone()
             conn.execute("COMMIT")
         except Exception:
             if conn.in_transaction:
@@ -297,6 +300,11 @@ class CacheStore:
             observations=observations,
             stale=False,
             attributes=attrs if isinstance(attrs, dict) else {},
+            latest_period=str(latest["period"]) if latest is not None else None,
+            latest_date=(
+                datetime.date.fromisoformat(str(latest["obs_date"])) if latest is not None else None
+            ),
+            latest_value=float(latest["value"]) if latest is not None else None,
         )
         fetched_dt = datetime.datetime.fromisoformat(series.fetched_at)
         age = (self._clock() - fetched_dt).total_seconds()
@@ -328,12 +336,7 @@ class CacheStore:
 
             def _point_at(max_date: datetime.date | None) -> Observation | None:
                 if max_date is None:
-                    row = conn.execute(
-                        "SELECT period, obs_date, value, status FROM observations "
-                        "WHERE series_id = ? AND value IS NOT NULL "
-                        "ORDER BY obs_date DESC, period DESC LIMIT 1",
-                        (series_id,),
-                    ).fetchone()
+                    row = conn.execute(_LATEST_SQL, (series_id,)).fetchone()
                 else:
                     row = conn.execute(
                         "SELECT period, obs_date, value, status FROM observations "
@@ -450,9 +453,12 @@ class CacheStore:
         self,
         provider: str,
         datasets: list[DatasetInfo],
-        seed_hits: list[SearchHit],
     ) -> str:
-        """Atomically replace a provider's synced dataset catalog and FTS5 index."""
+        """Atomically replace a provider's synced dataset catalog and FTS5 index.
+
+        Curated series are not stored: search reads them from the installed definitions, so an
+        upgraded package can never search outdated titles.
+        """
         synced_at = self._clock().isoformat()
         conn = self._connect()
         try:
@@ -491,8 +497,6 @@ class CacheStore:
             )
             conn.execute("DELETE FROM catalog_fts WHERE provider = ?", (provider,))
             fts_rows: list[tuple[str, str, str, str, str, str]] = [
-                ("series", h.provider, h.id, h.dataset, h.title, h.unit or "") for h in seed_hits
-            ] + [
                 (
                     "dataset",
                     ds.provider,
@@ -515,33 +519,6 @@ class CacheStore:
         finally:
             conn.close()
         return synced_at
-
-    def ensure_seed_indexed(self, provider: str, seed_hits: list[SearchHit]) -> None:
-        """Index a provider's read-only seed series into FTS5 if not yet present."""
-        conn = self._connect()
-        try:
-            row = conn.execute(
-                "SELECT COUNT(*) FROM catalog_fts WHERE provider = ? AND kind = 'series'",
-                (provider,),
-            ).fetchone()
-            if row and int(row[0]) == len(seed_hits):
-                return
-            conn.execute("BEGIN IMMEDIATE")
-            conn.execute(
-                "DELETE FROM catalog_fts WHERE provider = ? AND kind = 'series'",
-                (provider,),
-            )
-            conn.executemany(
-                "INSERT INTO catalog_fts (kind, provider, item_id, dataset, title, description) "
-                "VALUES (?, ?, ?, ?, ?, ?)",
-                [("series", h.provider, h.id, h.dataset, h.title, h.unit or "") for h in seed_hits],
-            )
-            conn.execute("COMMIT")
-        except Exception:
-            conn.execute("ROLLBACK")
-            raise
-        finally:
-            conn.close()
 
     def catalog_sync_info(self, provider: str) -> tuple[int, str | None, bool]:
         """Return `(dataset_count, synced_at, is_expired)` for a provider's catalog."""
@@ -661,49 +638,39 @@ class CacheStore:
         finally:
             conn.close()
 
-    def search_fts(
+    def search_datasets(
         self,
-        query: str,
+        match_expression: str,
         *,
         provider: str | None = None,
-        limit: int = 15,
-    ) -> list[SearchHit]:
-        """Sanitized FTS5 search across indexed series and datasets (never raises syntax error)."""
-        safe_q = sanitize_fts_query(query)
-        if not safe_q:
-            return []
+        limit: int = 200,
+    ) -> list[tuple[DatasetInfo, float]]:
+        """Return `(dataset, bm25)` candidates for a prepared FTS5 expression, best first."""
+        clauses = ["catalog_fts MATCH ?", "f.kind = 'dataset'"]
+        params: list[object] = [match_expression]
+        if provider is not None:
+            clauses.append("f.provider = ?")
+            params.append(provider)
         conn = self._connect()
         try:
-            if provider is not None:
-                rows = conn.execute(
-                    "SELECT kind, provider, item_id, dataset, title FROM catalog_fts "
-                    "WHERE provider = ? AND catalog_fts MATCH ? "
-                    "ORDER BY (CASE kind WHEN 'series' THEN 0 ELSE 1 END), bm25(catalog_fts) "
-                    "LIMIT ?",
-                    (provider, safe_q, limit),
-                ).fetchall()
-            else:
-                rows = conn.execute(
-                    "SELECT kind, provider, item_id, dataset, title FROM catalog_fts "
-                    "WHERE catalog_fts MATCH ? "
-                    "ORDER BY (CASE kind WHEN 'series' THEN 0 ELSE 1 END), bm25(catalog_fts) "
-                    "LIMIT ?",
-                    (safe_q, limit),
-                ).fetchall()
+            rows = conn.execute(
+                "SELECT f.provider, f.dataset, f.title, f.description, "
+                "bm25(catalog_fts) AS rank FROM catalog_fts f "
+                f"WHERE {' AND '.join(clauses)} ORDER BY rank LIMIT ?",
+                [*params, limit],
+            ).fetchall()
         finally:
             conn.close()
-
-        hits: list[SearchHit] = []
-        for r in rows:
-            kind_str = str(r["kind"])
-            kind: str = "series" if kind_str == "series" else "dataset"
-            hits.append(
-                SearchHit(
-                    kind=kind,  # type: ignore[arg-type]
+        return [
+            (
+                DatasetInfo(
                     provider=str(r["provider"]),
-                    id=str(r["item_id"]),
-                    title=str(r["title"]),
-                    dataset=str(r["dataset"]),
-                )
+                    dataset_id=str(r["dataset"]),
+                    agency_id="",
+                    name=str(r["title"]),
+                    description=str(r["description"]),
+                ),
+                float(r["rank"]),
             )
-        return hits
+            for r in rows
+        ]

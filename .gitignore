@@ -12,3 +12,4 @@ build/
 *.sqlite-wal
 .env
 .env.*
+junit-python.xml

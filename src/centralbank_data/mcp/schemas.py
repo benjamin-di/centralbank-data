@@ -1,4 +1,4 @@
-"""Open Pydantic output schemas (extra='allow') for the 5-tool MCP surface."""
+"""Open Pydantic output schemas (extra='allow') for the MCP tool surface."""
 
 from __future__ import annotations
 
@@ -21,6 +21,9 @@ class ProviderItem(OpenModel):
     breaker_open: bool = False
     breaker_retry_after_seconds: int | None = None
     canary_ok: bool | None = None
+    canary_age_days: int | None = None
+    canary_freshness: str | None = None
+    catalog_expired: bool | None = None
 
 
 class ProvidersOutput(OpenModel):
@@ -41,12 +44,16 @@ class SearchHitItem(OpenModel):
     latest_value: float | None = None
     fetched_at: str | None = None
     stale: bool | None = None
+    age_days: int | None = None
+    freshness: str | None = None
+    latest_error: str | None = None
 
 
 class SearchOutput(OpenModel):
     query: str
     count: int
     hits: list[SearchHitItem]
+    hint: str | None = None
 
 
 class DimensionCodeItem(OpenModel):
@@ -87,7 +94,12 @@ class SeriesResultItem(OpenModel):
     unit_multiplier: int | None = None
     source_url: str | None = None
     fetched_at: str | None = None
+    last_updated: str | None = None
     stale: bool | None = None
+    latest_period: str | None = None
+    latest_value: float | None = None
+    age_days: int | None = None
+    freshness: str | None = None
     returned: int = 0
     available: int = 0
     truncated: bool = False
@@ -120,6 +132,8 @@ class CompareEntryItem(OpenModel):
     latest_value: float | None = None
     fetched_at: str | None = None
     stale: bool | None = None
+    age_days: int | None = None
+    freshness: str | None = None
     error: dict[str, Any] | None = None
 
 

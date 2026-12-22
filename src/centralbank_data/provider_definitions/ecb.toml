@@ -9,6 +9,8 @@ base_url = "https://data-api.ecb.europa.eu/service"
 allowed_hosts = ["data-api.ecb.europa.eu"]
 min_interval_seconds = 0.05
 lazy_catalog = false
+# The data API often needs 10-45 s to first byte
+timeout_seconds = 40
 canary_series_id = "ecb:EXR:D.USD.EUR.SP00.A"
 source_url_template = "https://data.ecb.europa.eu/data/datasets/{dataset}/{dataset}.{key}"
 
@@ -200,6 +202,7 @@ max_age_days = 75
 dataset = "HICP"
 key = "M.U2.N.XEF000.4D0.ANR"
 title = "Euro Area HICP core inflation excluding energy and food (YoY)"
+keywords = "underlying"
 frequency = "M"
 unit = "PCCH"
 max_age_days = 75
@@ -758,3 +761,67 @@ title = "Netherlands Significant Institutions Return on equity RoE (ECB SUP quar
 frequency = "Q"
 unit = "PCT"
 max_age_days = 200
+
+[[seed_series]]
+dataset = "HICP"
+key = "M.ES.N.000000.4D0.ANR"
+title = "Spain HICP headline inflation (annual rate of change)"
+frequency = "M"
+unit = "PCCH"
+max_age_days = 75
+
+[[seed_series]]
+dataset = "HICP"
+key = "M.PT.N.000000.4D0.ANR"
+title = "Portugal HICP headline inflation (annual rate of change)"
+frequency = "M"
+unit = "PCCH"
+max_age_days = 75
+
+[[seed_series]]
+dataset = "HICP"
+key = "M.BE.N.000000.4D0.ANR"
+title = "Belgium HICP headline inflation (annual rate of change)"
+frequency = "M"
+unit = "PCCH"
+max_age_days = 75
+
+[[seed_series]]
+dataset = "HICP"
+key = "M.FI.N.000000.4D0.ANR"
+title = "Finland HICP headline inflation (annual rate of change)"
+frequency = "M"
+unit = "PCCH"
+max_age_days = 75
+
+[[seed_series]]
+dataset = "HICP"
+key = "M.SE.N.000000.4D0.ANR"
+title = "Sweden HICP headline inflation (annual rate of change)"
+frequency = "M"
+unit = "PCCH"
+max_age_days = 75
+
+[[seed_series]]
+dataset = "HICP"
+key = "M.DK.N.000000.4D0.ANR"
+title = "Denmark HICP headline inflation (annual rate of change)"
+frequency = "M"
+unit = "PCCH"
+max_age_days = 75
+
+[[seed_series]]
+dataset = "IRS"
+key = "M.BE.L.L40.CI.0000.EUR.N.Z"
+title = "Belgium 10-year long-term government bond yield (ECB IRS monthly)"
+frequency = "M"
+unit = "PCPA"
+max_age_days = 75
+
+[[seed_series]]
+dataset = "IRS"
+key = "M.FI.L.L40.CI.0000.EUR.N.Z"
+title = "Finland 10-year long-term government bond yield (ECB IRS monthly)"
+frequency = "M"
+unit = "PCPA"
+max_age_days = 75

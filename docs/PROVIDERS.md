@@ -1,8 +1,8 @@
 # Provider Capability Matrix
 
-Scope, phase, protocol, catalog size, and live-verified limits (as of **2026-11-30**).
+Scope, phase, protocol, catalog size, and live-verified limits (as of **2026-12-22**).
 
-## Active 10-Provider Roadmap
+## Active providers
 
 | Key | Institution | Phase | Scope | Protocol / Engine | Auth | Catalog Size / Discovery | Refresh Strategy | Verified Quirks / Limits |
 |---|---|---|---|---|---|---|---|---|
@@ -16,6 +16,18 @@ Scope, phase, protocol, catalog size, and live-verified limits (as of **2026-11-
 | `snb` | Swiss National Bank | 3 (`v0.3.0`) | Full warehouse | Custom Cube REST/CSV | None | Curated cubes + `/dimensions/en` JSON | Full-series replace (`?dimSel=`) | `snbgwdzid` holds `LZ` + `SARON`; `;` CSV + BOM + preamble; `devkum` mixes per-1 & per-100 FX |
 | `riksbank` | Sveriges Riksbank | 3 (`v0.3.0`) | Rates & FX | Custom REST JSON | Optional key | **117** SWEA series + separate `/swestr/v1/` | Full-series replace | Anonymous tier rate-limited; `SWESTR` is a separate API; 10Y bond is `SEGVB10YC` |
 | `nationalbanken` | Danmarks Nationalbank | 3 (`v0.3.0`) | Full warehouse | StatBank v1 REST | None | **107** `DN*` tables on `api.statbank.dk/v1/` | Full-series replace (`POST /v1/data`) | Must select every variable explicitly; `YYYYMmmDdd` dates; `tableinfo/DNRENTD` is `439 KiB` |
+| `bde` | Banco de España | 4 (`v0.4.0`) | Interest-rate tables | BIEST CSV (ISO-8859-15) | None | `catalogo_ti.csv` tables | Full-table replace with `If-Modified-Since` | Spanish month names; `_`/`...` missing tokens; `FUENTE` ends the table |
+| `bdp` | Banco de Portugal | 4 (`v0.4.0`) | BPstat domains | JSON-stat 2.0 | None | **63** domains with series | Full-series replace | 1-indexed pagination; dataset codes are scanned live |
+
+### Behaviour verified on 2026-12-22
+
+- **ECB** often needs 10-45 s to first byte. The provider timeout is 40 s, and a batched `+` request costs no more than a single one.
+- **BIS** repeats every series note on every row, so `WS_CBPOL/D.JP` decodes to 18.8 MB. Over the cap, the request is repeated with `detail=dataonly`.
+- **Keyless CSV** (BIS, Eurostat, Norges Bank, NBB): series keys are rebuilt from the leading dimension columns (`key_layout`).
+- **SNB** stopped updating `rendoblid` and `rendoblim` after July 2025. `rendeiduebd` (`D0=CHF,D1=10J`) replaces them; it holds daily values published monthly.
+- **Danmarks Nationalbank**: the key policy rate is the certificates of deposit rate (`OIBNAA`). Full daily history takes about 20 s; a timeout falls back to the most recent 500 observations.
+- **Bank of England**: the third character of an IADB code is its frequency (`IUD…` daily, `IUM…`/`LPM…` monthly).
+- **Eurostat**: Greece is `EL`; the current euro area is `EA21` in `une_rt_m` and `namq_10_gdp`. There is no UK data after Brexit.
 
 ## Parked / Out of Scope
 
@@ -23,5 +35,4 @@ Scope, phase, protocol, catalog size, and live-verified limits (as of **2026-11-
 |---|---|---|---|
 | `nbp`, `cnb`, `bdi`, `bof`, `oenb`, `mnb` | Poland, Czechia, Italy, Finland, Austria, Hungary | Narrow FX/SOAP/report APIs | ECB (`EXR`) + BIS (`WS_CBPOL`, `WS_XRU`, `WS_LONG_CPI`) |
 | `bdf` | Banque de France | 42,803/42,804 datasets have `has_records: false` anonymously | ECB + Eurostat (`FR`) |
-| `bportugal`, `bde` | Portugal, Spain | Eurozone NCBs; no downstream demand yet (`bde` has `catalogo_be.csv`) | ECB + Eurostat (`PT`, `ES`) |
 | `dnb` | De Nederlandsche Bank | Akamai `403` on web + undocumented APIM key on `api.dnb.nl` | ECB + Eurostat (`NL`) |

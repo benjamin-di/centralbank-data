@@ -1,0 +1,155 @@
+"""Search exam: everyday questions must surface the right series, not zero hits."""
+
+from __future__ import annotations
+
+import pytest
+
+from centralbank_data.models import DatasetInfo
+from centralbank_data.search import parse_query
+from centralbank_data.service import CentralBankService
+from tests.conftest import FakeTransport
+
+# Real dataset names, including the near-misses that used to win ("house" ~ "household").
+CATALOG = {
+    "estat": [
+        ("TPS00203", "Unemployment rate"),
+        ("UNE_RT_M", "Unemployment by sex and age – monthly data"),
+        ("NRG_PC_202", "Gas prices for household consumers - bi-annual data"),
+        ("NRG_PC_204", "Electricity prices for household consumers - bi-annual data"),
+        ("PRC_HPI_Q", "House price index (2015 = 100) - quarterly data"),
+        ("GOV_10DD_EDPT1", "Government deficit/surplus, debt and associated data"),
+        ("STS_INPR_M", "Production in industry - monthly data"),
+        ("EI_BSCO_M", "Consumers - monthly data"),
+    ],
+    "ecb": [
+        ("BLS", "Bank Lending Survey Statistics"),
+        ("CISS", "Composite Indicator of Systemic Stress"),
+        ("ILM", "Internal Liquidity Management"),
+        ("JDF_ICP_COICOP_INW", "HICP - Expenditure weights, breakdown by purpose of consumption"),
+        ("RPP", "Residential Property Price Index Statistics"),
+    ],
+    "bis": [
+        ("WS_SPP", "Selected residential property prices"),
+        ("WS_TC", "Credit to the non-financial sector"),
+        ("WS_DSR", "Debt service ratios"),
+        ("WS_EER", "Effective exchange rates"),
+    ],
+}
+
+ECB_YIELD = "ecb:IRS:M.{}.L.L40.CI.0000.EUR.N.Z"
+HICP = "ecb:HICP:M.{}.N.000000.4D0.ANR"
+JOBLESS = "estat:une_rt_m:M.SA.TOTAL.PC_ACT.T.{}"
+GDP = "estat:namq_10_gdp:Q.CLV_PCH_SM.SCA.B1GQ.{}"
+HOMES = "bis:WS_SPP:Q.{}.N.771"
+MORTGAGE = "ecb:MIR:M.{}.B.A2C.AM.R.A.2250.EUR.N"
+
+EXAM = [
+    ("UK bank rate", "boe:IADB:IUDBEDR"),
+    ("Bank of England base rate", "boe:IADB:IUDBEDR"),
+    ("What is the current UK interest rate?", "boe:IADB:IUDBEDR"),
+    ("ECB deposit rate", "ecb:FM:D.U2.EUR.4F.KR.DFR.LEV"),
+    ("ECB refi rate", "ecb:FM:D.U2.EUR.4F.KR.MRR_FR.LEV"),
+    ("Swiss policy rate", "snb:snbgwdzid:D0=LZ"),
+    ("Sweden policy rate", "riksbank:SWEA:SECBREPOEFF"),
+    ("Norges Bank key rate", "nb:IR:B.KPRA.SD.R"),
+    ("Danish central bank rate", "nationalbanken:DNRENTD:INSTRUMENT=OIBNAA,LAND=DK,OPGOER=E"),
+    ("Fed funds rate", "bis:WS_CBPOL:D.US"),
+    ("Bank of Japan policy rate", "bis:WS_CBPOL:D.JP"),
+    ("Poland interest rate", "bis:WS_CBPOL:D.PL"),
+    ("UK inflation CPI", "bis:WS_LONG_CPI:M.GB.771"),
+    ("US inflation", "bis:WS_LONG_CPI:M.US.771"),
+    ("Swiss inflation", "snb:plkopr:D0=VVP"),
+    ("eurozone inflation", HICP.format("U2")),
+    ("euro area core inflation", "ecb:HICP:M.U2.N.XEF000.4D0.ANR"),
+    ("German inflation rate", HICP.format("DE")),
+    ("Spanish CPI", HICP.format("ES")),
+    ("Norway inflation", "estat:prc_hicp_minr:M.RCH_A.TOTAL.NO"),
+    ("Germany unemployment rate", JOBLESS.format("DE")),
+    ("jobless rate in Spain", JOBLESS.format("ES")),
+    ("unemployment in Greece", JOBLESS.format("EL")),
+    ("euro area unemployment", JOBLESS.format("EA21")),
+    ("Italy GDP growth", GDP.format("IT")),
+    ("French economic growth", GDP.format("FR")),
+    ("euro area GDP", GDP.format("EA21")),
+    ("UK house prices", HOMES.format("GB")),
+    ("German property prices", HOMES.format("DE")),
+    ("Portugal home prices", HOMES.format("PT")),
+    ("UK mortgage rates", "boe:IADB:IUMBV34"),
+    ("mortgage rates", MORTGAGE.format("U2")),
+    ("Italian mortgage rate", MORTGAGE.format("IT")),
+    ("German 10 year yield", "bbk:BBSIS:D.I.ZAR.ZI.EUR.S1311.B.A604.R10XX.R.A.A._Z._Z.A"),
+    ("10y bund yield", "bbk:BBSIS:D.I.ZAR.ZI.EUR.S1311.B.A604.R10XX.R.A.A._Z._Z.A"),
+    ("UK 10y gilt", "boe:IADB:IUDMNPY"),
+    ("French government bond yield", ECB_YIELD.format("FR")),
+    ("Italy 10-year bond yield", ECB_YIELD.format("IT")),
+    ("Swiss 10 year government bond", "snb:rendeiduebd:D0=CHF,D1=10J"),
+    ("Spain 10Y bond", "bde:ti_1_3:D_G0B1F0ZP"),
+    ("EUR/USD", "ecb:EXR:D.USD.EUR.SP00.A"),
+    ("euro dollar exchange rate", "ecb:EXR:D.USD.EUR.SP00.A"),
+    ("EUR CHF fx rate", "ecb:EXR:D.CHF.EUR.SP00.A"),
+    ("pound dollar exchange rate", "boe:IADB:XUDLUSS"),
+    ("SONIA", "boe:IADB:IUDSOIA"),
+    ("€STR", "ecb:EST:B.EU000A2X2A25.WT"),
+    ("3-month Euribor", "ecb:FM:M.U2.EUR.RT.MM.EURIBOR3MD_.HSTA"),
+    ("euro area M3 money supply", "ecb:BSI:M.U2.Y.V.M30.X.1.U2.2300.Z01.E"),
+    ("German banks NPL ratio", "ecb:SUP:Q.DE.W0._Z.I7005._T.SII._Z._Z._Z.PCT.C"),
+    ("euro area bank return on equity", "ecb:SUP:Q.B01.W0._Z.I2003._T.SII._Z._Z._Z.PCT.C"),
+    ("bank lending survey", "ecb:BLS"),
+    ("government debt", "estat:GOV_10DD_EDPT1"),
+    ("industrial production", "estat:STS_INPR_M"),
+    ("systemic stress indicator", "ecb:CISS"),
+]
+
+
+@pytest.fixture(scope="module")
+def svc(tmp_path_factory: pytest.TempPathFactory) -> CentralBankService:
+    service = CentralBankService(
+        cache_dir=tmp_path_factory.mktemp("search"), transport=FakeTransport()
+    )
+    for provider, names in CATALOG.items():
+        service._cache.put_catalog(
+            provider,
+            [DatasetInfo(provider, ds_id, provider.upper(), name) for ds_id, name in names],
+        )
+    return service
+
+
+@pytest.mark.parametrize(("question", "expected"), EXAM, ids=[q for q, _ in EXAM])
+def test_everyday_question_finds_the_right_series(
+    svc: CentralBankService, question: str, expected: str
+) -> None:
+    top = [h.id for h in svc.search(question, limit=3)]
+    assert expected in top, f"{question!r} returned {top}"
+
+
+def test_a_named_country_never_returns_another_country(svc: CentralBankService) -> None:
+    hits = svc.search("Germany inflation", limit=50)
+    series = [h for h in hits if h.kind == "series"]
+    assert [h.id for h in series] == [HICP.format("DE")]
+
+
+def test_household_energy_is_not_a_house_price(svc: CentralBankService) -> None:
+    ids = [h.id for h in svc.search("house prices", limit=50)]
+    assert "estat:PRC_HPI_Q" in ids
+    assert not {"estat:NRG_PC_202", "estat:NRG_PC_204"} & set(ids)
+
+
+def test_nonsense_and_symbols_return_nothing(svc: CentralBankService) -> None:
+    for query in ("zebra crossing", "€", "?!", "e", "the"):
+        assert svc.search(query) == [], query
+
+
+def test_lower_case_words_are_not_country_codes() -> None:
+    assert not [g for g in parse_query("is it no longer at par") if g.kind == "country"]
+    assert [g.country for g in parse_query("IT inflation") if g.kind == "country"] == ["IT"]
+
+
+def test_ids_provider_names_and_uncurated_ids_resolve(svc: CentralBankService) -> None:
+    assert svc.search("boe:IADB:IUDSOIA")[0].id == "boe:IADB:IUDSOIA"
+    assert {h.provider for h in svc.search("snb", limit=50)} == {"snb"}
+    assert [h.id for h in svc.search("bis:WS_TC:Q.DE.P.A.M.770.A")] == ["bis:WS_TC"]
+
+
+def test_curated_hits_carry_unit_and_frequency(svc: CentralBankService) -> None:
+    hit = svc.search("UK bank rate", limit=1)[0]
+    assert (hit.unit, hit.frequency) == ("PCPA", "D")

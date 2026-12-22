@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import tomllib
 from pathlib import Path
 from typing import Any
 
@@ -11,9 +12,11 @@ import httpx
 import pytest
 from fastmcp import Client
 
+from centralbank_data.indicators import CANONICAL_INDICATORS
 from centralbank_data.mcp.server import build_http_app, create_mcp_server, parse_bearer_tokens
+from centralbank_data.providers.registry import load_provider_configs
 from centralbank_data.service import CentralBankService
-from tests.conftest import make_ecb_fake_transport
+from tests.conftest import fixture_clock, make_ecb_fake_transport
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 EXPECTED_TOOLS = [
@@ -63,6 +66,33 @@ def test_mcp_tool_surface_budget_annotations_and_docs_parity(tmp_path: Path) -> 
         assert name in design_text, f"Tool {name} missing from docs/DESIGN.md"
 
 
+def test_readme_counts_match_the_code() -> None:
+    """Regression: the README described v0.3.0 and 10 providers for five releases."""
+    configs = load_provider_configs()
+    readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+    assert f"**{len(configs)} providers:**" in readme
+    for cfg in configs.values():
+        assert cfg.name in readme, cfg.name
+    assert f"**{len(CANONICAL_INDICATORS)} cross-country indicators:**" in readme
+    for key in CANONICAL_INDICATORS:
+        assert f"`{key}`" in readme, key
+    assert f"{len(EXPECTED_TOOLS)} read-only tools" in readme
+    for tool in EXPECTED_TOOLS:
+        assert f"`{tool}`" in readme, tool
+    assert sum(len(c.seed_series) for c in configs.values()) >= 200
+    matrix = (REPO_ROOT / "docs" / "PROVIDERS.md").read_text(encoding="utf-8")
+    for key in configs:
+        assert f"| `{key}` |" in matrix, key
+
+
+def test_changelog_covers_the_current_version() -> None:
+    version = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"][
+        "version"
+    ]
+    changelog = (REPO_ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    assert f"[{version}]" in changelog
+
+
 @pytest.mark.surface("mcp:cb_list_providers")
 @pytest.mark.surface("mcp:cb_search_series")
 @pytest.mark.surface("mcp:cb_describe_dataset")
@@ -73,6 +103,7 @@ def test_mcp_all_five_tools_wire_roundtrip_and_per_id_errors(tmp_path: Path) -> 
         cache_dir=tmp_path,
         enabled_providers=["ecb"],
         transport=make_ecb_fake_transport(),
+        clock=fixture_clock,
     )
     mcp = create_mcp_server(service=svc)
 

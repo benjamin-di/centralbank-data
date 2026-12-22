@@ -21,6 +21,7 @@ data_format_params = { format = "SDMX-CSV" }
 headers = {}
 delimiter = ","
 has_key_col = false
+key_layout = "plain"
 missing_tokens = ["", ".", "..", ":", "NaN"]
 
 [column_map]
@@ -37,3 +38,33 @@ title = "Eurostat Euro Area HICP Headline Inflation (YoY)"
 frequency = "M"
 unit = "RCH_A"
 max_age_days = 75
+
+[[seed_series]]
+dataset = "prc_hicp_minr"
+key = "M.RCH_A.TOTAL.NO"
+title = "Norway HICP headline inflation (annual rate of change)"
+frequency = "M"
+unit = "RCH_A"
+max_age_days = 75
+
+# Unemployment, seasonally adjusted, % of labour force (Eurostat uses EL for Greece; EA21 is the current euro area)
+[[seed_family]]
+dataset = "une_rt_m"
+key = "M.SA.TOTAL.PC_ACT.T.{code}"
+title = "{country} unemployment rate (seasonally adjusted, % of labour force)"
+frequency = "M"
+unit = "PC_ACT"
+max_age_days = 110
+keywords = "jobless labour market"
+countries = { AT = "AT", BE = "BE", CH = "CH", CY = "CY", CZ = "CZ", DE = "DE", DK = "DK", EA = "EA21", ES = "ES", FI = "FI", FR = "FR", GR = "EL", HU = "HU", IE = "IE", IT = "IT", NL = "NL", NO = "NO", PL = "PL", PT = "PT", SE = "SE" }
+
+# Real GDP growth on the same quarter of the previous year
+[[seed_family]]
+dataset = "namq_10_gdp"
+key = "Q.CLV_PCH_SM.SCA.B1GQ.{code}"
+title = "{country} real GDP growth (YoY, seasonally and calendar adjusted)"
+frequency = "Q"
+unit = "CLV_PCH_SM"
+max_age_days = 200
+keywords = "gross domestic product economic growth output"
+countries = { AT = "AT", BE = "BE", CH = "CH", CY = "CY", CZ = "CZ", DE = "DE", DK = "DK", EA = "EA21", ES = "ES", FI = "FI", FR = "FR", GR = "EL", HU = "HU", IE = "IE", IT = "IT", NL = "NL", NO = "NO", PL = "PL", PT = "PT", SE = "SE" }

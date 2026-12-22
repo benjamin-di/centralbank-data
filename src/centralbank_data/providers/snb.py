@@ -17,6 +17,7 @@ from centralbank_data.models import (
     SearchHit,
     SeriesData,
     SeriesID,
+    infer_frequency,
     normalize_period,
     sanitize_text,
 )
@@ -122,6 +123,8 @@ def parse_snb_csv(
         obs_list.append(Observation(period=period, date=dt, value=val, status=None))
 
     obs_list.sort(key=lambda o: (o.date, o.period))
+    if obs_list:
+        frequency = infer_frequency(obs_list[-1].period) or frequency
     return SeriesData(
         series_id=f"snb:{cube_id}:{series_key}",
         provider="snb",
@@ -152,18 +155,7 @@ class SnbProvider:
         return self._config
 
     def seed_hits(self) -> list[SearchHit]:
-        return [
-            SearchHit(
-                kind="series",
-                provider=self._config.key,
-                id=s.series_id(self._config.key),
-                title=s.title,
-                dataset=s.dataset,
-                frequency=s.frequency,
-                unit=s.unit,
-            )
-            for s in self._config.seed_series
-        ]
+        return self._config.seed_hits()
 
     def list_dataflows(self) -> list[DatasetInfo]:
         cubes = sorted({s.dataset for s in self._config.seed_series})
@@ -272,9 +264,7 @@ class SnbProvider:
         freq = seed.frequency if seed else "D"
         title = seed.title if seed else f"{series_id.dataset} {series_id.key}"
         unit = seed.unit if seed else None
-        source_url = self._config.source_url_template.format(
-            dataset=series_id.dataset, key=series_id.key
-        )
+        source_url = self._config.source_url(dataset=series_id.dataset, key=series_id.key)
         fetched_at = datetime.datetime.now(datetime.UTC).isoformat()
         parsed = parse_snb_csv(
             resp.text(),

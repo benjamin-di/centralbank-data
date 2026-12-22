@@ -51,7 +51,6 @@ def test_cache_non_destructive_schema_upgrade_preserves_catalog(tmp_path: Path) 
     store1.put_catalog(
         "ecb",
         [DatasetInfo(provider="ecb", dataset_id="EXR", agency_id="ECB", name="Exchange Rates")],
-        [],
     )
     # Simulate an older v0.4.1 database that did not have dataset_schemas yet
     conn = sqlite3.connect(store1.db_path)
@@ -361,8 +360,8 @@ def test_cache_get_series_reads_inside_transaction(tmp_path: Path) -> None:
     begin_idx = next(i for i, s in enumerate(upper) if s == "BEGIN")
     commit_idx = next(i for i, s in enumerate(upper) if s == "COMMIT")
     selects = [i for i, s in enumerate(upper) if s.startswith("SELECT")]
-    assert len(selects) == 2
-    assert begin_idx < selects[0] < selects[1] < commit_idx
+    assert len(selects) == 3  # metadata, requested window, newest value
+    assert all(begin_idx < i < commit_idx for i in selects)
 
 
 def test_sql_slicing_and_point_lookup_use_index_without_temp_btree(tmp_path: Path) -> None:

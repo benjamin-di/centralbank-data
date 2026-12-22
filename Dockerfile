@@ -5,11 +5,13 @@ FROM python:3.12.14-slim-trixie@sha256:f77ac9e44ae96ef2c90b8053ea08c31f8be030f82
 COPY --from=uv /uv /usr/local/bin/uv
 
 WORKDIR /app
-COPY pyproject.toml README.md LICENSE ./
+COPY pyproject.toml uv.lock README.md LICENSE ./
 COPY src ./src
 
+# Install exactly what uv.lock pins, so rebuilding a tag cannot pull different dependencies
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv pip install --system --compile-bytecode ".[mcp]" \
+    UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never \
+    uv sync --locked --no-dev --no-editable --extra mcp --compile-bytecode \
     && rm -rf /app/src \
     && mkdir -p /state \
     && chown 1000:1000 /state
@@ -25,7 +27,7 @@ LABEL org.opencontainers.image.title="centralbank-data" \
       org.opencontainers.image.version="${VERSION}" \
       org.opencontainers.image.created="${BUILD_DATE}"
 
-ENV PYTHONUNBUFFERED=1
+ENV PYTHONUNBUFFERED=1 PATH=/app/.venv/bin:$PATH
 USER 1000:1000
 EXPOSE 8080
 ENTRYPOINT ["centralbank-data-mcp"]

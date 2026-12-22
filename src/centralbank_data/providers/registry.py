@@ -7,6 +7,7 @@ from collections.abc import Callable
 from importlib import resources
 from typing import Any
 
+from centralbank_data.countries import country_name
 from centralbank_data.errors import CentralBankError, ErrorCode
 from centralbank_data.providers.base import Provider, ProviderConfig, SeedSeriesDef
 from centralbank_data.providers.bde import BdeProvider
@@ -36,6 +37,25 @@ PROVIDER_FACTORIES: dict[str, ProviderFactory] = {
 }
 
 
+def _expand_families(raw: dict[str, Any]) -> list[SeedSeriesDef]:
+    """Expand `[[seed_family]]` tables: one series per country from a key and title template."""
+    out: list[SeedSeriesDef] = []
+    for fam in raw.get("seed_family", []):
+        for iso, code in fam["countries"].items():
+            out.append(
+                SeedSeriesDef(
+                    dataset=str(fam["dataset"]),
+                    key=str(fam["key"]).format(code=code),
+                    title=str(fam["title"]).format(country=country_name(str(iso))),
+                    frequency=str(fam["frequency"]),
+                    max_age_days=int(fam["max_age_days"]),
+                    unit=str(fam["unit"]),
+                    keywords=str(fam.get("keywords", "")),
+                )
+            )
+    return out
+
+
 def _parse_provider_toml(raw: dict[str, Any]) -> ProviderConfig:
     provider_sec = raw["provider"]
     sdmx_sec = raw.get("sdmx", {})
@@ -50,9 +70,10 @@ def _parse_provider_toml(raw: dict[str, Any]) -> ProviderConfig:
             frequency=str(s["frequency"]),
             max_age_days=int(s["max_age_days"]),
             unit=str(s["unit"]) if s.get("unit") is not None else None,
+            keywords=str(s.get("keywords", "")),
         )
         for s in raw.get("seed_series", [])
-    )
+    ) + tuple(_expand_families(raw))
     return ProviderConfig(
         key=str(provider_sec["key"]),
         name=str(provider_sec["name"]),
@@ -81,6 +102,14 @@ def _parse_provider_toml(raw: dict[str, Any]) -> ProviderConfig:
         ),
         unit_code_map=unit_code_map,
         seed_series=seeds,
+        timeout_seconds=(
+            float(provider_sec["timeout_seconds"])
+            if provider_sec.get("timeout_seconds") is not None
+            else None
+        ),
+        key_layout=str(sdmx_sec.get("key_layout", "")),
+        compact_params={str(k): str(v) for k, v in sdmx_sec.get("compact_params", {}).items()},
+        source_urls={str(k): str(v) for k, v in raw.get("source_urls", {}).items()},
     )
 
 
@@ -125,10 +154,13 @@ def build_providers(
         keys = sorted(configs.keys())
     out: dict[str, Provider] = {}
     set_interval = getattr(transport, "set_host_interval", None)
+    set_timeout = getattr(transport, "set_provider_timeout", None)
     for k in keys:
         cfg = configs[k]
         if cfg.min_interval_seconds is not None and callable(set_interval):
             for host in cfg.allowed_hosts:
                 set_interval(host, cfg.min_interval_seconds)
+        if cfg.timeout_seconds is not None and callable(set_timeout):
+            set_timeout(k, cfg.timeout_seconds)
         out[k] = PROVIDER_FACTORIES[k](cfg, transport)
     return out

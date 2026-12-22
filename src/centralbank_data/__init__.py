@@ -13,6 +13,7 @@ from centralbank_data.models import (
     SeriesID,
 )
 from centralbank_data.service import CentralBankService
+from centralbank_data.version import __version__
 
 __all__ = [
     "CentralBankError",
@@ -28,5 +29,5 @@ __all__ = [
     "SearchHit",
     "SeriesData",
     "SeriesID",
+    "__version__",
 ]
-__version__ = "0.8.1"

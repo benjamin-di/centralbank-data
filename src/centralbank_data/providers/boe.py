@@ -110,6 +110,12 @@ def parse_boe_iadb_csv(
     )
 
 
+def _frequency_from_code(code: str) -> str:
+    """IADB codes carry their frequency in the third character (IUD…=daily, LPM…=monthly)."""
+    letter = code[2:3].upper()
+    return letter if letter in {"D", "W", "M", "Q", "A"} else "D"
+
+
 class BoeProvider:
     """Bank of England Statistical Interactive Database (IADB) provider."""
 
@@ -123,18 +129,7 @@ class BoeProvider:
         return self._config
 
     def seed_hits(self) -> list[SearchHit]:
-        return [
-            SearchHit(
-                kind="series",
-                provider=self._config.key,
-                id=s.series_id(self._config.key),
-                title=s.title,
-                dataset=s.dataset,
-                frequency=s.frequency,
-                unit=s.unit,
-            )
-            for s in self._config.seed_series
-        ]
+        return self._config.seed_hits()
 
     def list_dataflows(self) -> list[DatasetInfo]:
         return [
@@ -236,10 +231,10 @@ class BoeProvider:
             )
 
         seed = self._seed_by_key.get(series_id.key.upper())
-        freq = seed.frequency if seed else "D"
+        freq = seed.frequency if seed else _frequency_from_code(series_id.key)
         fallback_title = seed.title if seed else series_id.key
         fallback_unit = seed.unit if seed else None
-        source_url = self._config.source_url_template.format(
+        source_url = self._config.source_url(
             dataset=series_id.dataset,
             key=series_id.key,
         )

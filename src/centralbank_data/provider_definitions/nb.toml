@@ -19,6 +19,7 @@ data_format_params = { format = "csv" }
 headers = {}
 delimiter = ";"
 has_key_col = false
+key_layout = "interleaved"
 missing_tokens = ["", ".", "..", "NaN"]
 
 [column_map]
@@ -34,6 +35,7 @@ freq = ["FREQ"]
 dataset = "IR"
 key = "B.KPRA.SD.R"
 title = "Norges Bank Key Policy Rate"
+keywords = "Norway"
 frequency = "B"
 unit = "PCPA"
 max_age_days = 10
@@ -42,6 +44,7 @@ max_age_days = 10
 dataset = "SHORT_RATES"
 key = "B.NOWA.ON.R"
 title = "Norwegian Overnight Weighted Average (NOWA)"
+keywords = "overnight rate"
 frequency = "B"
 unit = "PCPA"
 max_age_days = 10

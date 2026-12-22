@@ -8,13 +8,25 @@ protocol = "statbank-v1"
 base_url = "https://api.statbank.dk/v1"
 allowed_hosts = ["api.statbank.dk"]
 lazy_catalog = false
-canary_series_id = "nationalbanken:DNRENTD:INSTRUMENT=ODKNAA,LAND=DK,OPGOER=E"
+# Full daily history usually takes about 20 s to generate
+timeout_seconds = 30
+canary_series_id = "nationalbanken:DNRENTD:INSTRUMENT=OIBNAA,LAND=DK,OPGOER=E"
 source_url_template = "https://www.statbank.dk/{dataset}"
+
+[[seed_series]]
+dataset = "DNRENTD"
+key = "INSTRUMENT=OIBNAA,LAND=DK,OPGOER=E"
+title = "Danmarks Nationalbank Certificates of Deposit Rate (key policy rate, daily)"
+frequency = "D"
+unit = "PCPA"
+max_age_days = 14
+keywords = "Denmark"
 
 [[seed_series]]
 dataset = "DNRENTD"
 key = "INSTRUMENT=ODKNAA,LAND=DK,OPGOER=E"
 title = "Danmarks Nationalbank Official Discount Rate (daily)"
+keywords = "Denmark"
 frequency = "D"
 unit = "PCPA"
 max_age_days = 14

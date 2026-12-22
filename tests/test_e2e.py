@@ -306,7 +306,8 @@ def test_e2e_cli_real_subprocess_and_cross_process_cache(tmp_path: Path) -> None
         timeout=15,
     )
     assert p4.returncode == 0, p4.stderr
-    assert p4.stderr == ""
+    # The recorded fixture ends in November 2026, so the CLI must say the data is old
+    assert "newest value is" in p4.stderr
     lines = [line.strip() for line in p4.stdout.splitlines() if line.strip()]
     assert lines[0] == "series_id,period,date,value,status"
     assert len(lines) >= 2

@@ -6,6 +6,7 @@ import csv
 import datetime
 import io
 import json
+from dataclasses import replace
 from typing import Any
 
 from centralbank_data.errors import CentralBankError, ErrorCode
@@ -16,11 +17,12 @@ from centralbank_data.models import (
     SearchHit,
     SeriesData,
     SeriesID,
+    infer_frequency,
     normalize_period,
     sanitize_text,
 )
 from centralbank_data.providers.base import ProviderConfig
-from centralbank_data.transport import Transport
+from centralbank_data.transport import HttpResponse, Transport
 
 
 def _parse_statbank_key(key: str) -> list[tuple[str, str]]:
@@ -76,6 +78,8 @@ def parse_statbank_csv(
                 val = None
         obs_list.append(Observation(period=period, date=dt, value=val, status=None))
     obs_list.sort(key=lambda o: (o.date, o.period))
+    if obs_list:
+        frequency = infer_frequency(obs_list[-1].period) or frequency
     return SeriesData(
         series_id=f"nationalbanken:{table}:{series_key}",
         provider="nationalbanken",
@@ -92,6 +96,10 @@ def parse_statbank_csv(
     )
 
 
+_FULL_DAILY = "(-n+7500)"
+_RECENT_DAILY = "(-n+500)"
+
+
 class NationalbankenProvider:
     """Danmarks Nationalbank provider using Statistics Denmark StatBank API v1 (`DN*` tables)."""
 
@@ -105,18 +113,7 @@ class NationalbankenProvider:
         return self._config
 
     def seed_hits(self) -> list[SearchHit]:
-        return [
-            SearchHit(
-                kind="series",
-                provider=self._config.key,
-                id=s.series_id(self._config.key),
-                title=s.title,
-                dataset=s.dataset,
-                frequency=s.frequency,
-                unit=s.unit,
-            )
-            for s in self._config.seed_series
-        ]
+        return self._config.seed_hits()
 
     def list_dataflows(self) -> list[DatasetInfo]:
         url = f"{self._config.base_url.rstrip('/')}/tables"
@@ -212,25 +209,35 @@ class NationalbankenProvider:
         freq = seed.frequency if seed else ("D" if series_id.dataset.upper().endswith("D") else "M")
         pairs = _parse_statbank_key(series_id.key)
         variables: list[dict[str, object]] = [{"code": k, "values": [v]} for k, v in pairs]
+        # Tid=["*"] times out on daily tables; 7,500 observations reach back to about 1997. When
+        # even that is too slow, two recent years are far better than an error.
+        windows: tuple[str | None, ...] = (None,)
         if not any(k.lower() == "tid" for k, _ in pairs):
-            # StatBank daily tables (e.g. DNRENTD) span 10k+ rows and time out on Tid=["*"].
-            tid_values = ["(-n+500)"] if freq == "D" else ["*"]
-            variables.append({"code": "Tid", "values": tid_values})
+            windows = (_FULL_DAILY, _RECENT_DAILY) if freq == "D" else ("*",)
 
-        url = f"{self._config.base_url.rstrip('/')}/data"
-        body: dict[str, object] = {
-            "table": series_id.dataset,
-            "format": "CSV",
-            "lang": "en",
-            "valuePresentation": "Code",
-            "variables": variables,
-        }
-        resp = self._transport.post(
-            url,
-            provider=self._config.key,
-            allowed_hosts=self._config.allowed_hosts,
-            json_body=body,
-        )
+        def _query(window: str | None) -> HttpResponse:
+            time_filter = [] if window is None else [{"code": "Tid", "values": [window]}]
+            return self._transport.post(
+                f"{self._config.base_url.rstrip('/')}/data",
+                provider=self._config.key,
+                allowed_hosts=self._config.allowed_hosts,
+                json_body={
+                    "table": series_id.dataset,
+                    "format": "CSV",
+                    "lang": "en",
+                    "valuePresentation": "Code",
+                    "variables": [*variables, *time_filter],
+                },
+            )
+
+        shortened = False
+        try:
+            resp = _query(windows[0])
+        except CentralBankError as exc:
+            if exc.code != ErrorCode.PROVIDER_UNAVAILABLE or len(windows) == 1:
+                raise
+            resp = _query(windows[1])
+            shortened = True
         if resp.status_code == 400:
             raise CentralBankError(
                 ErrorCode.INVALID_ARGUMENT,
@@ -246,9 +253,7 @@ class NationalbankenProvider:
 
         title = seed.title if seed else f"Danmarks Nationalbank {series_id.dataset}"
         unit = seed.unit if seed else None
-        source_url = self._config.source_url_template.format(
-            dataset=series_id.dataset, key=series_id.key
-        )
+        source_url = self._config.source_url(dataset=series_id.dataset, key=series_id.key)
         fetched_at = datetime.datetime.now(datetime.UTC).isoformat()
         parsed = parse_statbank_csv(
             resp.text(),
@@ -260,6 +265,8 @@ class NationalbankenProvider:
             source_url=source_url,
             fetched_at=fetched_at,
         )
+        if shortened:
+            parsed = replace(parsed, attributes={"history": "most recent 500 observations only"})
         return parsed, resp.headers.get("last-modified"), resp.headers.get("etag")
 
     def select_series(

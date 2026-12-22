@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import contextvars
 import hashlib
+import random
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urljoin, urlparse
@@ -14,10 +17,34 @@ import httpx
 
 from centralbank_data.errors import CentralBankError, ErrorCode
 from centralbank_data.telemetry import current_metrics
+from centralbank_data.version import __version__
 
 MAX_RESPONSE_BYTES = 16 * 1024 * 1024  # 16 MiB decoded streaming cap
 MAX_REDIRECT_HOPS = 5
-DEFAULT_USER_AGENT = "centralbank-data/0.8.1 (+https://github.com/benjamin-di/centralbank-data)"
+DEFAULT_USER_AGENT = (
+    f"centralbank-data/{__version__} (+https://github.com/benjamin-di/centralbank-data)"
+)
+# Gateway hiccups worth one immediate retry; a plain 500 or a read timeout is not.
+_RETRYABLE_STATUS = frozenset({502, 503, 504})
+_MAX_ATTEMPTS = 2
+
+_quick_fail_timeout: contextvars.ContextVar[float | None] = contextvars.ContextVar(
+    "cbdata_quick_fail_timeout", default=None
+)
+
+
+@contextmanager
+def quick_fail(timeout_seconds: float) -> Iterator[None]:
+    """Cap the timeout and skip retries while the caller holds an acceptable cached copy."""
+    token = _quick_fail_timeout.set(timeout_seconds)
+    try:
+        yield
+    finally:
+        _quick_fail_timeout.reset(token)
+
+
+class _TransientError(CentralBankError):
+    """Failure that may succeed on an immediate retry; not yet counted by the breaker."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -65,8 +92,11 @@ class Transport:
         clock: Callable[[], float] | None = None,
         sleeper: Callable[[float], None] | None = None,
         client: httpx.Client | None = None,
+        patience: float = 1.0,
     ) -> None:
+        """Create the client; `patience` stretches every timeout for work nobody waits on."""
         self._timeout = timeout_seconds
+        self._patience = patience
         self._max_response_bytes = max_response_bytes
         self._min_interval = min_interval_seconds
         self._breaker_threshold = breaker_threshold
@@ -83,6 +113,32 @@ class Transport:
         self._last_request_at: dict[str, float] = {}
         self._host_intervals: dict[str, float] = {}
         self._breakers: dict[str, _BreakerState] = {}
+        self._provider_timeouts: dict[str, float] = {}
+
+    def set_provider_timeout(self, provider: str, timeout_seconds: float) -> None:
+        """Override the request timeout for a provider whose API is known to respond slowly."""
+        if not hasattr(self, "_provider_timeouts"):
+            return
+        self._provider_timeouts[provider] = max(1.0, timeout_seconds)
+
+    def _timeout_for(self, provider: str) -> float:
+        timeout = self._provider_timeouts.get(provider, self._timeout) * self._patience
+        cap = _quick_fail_timeout.get()
+        return timeout if cap is None else min(timeout, cap)
+
+    def _with_retry(self, provider: str, send: Callable[[], HttpResponse]) -> HttpResponse:
+        """Run one request, retrying a transient failure once before the breaker counts it."""
+        attempts = 1 if _quick_fail_timeout.get() is not None else _MAX_ATTEMPTS
+        for attempt in range(1, attempts + 1):
+            try:
+                return send()
+            except _TransientError as exc:
+                if attempt < attempts:
+                    self._sleep(random.uniform(0.3, 0.9))
+                    continue
+                self._record_failure(provider)
+                raise CentralBankError(exc.code, exc.message, retryable=True) from exc
+        raise AssertionError("unreachable")  # pragma: no cover
 
     def set_host_interval(self, host: str, min_interval_seconds: float) -> None:
         """Configure a per-host minimum pacing interval override."""
@@ -166,6 +222,30 @@ class Transport:
         allow_redirects: bool = True,
     ) -> HttpResponse:
         """Perform an allowlisted, paced, byte-capped HTTPS GET with per-hop redirect checks."""
+        return self._with_retry(
+            provider,
+            lambda: self._get_once(
+                url,
+                provider=provider,
+                allowed_hosts=allowed_hosts,
+                headers=headers,
+                params=params,
+                max_bytes=max_bytes,
+                allow_redirects=allow_redirects,
+            ),
+        )
+
+    def _get_once(
+        self,
+        url: str,
+        *,
+        provider: str,
+        allowed_hosts: frozenset[str],
+        headers: dict[str, str] | None,
+        params: dict[str, str] | None,
+        max_bytes: int | None,
+        allow_redirects: bool,
+    ) -> HttpResponse:
         is_open, retry_after = self.breaker_status(provider)
         if is_open:
             raise CentralBankError(
@@ -192,7 +272,7 @@ class Transport:
                     current_url,
                     headers=req_headers,
                     params=current_params,
-                    timeout=self._timeout,
+                    timeout=self._timeout_for(provider),
                 ) as resp:
                     status = resp.status_code
                     resp_headers = {k.lower(): v for k, v in resp.headers.items()}
@@ -228,6 +308,11 @@ class Transport:
                             retry_after_seconds=cooldown,
                         )
 
+                    if status in _RETRYABLE_STATUS:
+                        raise _TransientError(
+                            ErrorCode.PROVIDER_UNAVAILABLE,
+                            f"Provider {provider!r} returned HTTP {status}.",
+                        )
                     if status >= 500:
                         self._record_failure(provider)
                         raise CentralBankError(
@@ -258,7 +343,12 @@ class Transport:
                     )
             except CentralBankError:
                 raise
-            except (httpx.TimeoutException, httpx.NetworkError, httpx.HTTPError) as exc:
+            except httpx.NetworkError as exc:
+                raise _TransientError(
+                    ErrorCode.PROVIDER_UNAVAILABLE,
+                    f"Network error contacting provider {provider!r}: {type(exc).__name__}",
+                ) from exc
+            except httpx.HTTPError as exc:
                 self._record_failure(provider)
                 raise CentralBankError(
                     ErrorCode.PROVIDER_UNAVAILABLE,
@@ -426,7 +516,32 @@ class Transport:
         headers: dict[str, str] | None = None,
         max_bytes: int | None = None,
     ) -> HttpResponse:
-        """Perform an allowlisted, paced, byte-capped HTTPS POST (e.g. StatBank /v1/data)."""
+        """Perform an allowlisted, paced, byte-capped HTTPS POST (e.g. StatBank /v1/data).
+
+        Only used for read-only queries, so a transient failure is safe to repeat.
+        """
+        return self._with_retry(
+            provider,
+            lambda: self._post_once(
+                url,
+                provider=provider,
+                allowed_hosts=allowed_hosts,
+                json_body=json_body,
+                headers=headers,
+                max_bytes=max_bytes,
+            ),
+        )
+
+    def _post_once(
+        self,
+        url: str,
+        *,
+        provider: str,
+        allowed_hosts: frozenset[str],
+        json_body: dict[str, object],
+        headers: dict[str, str] | None,
+        max_bytes: int | None,
+    ) -> HttpResponse:
         is_open, retry_after = self.breaker_status(provider)
         if is_open:
             raise CentralBankError(
@@ -449,7 +564,7 @@ class Transport:
                 url,
                 headers=req_headers,
                 json=json_body,
-                timeout=self._timeout,
+                timeout=self._timeout_for(provider),
             ) as resp:
                 status = resp.status_code
                 resp_headers = {k.lower(): v for k, v in resp.headers.items()}
@@ -462,6 +577,11 @@ class Transport:
                         f"Provider {provider!r} returned HTTP 429.",
                         retryable=True,
                         retry_after_seconds=cooldown,
+                    )
+                if status in _RETRYABLE_STATUS:
+                    raise _TransientError(
+                        ErrorCode.PROVIDER_UNAVAILABLE,
+                        f"Provider {provider!r} returned HTTP {status}.",
                     )
                 if status >= 500:
                     self._record_failure(provider)
@@ -491,7 +611,12 @@ class Transport:
                 )
         except CentralBankError:
             raise
-        except (httpx.TimeoutException, httpx.NetworkError, httpx.HTTPError) as exc:
+        except httpx.NetworkError as exc:
+            raise _TransientError(
+                ErrorCode.PROVIDER_UNAVAILABLE,
+                f"Network error contacting provider {provider!r}: {type(exc).__name__}",
+            ) from exc
+        except httpx.HTTPError as exc:
             self._record_failure(provider)
             raise CentralBankError(
                 ErrorCode.PROVIDER_UNAVAILABLE,

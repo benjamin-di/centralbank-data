@@ -10,15 +10,16 @@ This document specifies the architecture, data model, public API, caching strate
 1. **Library-first, multi-interface**: serve Python analytics/data pipelines, CLI scripts, and AI agents (via MCP) from a single synchronous core with no duplicated provider logic.
 2. **Zero-bloat core (Python `>=3.11`)**: `pip install centralbank-data` requires **only `httpx` and `defusedxml`** — no MCP, `pandas`, `polars`, `pyarrow`, or `lxml` in the core package. `[mcp]` is an optional extra; `SeriesData.to_pandas()` imports `pandas` lazily with zero runtime dependency.
 3. **Unified schema across heterogeneous central banks**: normalize SDMX 2.1/3.0 dialects, Bank of England IADB CSV, and non-Eurozone REST/Cube/StatBank warehouses into one exact-key `SeriesID`, one `Observation` model, and one SQLite FTS5 catalog.
-4. **First-class metadata discovery**: maintain a local SQLite FTS5 catalog of dataflows, datasets, dimensions, and a compact ~30-series staleness-tested seed so humans and LLMs can discover exact series without parsing megabytes of SDMX XML.
+4. **First-class metadata discovery**: maintain a local SQLite FTS5 catalog of dataflows, datasets, dimensions, and a curated set of 200+ staleness-tested headline series so humans and LLMs can discover exact series without parsing megabytes of SDMX XML.
 5. **Polite by construction**: one network boundary (`transport.py`) with TOML-pinned host allowlists, per-hop redirect validation, `16 MiB` (`16,777,216` bytes) decoded outbound streaming byte cap, in-process pacing, and a minimal in-memory circuit breaker (deviation from persisted quota/breaker recorded in [docs/PERMISSIONS.md](PERMISSIONS.md)).
 6. **Public open-source quality**: Apache-2.0 licensed (chosen for explicit patent grant and alignment with the BIS/SDMX ecosystem), offline-testable with recorded/synthetic fixtures, deterministic CI gates, and no proprietary dependencies.
 
 ### Non-Goals
 - Real-time tick/intraday market data or paid vendor feeds (Bloomberg, Refinitiv, Haver).
 - Standalone "Optional HTTP API" (redundant with Python SDK + CLI + MCP Streamable HTTP).
-- Narrow FX-only/SOAP adapters (`nbp`, `cnb`, `bdi`, `bof`, `oenb`, `mnb`) or redundant/WAF-blocked Eurozone NCBs (`bdf`, `bportugal`, `bde`, `dnb`) — headline FX and policy rates for those countries are already covered via ECB and BIS.
+- Narrow FX-only/SOAP adapters (`nbp`, `cnb`, `bdi`, `bof`, `oenb`, `mnb`) or redundant/WAF-blocked Eurozone NCBs (`bdf`, `dnb`) — headline FX and policy rates for those countries are already covered via ECB and BIS.
 - Forecasting, econometric modeling, or investment advice.
+- Historical vintages: a revision replaces the earlier value. Add a revision store only for a concrete point-in-time use.
 
 ---
 
@@ -160,8 +161,10 @@ Every key below was verified live on **2026-11-30**:
 - **Constructor**: `CentralBankService(cache_dir: Path | None = None, enabled_providers: Sequence[str] | None = None)`
   - `cache_dir` defaults to `$CBDATA_CACHE_DIR` or XDG cache (`~/.cache/centralbank-data`).
 - **Search results**: `SearchHit(kind: Literal["series", "dataset"], provider: str, id: str, title: str, ...)` distinguishes curated exact series from catalog dataflows.
-- **Catalog TTL**: non-lazy synced catalogs (e.g. ECB 215 dataflows) refresh after `7 days` or on explicit `sync_catalog(provider)`.
+- **Catalog TTL**: `7 days`. The HTTP server's background refresher re-syncs every expired catalog; SDK and CLI users call `sync_catalog(provider)`.
 - **Stale-on-failure**: when an upstream provider fails (`provider_unavailable` / `rate_limited`) and an expired cached copy exists for `series_id`, `get_series()` returns the cached `SeriesData` with `stale=True` (unless `refresh=True` was explicitly requested).
+- **Batch requests**: `get_many(series_ids)` returns a `SeriesData` or `CentralBankError` per ID. Keys of one dataset that differ in one dimension share a `+` request. If that request times out, members fall back to cached copies at once and are not requested one by one, because repeating a failing call opens the breaker for every country.
+- **Freshness**: every series carries `latest_period`, `latest_value`, `age_days`, and `freshness`, computed from the newest non-missing observation of the whole series. `current` is within the curated `max_age_days` (or the frequency default), `overdue` up to four times that (at least 180 days), then `inactive`. Comparisons withhold an `as_of_value` older than the inactive limit. `stale` is unrelated: it reports an unrefreshable cached copy.
 - **Single exception class**: `CentralBankError(code: ErrorCode, message: str, *, retryable: bool = False, retry_after_seconds: int | None = None)`
 - **Closed `ErrorCode` enum**:
   - `invalid_argument` — bad `SeriesID`, wildcard passed to `get_series`, missing `start`/`last_n` on `select()`, invalid date/dimension count (maps ECB `400` HTML error pages).
@@ -184,20 +187,20 @@ Each SDMX provider declares its exact wire profile in `provider_definitions/<key
 - `delimiter` (`,` or `;`), `has_key_col`, and ordered candidate `column_map` lists (e.g., `unit = ["UNIT", "UNIT_MEASURE"]`, `title = ["TITLE", "TITLE_COMPL"]`, `status = ["OBS_STATUS", "OBS_FLAG"]`, `unit_mult = ["UNIT_MULT"]`)
 - `missing_tokens` (e.g., `["", "."]` on BBK)
 - `lazy_catalog` (`true` for Eurostat's `7.08 MiB` / 8,167-dataflow catalog; `false` for ECB's `147 KiB` / 215 dataflows)
-- `seed_series`: ~30 curated entries, each with a curated `title` (e.g., ECB's raw `TITLE` for daily DFR says `"date of changes (raw data)"`) and explicit `max_age_days` (`D/B: 10`, `W: 21`, `M: 75`, `Q: 200`, `BIS: 14`).
+- `seed_series` (and `seed_family`, one entry per country from a key template): curated entries, each with a curated `title` (e.g., ECB's raw `TITLE` for daily DFR says `"date of changes (raw data)"`) and explicit `max_age_days` (`D/B: 10`, `W: 21`, `M: 75`, `Q: 200`, `BIS: 14`).
 
 ### 5.2 SQLite WAL Full-Replace Cache & Sanitized FTS5
 - **Connection invariants**: `PRAGMA journal_mode=WAL`, `PRAGMA busy_timeout=5000`, short `BEGIN IMMEDIATE` write transactions.
-- **Schema versioning**: `PRAGMA user_version` checked on open; any mismatch drops and rebuilds the disposable cache database cleanly (bundled seed lives read-only in package TOML, never mutated).
+- **Schema versioning**: `PRAGMA user_version` checked on open; any mismatch drops and rebuilds the disposable cache database cleanly. The file itself is deleted only when SQLite reports it corrupt or not a database, never because it is locked (bundled seed lives read-only in package TOML, never mutated).
 - **Full-series atomic replace**: On cache miss or TTL expiry (`D/B: 6h`, `W: 24h`, `M/Q/H/A: 72h`), fetch full `format=csvdata` (sending `If-Modified-Since` when `last_updated` is cached; `304 Not Modified` bumps `fetched_at` without rewriting rows) and atomically replace all rows for `series_id` inside one transaction. Slice `start`/`end`/`last_n` locally from the complete cached series.
-- **Sanitized FTS5 search**: Raw FTS5 `MATCH` crashes on `/`, `-`, `:`, and boolean keywords (`EUR/USD`, `10-year yield`, `ecb:FM:...`, `NOT rate`). Search first checks exact/prefix `series_id` matches, then tokenizes and double-quotes every search term before querying FTS5.
+- **Search**: `search.py` turns a query into groups of interchangeable phrases (concepts, countries, words). Curated series are scored in memory from the installed definitions; dataset names come from FTS5 with every token quoted. Hits rank by the share of the query they cover, a title naming a different country is excluded, and the subject must match, not only the country. `tests/test_search_quality.py` is the acceptance exam.
 
 ---
 
 ## 6. CLI & MCP Surface Contracts
 
 ### 6.1 CLI (`cbdata`)
-Subcommands: `providers`, `search`, `describe`, `fetch`, `sync-catalog`.
+Subcommands: `providers`, `search`, `describe`, `fetch`, `compare`, `sync-catalog`, `banks`.
 - **Exit codes**: `0` success, `2` invalid arguments/usage, `1` provider/network/cache error.
 - **Streams**: structured data (`--format json|csv|table`) written strictly to `stdout`; diagnostics/warnings written to `stderr`.
 
@@ -212,14 +215,14 @@ All tools are **R0 read-only** (`readOnlyHint=True`, `destructiveHint=False`, `i
    - Default `last_n = 50` applies **only when neither `start` nor `end` is given** (so 10 × 50 = 500 fits cleanly without forced truncation).
    - Hard caps: **`500` total rows in `concise`**, **`2000` in `detailed`**, split **evenly across requested IDs**, taking the **most recent** observations first.
    - Each series reports `returned`, `available`, and `truncated`, plus a narrowing hint when cut.
-   - `concise` emits `{period, value}` per observation; `detailed` adds `status`, `unit`, `unit_multiplier`, and `attributes`.
+   - Every series reports `unit`, `unit_multiplier`, `latest_*`, `age_days`, and `freshness`; `detailed` adds per-observation `status` and series `attributes`.
    - Per-ID failures sit in that series' `error` field; the overall tool call returns `isError: true` only when arguments are invalid or **all** requested IDs fail.
 5. `cb_status` — provider health, cache freshness, in-memory breaker state (`check=False` default).
 
 *(Phase 2 adds a 6th tool: `cb_compare_indicators` with step/forward-fill alignment, explicit unit/direction metadata, shared deadline, and per-provider partial-failure status, plus 3 Tier 1 bank-level supervisory tools: `cb_search_banks`, `cb_list_bank_metrics`, and `cb_get_bank_facts`, with `cb_status` reporting supervisory manifest-vs-synced state.)*
 
 **MCP Rules:**
-- Errors return `isError: true` with a closed JSON envelope (`code`, `retryable`, `retry_after_seconds`, `action`, `next_step`), `mask_error_details=True`, and **no `structuredContent`**.
+- Errors return `isError: true` with a closed JSON envelope (`code`, `retryable`, `retry_after_seconds`, `action`, `next_step`), `mask_error_details=True`, and **no `structuredContent`**. `invalid_argument`, `not_found`, and `response_too_large` also carry a bounded `message`, because this package writes it from the caller's own arguments; other codes never expose theirs.
 - Open Pydantic output schemas (`extra="allow"`) paired with a concise text block; zero root-level JSON Schema combinators (`oneOf`/`anyOf`/`allOf`/`not`/`if`).
 - JSONL structured logging to `stderr` (tool, outcome code, duration, hashed caller if present; never arguments, bodies, or keys).
 
@@ -238,7 +241,8 @@ All tools are **R0 read-only** (`readOnlyHint=True`, `destructiveHint=False`, `i
   - FTS5 sanitizer fuzz test proving arbitrary Unicode/punctuation never raises `sqlite3.OperationalError`.
   - ≥2 fail-first `Mutant:` proofs recorded in commit messages.
 - **MCP wire & docs-match-surface tests**: Golden `tools/list` snapshot + `< 12 KiB` budget; docs-match-surface test; stdio & HTTP wire tests (Host/Origin refusal, `1 MiB` inbound body cap, 32+ char bearer, per-ID errors, truncation math) + MCP Inspector `--cli` smoke check.
-- **Recorded live & eval evidence**: `pytest -m live` staleness canary (per-series `max_age_days`) and 10-task fixture eval suite recorded on the milestone issue, not gating CI.
+- **Daily live check**: `.github/workflows/live.yml` runs `pytest -m live`, which fails when any curated series is empty, renamed, or no longer `current`. It does not gate CI.
+- **Unit evidence**: `tests/fixtures/eba_items.csv` lists every EBA item with its official label and largest observed magnitude; the unit map must agree with it.
 
 ---
 

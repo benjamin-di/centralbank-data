@@ -18,23 +18,36 @@ from centralbank_data.cache import ttl_for_frequency
 from centralbank_data.errors import CentralBankError
 from centralbank_data.indicators import CANONICAL_INDICATORS
 from centralbank_data.service import CentralBankService
+from centralbank_data.transport import Transport
 
 # Providers verified to honor conditional HTTP 304 (If-Modified-Since / If-None-Match)
 CONDITIONAL_304_PROVIDERS: frozenset[str] = frozenset({"ecb", "bis", "snb", "bde"})
 DEFAULT_304_INTERVAL_SECONDS = 20 * 60.0  # 20 min fast 304 check
 DEFAULT_NON_304_TTL_FRACTION = 0.8
 DEFAULT_POLL_TICK_SECONDS = 30.0
+# Monthly and quarterly series change on a few known days; checking each one every 20 minutes
+# would only load the publisher.
+SLOW_SERIES_INTERVAL_SECONDS = 6 * 3600.0
+RETRY_INTERVAL_SECONDS = 10 * 60.0
+CATALOG_CHECK_INTERVAL_SECONDS = 3600.0
+_PATIENCE = 2.5
+_FAST_FREQUENCIES = frozenset({"D", "B", "W"})
 
 
 def default_canonical_series() -> list[tuple[str, str, str]]:
-    """Return `(series_id, provider, frequency)` for default canonical indicator members."""
+    """Return `(series_id, provider, frequency)` for every indicator member.
+
+    Extended countries are included: a member nobody keeps warm has no cached copy to fall back
+    on when its provider is slow. Default members come first.
+    """
     seen: set[str] = set()
     out: list[tuple[str, str, str]] = []
-    for ind in CANONICAL_INDICATORS.values():
-        for m in ind.members:
-            if m.default_member and m.series_id not in seen:
-                seen.add(m.series_id)
-                out.append((m.series_id, m.provider, m.frequency))
+    for want_default in (True, False):
+        for ind in CANONICAL_INDICATORS.values():
+            for m in ind.members:
+                if m.default_member is want_default and m.series_id not in seen:
+                    seen.add(m.series_id)
+                    out.append((m.series_id, m.provider, m.frequency))
     return out
 
 
@@ -59,9 +72,12 @@ class BackgroundRevalidator:
         self._poll_tick = max(0.05, poll_tick_seconds)
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
-        self._last_checked: dict[str, float] = {}
+        self._next_due: dict[str, float] = {}
+        self._next_catalog_check = 0.0
 
     def interval_for(self, provider: str, frequency: str) -> float:
+        if frequency.upper() not in _FAST_FREQUENCIES:
+            return max(SLOW_SERIES_INTERVAL_SECONDS, self._cond_interval)
         if provider in CONDITIONAL_304_PROVIDERS:
             return self._cond_interval
         return ttl_for_frequency(frequency) * self._non_304_fraction
@@ -84,63 +100,59 @@ class BackgroundRevalidator:
             self._thread = None
 
     def _run(self) -> None:
-        # Dedicated service + Transport so background errors never trip foreground breakers
-        svc = CentralBankService(cache_dir=self._cache_dir)
+        # Dedicated service + Transport so background errors never trip foreground breakers.
+        # Nobody waits on these requests, so slow publishers get longer to answer.
+        transport = Transport(patience=_PATIENCE)
+        svc = CentralBankService(cache_dir=self._cache_dir, transport=transport)
         try:
             # Short initial grace period so startup health checks stay completely uncontended
             if self._stop.wait(timeout=min(5.0, self._poll_tick)):
                 return
             while not self._stop.is_set():
-                now = time.monotonic()
                 for sid, provider, freq in self._targets:
                     if self._stop.is_set():
                         break
-                    due_after = self.interval_for(provider, freq)
-                    last = self._last_checked.get(sid)
-                    if last is not None and (now - last) < due_after:
+                    if time.monotonic() < self._next_due.get(sid, 0.0):
                         continue
-                    self._last_checked[sid] = now
-                    t0 = time.monotonic()
-                    try:
-                        outcome = svc.revalidate_series(sid)
-                        elapsed = round((time.monotonic() - t0) * 1000.0, 2)
-                        sys.stderr.write(
-                            json.dumps(
-                                {
-                                    "revalidator": sid,
-                                    "outcome": outcome,
-                                    "duration_ms": elapsed,
-                                },
-                                separators=(",", ":"),
-                            )
-                            + "\n"
-                        )
-                    except CentralBankError as exc:
-                        elapsed = round((time.monotonic() - t0) * 1000.0, 2)
-                        sys.stderr.write(
-                            json.dumps(
-                                {
-                                    "revalidator": sid,
-                                    "outcome": exc.code.value,
-                                    "duration_ms": elapsed,
-                                },
-                                separators=(",", ":"),
-                            )
-                            + "\n"
-                        )
-                    except (OSError, ValueError) as exc:
-                        elapsed = round((time.monotonic() - t0) * 1000.0, 2)
-                        sys.stderr.write(
-                            json.dumps(
-                                {
-                                    "revalidator": sid,
-                                    "outcome": type(exc).__name__,
-                                    "duration_ms": elapsed,
-                                },
-                                separators=(",", ":"),
-                            )
-                            + "\n"
-                        )
+                    ok = self._check_series(svc, sid)
+                    interval = self.interval_for(provider, freq)
+                    self._next_due[sid] = time.monotonic() + (
+                        interval if ok else min(interval, RETRY_INTERVAL_SECONDS)
+                    )
+                if not self._stop.is_set() and time.monotonic() >= self._next_catalog_check:
+                    self._refresh_catalogs(svc)
+                    self._next_catalog_check = time.monotonic() + CATALOG_CHECK_INTERVAL_SECONDS
                 self._stop.wait(timeout=self._poll_tick)
         finally:
             svc.close()
+            transport.close()
+
+    def _check_series(self, svc: CentralBankService, sid: str) -> bool:
+        t0 = time.monotonic()
+        ok = False
+        try:
+            outcome = svc.revalidate_series(sid)
+            ok = True
+        except CentralBankError as exc:
+            outcome = exc.code.value
+        except Exception as exc:  # noqa: BLE001 - one bad series must not end the refresher
+            outcome = type(exc).__name__
+        _log({"revalidator": sid, "outcome": outcome, "duration_ms": _elapsed_ms(t0)})
+        return ok
+
+    def _refresh_catalogs(self, svc: CentralBankService) -> None:
+        t0 = time.monotonic()
+        try:
+            outcomes = svc.refresh_expired_catalogs()
+        except Exception as exc:  # noqa: BLE001 - see _check_series
+            outcomes = {"error": type(exc).__name__}
+        if outcomes:
+            _log({"catalog_refresh": outcomes, "duration_ms": _elapsed_ms(t0)})
+
+
+def _elapsed_ms(started: float) -> float:
+    return round((time.monotonic() - started) * 1000.0, 2)
+
+
+def _log(record: dict[str, object]) -> None:
+    sys.stderr.write(json.dumps(record, separators=(",", ":")) + "\n")

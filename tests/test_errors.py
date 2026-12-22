@@ -22,5 +22,16 @@ def test_every_error_code_is_self_describing() -> None:
         assert isinstance(err["retryable"], bool)
         assert err["action"] in valid_actions
         assert isinstance(err["next_step"], str) and len(err["next_step"]) >= 15
-        # Never leak raw exception message or stack traces into the public envelope
-        assert "synthetic failure" not in str(err)
+        # Codes that may wrap upstream or local details never expose their message
+        explains_input = code in {
+            ErrorCode.INVALID_ARGUMENT,
+            ErrorCode.NOT_FOUND,
+            ErrorCode.RESPONSE_TOO_LARGE,
+        }
+        assert ("synthetic failure" in str(err)) is explains_input
+
+
+def test_public_message_is_bounded_and_printable() -> None:
+    exc = CentralBankError(ErrorCode.NOT_FOUND, "bad\x1b[31m\nvalue " + "x" * 5000)
+    message = exc.to_envelope()["error"]["message"]
+    assert len(message) <= 400 and message.isprintable()

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime
 import os
 from typing import Any
 
@@ -54,6 +55,11 @@ class _SkipLedgerPlugin:
 
 def pytest_configure(config: pytest.Config) -> None:
     config.pluginmanager.register(_SkipLedgerPlugin(config), "skip_ledger")
+
+
+def fixture_clock() -> datetime.datetime:
+    """The moment the recorded fixtures were current, so they never age into 'overdue'."""
+    return datetime.datetime(2026, 11, 30, 12, 0, tzinfo=datetime.UTC)
 
 
 # --- Recorded-shape ECB XML & CSV Fixtures ---

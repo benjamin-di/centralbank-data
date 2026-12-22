@@ -5,17 +5,25 @@ from __future__ import annotations
 import datetime
 from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import nullcontext
 from dataclasses import replace
 from pathlib import Path
 
 from centralbank_data.cache import CacheStore
 from centralbank_data.errors import CentralBankError, ErrorCode
-from centralbank_data.indicators import CANONICAL_INDICATORS, IndicatorMember, align_as_of
+from centralbank_data.freshness import classify_freshness, default_max_age_days
+from centralbank_data.indicators import (
+    CANONICAL_INDICATORS,
+    IndicatorMember,
+    align_as_of,
+    within_carry_limit,
+)
 from centralbank_data.models import (
     DatasetInfo,
     DimensionInfo,
     IndicatorComparison,
     IndicatorComparisonEntry,
+    Observation,
     ProviderStatus,
     SearchHit,
     SeriesData,
@@ -24,13 +32,23 @@ from centralbank_data.models import (
 )
 from centralbank_data.providers.base import Provider
 from centralbank_data.providers.registry import build_providers
+from centralbank_data.search import countries_in, fts_expression, parse_query, score, tokenize
 from centralbank_data.supervisory.service import SupervisoryService
 from centralbank_data.telemetry import current_metrics, map_with_context
-from centralbank_data.transport import Transport
+from centralbank_data.transport import Transport, quick_fail
 
 _MAX_CONCURRENT_WORKERS = 6
+# Wait no longer than this for an upstream while an expired cached copy can answer instead.
+_STALE_FALLBACK_TIMEOUT_SECONDS = 12.0
+_TRANSIENT_CODES = frozenset({ErrorCode.PROVIDER_UNAVAILABLE, ErrorCode.RATE_LIMITED})
+_MIN_SEARCH_SCORE = 0.5
+_CATALOG_CANDIDATES = 200
 _UNBOUNDED_SCHEMA_LIMIT = 100_000
 _LIVE_PAGINATED_PROVIDERS = frozenset({"bdp"})
+_MULTI_COUNTRY_PROVIDERS = frozenset({"bis", "ecb", "estat"})
+_HEADLINE_SERIES = frozenset(
+    m.series_id for d in CANONICAL_INDICATORS.values() for m in d.members if m.default_member
+)
 
 
 def _filter_and_paginate_dimensions(
@@ -104,6 +122,20 @@ def _group_single_dim_unions(keys: Sequence[str]) -> list[tuple[str, list[str]]]
     return groups
 
 
+def _dataset_hit(ds: DatasetInfo) -> SearchHit:
+    return SearchHit(
+        kind="dataset",
+        provider=ds.provider,
+        id=f"{ds.provider}:{ds.dataset_id}",
+        title=ds.name,
+        dataset=ds.dataset_id,
+    )
+
+
+# (latest, value at as_of, value at compare_to, fetched_at, stale)
+_Points = tuple[Observation | None, Observation | None, Observation | None, str, bool]
+
+
 def _slice_series(
     series: SeriesData,
     *,
@@ -142,8 +174,12 @@ class CentralBankService:
             self._transport,
             enabled=list(enabled_providers) if enabled_providers is not None else None,
         )
+        self._max_age_days: dict[str, int] = {}
+        self._curated: list[tuple[SearchHit, tuple[str, ...]]] = []
         for key, prov in self._providers.items():
-            self._cache.ensure_seed_indexed(key, prov.seed_hits())
+            for seed, hit in zip(prov.config.seed_series, prov.seed_hits(), strict=True):
+                self._max_age_days[seed.series_id(key)] = seed.max_age_days
+                self._curated.append((hit, tokenize(f"{hit.title} {seed.keywords}")))
 
     @property
     def supervisory(self) -> SupervisoryService:
@@ -175,7 +211,7 @@ class CentralBankService:
         """List enabled central bank providers with catalog and breaker status."""
         out: list[ProviderStatus] = []
         for key, prov in self._providers.items():
-            ds_count, synced_at, _ = self._cache.catalog_sync_info(key)
+            ds_count, synced_at, expired = self._cache.catalog_sync_info(key)
             b_open, b_ra = self._transport.breaker_status(key)
             out.append(
                 ProviderStatus(
@@ -187,6 +223,7 @@ class CentralBankService:
                     catalog_synced_at=synced_at,
                     breaker_open=b_open,
                     breaker_retry_after_seconds=b_ra,
+                    catalog_expired=synced_at is not None and expired,
                 )
             )
         return out
@@ -195,8 +232,25 @@ class CentralBankService:
         """Fetch and index a provider's full dataset catalog into local SQLite FTS5."""
         prov = self._get_provider(provider)
         datasets = prov.list_dataflows()
-        synced_at = self._cache.put_catalog(prov.config.key, datasets, prov.seed_hits())
+        synced_at = self._cache.put_catalog(prov.config.key, datasets)
         return len(datasets), synced_at
+
+    def refresh_expired_catalogs(self) -> dict[str, str]:
+        """Re-sync every catalog that was synced before and has passed its TTL.
+
+        Returns `{provider: outcome}`. A failure leaves the previous catalog in place.
+        """
+        outcomes: dict[str, str] = {}
+        for key in self._providers:
+            _, synced_at, expired = self._cache.catalog_sync_info(key)
+            if synced_at is None or not expired:
+                continue
+            try:
+                count, _ = self.sync_catalog(key)
+                outcomes[key] = f"{count} datasets"
+            except CentralBankError as exc:
+                outcomes[key] = exc.code.value
+        return outcomes
 
     def search(
         self,
@@ -205,35 +259,78 @@ class CentralBankService:
         provider: str | None = None,
         limit: int = 15,
     ) -> list[SearchHit]:
-        """Search curated series and synced datasets using exact-ID bypass + sanitized FTS5."""
+        """Search curated series and synced dataset names in plain English.
+
+        Synonyms and country names are understood, plurals are folded, and hits are ranked by how
+        much of the query they cover. An exact or prefix series ID always comes first.
+        """
         if not isinstance(query, str) or not query.strip():
             raise CentralBankError(ErrorCode.INVALID_ARGUMENT, "query must be a non-empty string.")
         if limit < 1 or limit > 50:
             raise CentralBankError(ErrorCode.INVALID_ARGUMENT, "limit must be between 1 and 50.")
 
-        prov_key: str | None = None
-        if provider is not None:
-            prov_key = self._get_provider(provider).config.key
+        prov_key = self._get_provider(provider).config.key if provider is not None else None
+        curated = [c for c in self._curated if prov_key is None or c[0].provider == prov_key]
+        prefix = query.strip().lower()
+        if ":" in prefix or prefix in self._providers:
+            by_id = [hit for hit, _ in curated if hit.id.lower().startswith(prefix)]
+            if by_id:
+                return by_id[:limit]
+            # An uncurated series ID still identifies its dataset.
+            ds_provider, _, rest = query.strip().partition(":")
+            known = self._cache.get_dataset(ds_provider.lower(), rest.split(":", 1)[0])
+            if known is not None and known.provider in self._providers:
+                return [_dataset_hit(known)]
 
-        # Direct exact/prefix series_id match bypass
-        q_clean = query.strip()
-        exact_hits: list[SearchHit] = []
-        seen_ids: set[str] = set()
-        for key, prov in self._providers.items():
-            if prov_key is not None and key != prov_key:
-                continue
-            for hit in prov.seed_hits():
-                if hit.id.lower() == q_clean.lower() or hit.id.lower().startswith(q_clean.lower()):
-                    exact_hits.append(hit)
-                    seen_ids.add(hit.id)
+        groups = parse_query(query)
+        if not groups:
+            return []
 
-        fts_hits = self._cache.search_fts(q_clean, provider=prov_key, limit=limit)
-        combined = list(exact_hits)
-        for h in fts_hits:
-            if h.id not in seen_ids:
-                combined.append(h)
-                seen_ids.add(h.id)
-        return combined[:limit]
+        # Sort key: best coverage, then curated series, then the euro area when no country was
+        # asked for, then headline indicators, then the most specific title.
+        any_country = not any(g.kind == "country" for g in groups)
+        ranked: list[tuple[tuple[float, int, int, int, int, int, str], SearchHit]] = []
+        for hit, tokens in curated:
+            points = score(groups, tokens, multi_country=False)
+            if points >= _MIN_SEARCH_SCORE:
+                headline = 0 if hit.id in _HEADLINE_SERIES else 1
+                elsewhere = int(any_country and bool(countries_in(tokens) - {"EA"}))
+                original = 0 if hit.provider == "ecb" else 1  # others republish euro reference data
+                ranked.append(
+                    (
+                        (-round(points, 2), 0, elsewhere, headline, original, len(tokens), hit.id),
+                        hit,
+                    )
+                )
+
+        seen: set[tuple[str, str]] = set()
+        for require_all in (True, False):
+            if not require_all and (len(groups) < 2 or len(ranked) >= limit):
+                break
+            for ds, _rank in self._cache.search_datasets(
+                fts_expression(groups, require_all=require_all),
+                provider=prov_key,
+                limit=_CATALOG_CANDIDATES,
+            ):
+                if ds.provider not in self._providers or (ds.provider, ds.dataset_id) in seen:
+                    continue
+                seen.add((ds.provider, ds.dataset_id))
+                tokens = tokenize(f"{ds.name} {ds.description} {ds.dataset_id}")
+                points = score(
+                    groups, tokens, multi_country=ds.provider in _MULTI_COUNTRY_PROVIDERS
+                )
+                if points < _MIN_SEARCH_SCORE:
+                    continue
+                hit = _dataset_hit(ds)
+                ranked.append(((-round(points, 2), 1, 0, 1, 1, len(tokens), hit.id), hit))
+        ranked.sort(key=lambda item: item[0])
+        kept = ranked[:limit]
+        # A broad query matches dozens of curated series; still show the datasets behind them.
+        reserved = limit // 5 - sum(hit.kind == "dataset" for _, hit in kept)
+        overflow = [item for item in ranked[limit:] if item[1].kind == "dataset"][
+            : max(0, reserved)
+        ]
+        return [hit for _, hit in kept[: limit - len(overflow)] + overflow]
 
     def describe_dataset(
         self,
@@ -305,6 +402,32 @@ class CentralBankService:
         )
         return ds_info, dims, remaining
 
+    def _assess(self, series: SeriesData) -> SeriesData:
+        """Attach age and freshness, using the newest value already recorded on the series."""
+        latest = series.latest_date
+        max_age = self._max_age_days.get(series.series_id, default_max_age_days(series.frequency))
+        age, freshness = classify_freshness(latest, self._clock().date(), max_age)
+        return replace(series, age_days=age, freshness=freshness)
+
+    def _stamp(self, fetched: SeriesData, *, open_ended: bool = True) -> SeriesData:
+        """Finish a series fresh from upstream: fetch time, newest value, freshness.
+
+        A window that ends in the past (`open_ended=False`) cannot show how recent the series is.
+        """
+        if not open_ended:
+            return replace(fetched, fetched_at=self._clock().isoformat(), stale=False)
+        newest = next((o for o in reversed(fetched.observations) if o.value is not None), None)
+        return self._assess(
+            replace(
+                fetched,
+                fetched_at=self._clock().isoformat(),
+                stale=False,
+                latest_period=newest.period if newest else None,
+                latest_date=newest.date if newest else None,
+                latest_value=newest.value if newest else None,
+            )
+        )
+
     def get_series(
         self,
         series_id: str,
@@ -336,6 +459,7 @@ class CentralBankService:
         )
         if cached is not None:
             cached_series, last_mod, cached_etag, is_expired = cached
+            cached_series = self._assess(cached_series)
             if not refresh and not is_expired:
                 if metrics is not None:
                     metrics.record_cache_hit()
@@ -349,11 +473,16 @@ class CentralBankService:
         try:
             ims = None if refresh else last_mod
             inm = None if refresh else cached_etag
-            fetched, new_last_mod, new_etag = prov.fetch_series(
-                sid,
-                if_modified_since=ims,
-                etag=inm,
-            )
+            with (
+                quick_fail(_STALE_FALLBACK_TIMEOUT_SECONDS)
+                if cached_series is not None and not refresh
+                else nullcontext()
+            ):
+                fetched, new_last_mod, new_etag = prov.fetch_series(
+                    sid,
+                    if_modified_since=ims,
+                    etag=inm,
+                )
             if fetched is None and cached_series is not None:
                 # HTTP 304 Not Modified — bump fetched_at without rewriting rows
                 now_iso = self._clock().isoformat()
@@ -364,7 +493,7 @@ class CentralBankService:
                     ErrorCode.PROVIDER_UNAVAILABLE,
                     f"Provider returned 304 for uncached series {sid}.",
                 )
-            stamped = replace(fetched, fetched_at=self._clock().isoformat(), stale=False)
+            stamped = self._stamp(fetched)
             self._cache.put_series(
                 stamped,
                 last_modified_header=new_last_mod,
@@ -387,19 +516,15 @@ class CentralBankService:
                         ErrorCode.NOT_FOUND,
                         f"No observations returned for {sid}.",
                     ) from exc
-                stamped = replace(bounded[0], fetched_at=self._clock().isoformat(), stale=False)
+                stamped = self._stamp(bounded[0], open_ended=end_dt is None)
                 return _slice_series(stamped, start=start_dt, end=end_dt, last_n=last_n)
-            if (
-                cached_series is not None
-                and not refresh
-                and exc.code in {ErrorCode.PROVIDER_UNAVAILABLE, ErrorCode.RATE_LIMITED}
-            ):
+            if cached_series is not None and not refresh and exc.code in _TRANSIENT_CODES:
                 if metrics is not None:
                     metrics.record_stale_served()
                 return replace(cached_series, stale=True)
             raise
 
-    def prefetch_sdmx_unions(
+    def get_many(
         self,
         series_ids: Sequence[str],
         *,
@@ -407,79 +532,140 @@ class CentralBankService:
         end: str | datetime.date | None = None,
         last_n: int | None = None,
         refresh: bool = False,
-    ) -> dict[str, SeriesData]:
-        """Batch cold same-dataset SDMX keys differing in 1 dimension into 1 '+' union HTTP call."""
+    ) -> dict[str, SeriesData | CentralBankError]:
+        """Fetch several exact series; one failing series never fails the others.
+
+        Series of one dataset that differ in a single dimension share one upstream request. When
+        that request fails because the provider is slow or down, its members fall back to cached
+        copies at once instead of each repeating the failing call.
+        """
+        ids = list(dict.fromkeys(series_ids))
+        results: dict[str, SeriesData | CentralBankError] = {}
+        if len(ids) >= 2:
+            results.update(
+                self._fetch_unions(ids, start=start, end=end, last_n=last_n, refresh=refresh)
+            )
+
+        def _one(raw_id: str) -> SeriesData | CentralBankError:
+            try:
+                return self.get_series(raw_id, start=start, end=end, last_n=last_n, refresh=refresh)
+            except CentralBankError as exc:
+                return exc
+
+        rest = [i for i in ids if i not in results]
+        if len(rest) == 1:
+            results[rest[0]] = _one(rest[0])
+        elif rest:
+            with ThreadPoolExecutor(max_workers=min(_MAX_CONCURRENT_WORKERS, len(rest))) as pool:
+                results.update(zip(rest, map_with_context(pool, _one, rest), strict=True))
+        return results
+
+    def _fetch_unions(
+        self,
+        series_ids: Sequence[str],
+        *,
+        start: str | datetime.date | None,
+        end: str | datetime.date | None,
+        last_n: int | None,
+        refresh: bool,
+    ) -> dict[str, SeriesData | CentralBankError]:
+        """Answer uncached same-dataset SDMX keys with one '+' request per dataset group.
+
+        Series missing from the result still need an individual request.
+        """
         start_dt = parse_iso_date(start, field_name="start") if start is not None else None
         end_dt = parse_iso_date(end, field_name="end") if end is not None else None
-        if start_dt is not None and end_dt is not None and start_dt > end_dt:
-            return {}
-        if last_n is not None and last_n < 1:
-            return {}
+        if (start_dt is not None and end_dt is not None and start_dt > end_dt) or (
+            last_n is not None and last_n < 1
+        ):
+            return {}  # get_series reports the invalid argument
 
-        cold_by_ds: dict[tuple[str, str], list[tuple[str, SeriesID]]] = {}
+        cold: dict[tuple[str, str], dict[str, tuple[str, SeriesID, bool]]] = {}
         for raw_id in series_ids:
             try:
                 sid = SeriesID.parse(raw_id)
                 prov = self._get_provider(sid.provider)
             except CentralBankError:
                 continue
-            if not prov.config.has_key_col or not hasattr(prov, "fetch_series_union"):
+            if not (prov.config.has_key_col or prov.config.key_layout):
                 continue
-            if not refresh:
-                cached = self._cache.get_series(str(sid), last_n=1)
-                if cached is not None and not cached[3]:
-                    continue
-            cold_by_ds.setdefault((sid.provider, sid.dataset), []).append((raw_id, sid))
-
-        tasks: list[tuple[str, str, str, list[tuple[str, SeriesID]]]] = []
-        for (prov_key, ds_id), pairs in cold_by_ds.items():
-            if len(pairs) < 2:
+            if not hasattr(prov, "fetch_series_union"):
                 continue
-            by_key_raw = {sid.key: (raw_id, sid) for raw_id, sid in pairs}
-            for union_key, member_keys in _group_single_dim_unions(list(by_key_raw.keys())):
-                tasks.append((prov_key, ds_id, union_key, [by_key_raw[mk] for mk in member_keys]))
+            cached = self._cache.get_series(str(sid), last_n=1)
+            if cached is not None and not cached[3] and not refresh:
+                continue
+            cold.setdefault((sid.provider, sid.dataset), {})[sid.key] = (
+                raw_id,
+                sid,
+                cached is not None,
+            )
 
-        if not tasks:
-            return {}
+        tasks = [
+            (prov_key, ds_id, union_key, [by_key[k] for k in member_keys])
+            for (prov_key, ds_id), by_key in cold.items()
+            for union_key, member_keys in _group_single_dim_unions(list(by_key))
+        ]
 
-        def _run_union(
-            task: tuple[str, str, str, list[tuple[str, SeriesID]]],
-        ) -> dict[str, SeriesData]:
+        def _run(
+            task: tuple[str, str, str, list[tuple[str, SeriesID, bool]]],
+        ) -> dict[str, SeriesData | CentralBankError]:
             prov_key, ds_id, union_key, members = task
-            prov = self._providers[prov_key]
-            fetch_union = getattr(prov, "fetch_series_union", None)
-            if not callable(fetch_union):
-                return {}
+            fetch_union: Callable[..., tuple[dict[str, SeriesData], str | None, str | None]] = (
+                getattr(self._providers[prov_key], "fetch_series_union")  # noqa: B009
+            )
+            have_fallback = not refresh and all(is_cached for _, _, is_cached in members)
             try:
-                by_key, new_lm, new_etag = fetch_union(ds_id, union_key)
-            except CentralBankError:
-                return {}
-            out: dict[str, SeriesData] = {}
+                with (
+                    quick_fail(_STALE_FALLBACK_TIMEOUT_SECONDS) if have_fallback else nullcontext()
+                ):
+                    by_key, _, _ = fetch_union(ds_id, union_key)
+            except CentralBankError as exc:
+                if exc.code not in _TRANSIENT_CODES:
+                    return {}  # one bad key fails the batch; ask for each series separately
+                return {
+                    raw_id: self._stale_copy(sid, exc, start_dt, end_dt, last_n, refresh)
+                    for raw_id, sid, _ in members
+                }
+            out: dict[str, SeriesData | CentralBankError] = {}
             metrics = current_metrics()
-            now_iso = self._clock().isoformat()
-            for raw_id, sid in members:
+            for raw_id, sid, _ in members:
                 item = by_key.get(sid.key)
                 if item is None:
                     continue
                 if metrics is not None:
                     metrics.record_cache_miss()
-                stamped = replace(item, fetched_at=now_iso, stale=False)
-                self._cache.put_series(
-                    stamped,
-                    last_modified_header=new_lm,
-                    etag_header=new_etag,
-                )
+                stamped = self._stamp(item)
+                # A validator for the batch URL says nothing about the single-series URL.
+                self._cache.put_series(stamped)
                 out[raw_id] = _slice_series(stamped, start=start_dt, end=end_dt, last_n=last_n)
             return out
 
-        merged: dict[str, SeriesData] = {}
+        merged: dict[str, SeriesData | CentralBankError] = {}
         if len(tasks) == 1:
-            merged.update(_run_union(tasks[0]))
-        else:
+            merged.update(_run(tasks[0]))
+        elif tasks:
             with ThreadPoolExecutor(max_workers=min(_MAX_CONCURRENT_WORKERS, len(tasks))) as pool:
-                for chunk in map_with_context(pool, _run_union, tasks):
+                for chunk in map_with_context(pool, _run, tasks):
                     merged.update(chunk)
         return merged
+
+    def _stale_copy(
+        self,
+        sid: SeriesID,
+        error: CentralBankError,
+        start: datetime.date | None,
+        end: datetime.date | None,
+        last_n: int | None,
+        refresh: bool,
+    ) -> SeriesData | CentralBankError:
+        """Return the expired cached copy marked stale, or the upstream error without one."""
+        cached = self._cache.get_series(str(sid), start=start, end=end, last_n=last_n)
+        if cached is None or refresh:
+            return error
+        metrics = current_metrics()
+        if metrics is not None:
+            metrics.record_stale_served()
+        return replace(self._assess(cached[0]), stale=True)
 
     def select(
         self,
@@ -502,13 +688,14 @@ class CentralBankService:
             )
         if last_n is not None and last_n < 1:
             raise CentralBankError(ErrorCode.INVALID_ARGUMENT, "last_n must be >= 1.")
-        return prov.select_series(
+        found = prov.select_series(
             dataset.strip(),
             key_pattern.strip(),
             start=start_dt,
             end=end_dt,
             last_n=last_n,
         )
+        return [self._stamp(series, open_ended=end_dt is None) for series in found]
 
     def revalidate_series(self, series_id: str) -> str:
         """Conditionally revalidate one series upstream (preserving validators even if unexpired)."""
@@ -531,9 +718,8 @@ class CentralBankService:
                 ErrorCode.PROVIDER_UNAVAILABLE,
                 f"Provider returned 304 for uncached series {sid}.",
             )
-        stamped = replace(fetched, fetched_at=now_iso, stale=False)
         self._cache.put_series(
-            stamped,
+            self._stamp(fetched),
             last_modified_header=new_last_mod,
             etag_header=new_etag,
         )
@@ -589,108 +775,44 @@ class CentralBankService:
                 f"providers={providers!r}, countries={countries!r}.",
             )
 
-        prefetched = (
-            self.prefetch_sdmx_unions([m.series_id for m in selected], refresh=refresh)
-            if len(selected) >= 2
-            else {}
-        )
-
-        def _fetch_member(member: IndicatorMember) -> IndicatorComparisonEntry:
-            try:
-                series = prefetched.get(member.series_id)
-                if series is None and not refresh:
-                    pts = self._cache.get_series_points(
-                        member.series_id,
-                        as_of=as_of_dt,
-                        compare_to=compare_to_dt,
-                    )
-                    if pts is not None:
-                        fetched_at, latest, aligned, cmp_aligned, is_expired = pts
-                        if not is_expired:
-                            m = current_metrics()
-                            if m is not None:
-                                m.record_cache_hit()
-                            warm_delta: float | None = None
-                            if (
-                                aligned is not None
-                                and aligned.value is not None
-                                and cmp_aligned is not None
-                                and cmp_aligned.value is not None
-                            ):
-                                warm_delta = round(aligned.value - cmp_aligned.value, 6)
-                            return IndicatorComparisonEntry(
-                                provider=member.provider,
-                                series_id=member.series_id,
-                                ok=True,
-                                unit=member.unit,
-                                notes=member.notes,
-                                country=member.country or None,
-                                frequency=member.frequency,
-                                as_of_period=aligned.period if aligned else None,
-                                as_of_value=aligned.value if aligned else None,
-                                compare_to_period=cmp_aligned.period if cmp_aligned else None,
-                                compare_to_value=cmp_aligned.value if cmp_aligned else None,
-                                change=warm_delta,
-                                latest_period=latest.period if latest else None,
-                                latest_value=latest.value if latest else None,
-                                fetched_at=fetched_at,
-                                stale=False,
-                            )
-
-                if series is None:
-                    series = self.get_series(member.series_id, refresh=refresh)
-                non_null = [o for o in series.observations if o.value is not None]
-                latest = non_null[-1] if non_null else None
-                aligned = align_as_of(series.observations, as_of_dt, step_fill=ind_def.step_fill)
-                cmp_aligned = (
-                    align_as_of(series.observations, compare_to_dt, step_fill=ind_def.step_fill)
-                    if compare_to_dt is not None
-                    else None
+        # Warm members need only three indexed lookups; everything else is fetched together.
+        points: dict[str, _Points] = {}
+        errors: dict[str, CentralBankError] = {}
+        for member in selected:
+            cached = (
+                None
+                if refresh
+                else self._cache.get_series_points(
+                    member.series_id, as_of=as_of_dt, compare_to=compare_to_dt
                 )
-                delta: float | None = None
-                if (
-                    aligned is not None
-                    and aligned.value is not None
-                    and cmp_aligned is not None
-                    and cmp_aligned.value is not None
-                ):
-                    delta = round(aligned.value - cmp_aligned.value, 6)
-                return IndicatorComparisonEntry(
-                    provider=member.provider,
-                    series_id=member.series_id,
-                    ok=True,
-                    unit=member.unit,
-                    notes=member.notes,
-                    country=member.country or None,
-                    frequency=member.frequency,
-                    as_of_period=aligned.period if aligned else None,
-                    as_of_value=aligned.value if aligned else None,
-                    compare_to_period=cmp_aligned.period if cmp_aligned else None,
-                    compare_to_value=cmp_aligned.value if cmp_aligned else None,
-                    change=delta,
-                    latest_period=latest.period if latest else None,
-                    latest_value=latest.value if latest else None,
-                    fetched_at=series.fetched_at,
-                    stale=series.stale,
-                )
-            except CentralBankError as exc:
-                return IndicatorComparisonEntry(
-                    provider=member.provider,
-                    series_id=member.series_id,
-                    ok=False,
-                    unit=member.unit,
-                    notes=member.notes,
-                    country=member.country or None,
-                    frequency=member.frequency,
-                    error=exc.to_envelope()["error"],
+            )
+            if cached is not None and not cached[4]:
+                fetched_at, latest, aligned, earlier, _ = cached
+                points[member.series_id] = (latest, aligned, earlier, fetched_at, False)
+                metrics = current_metrics()
+                if metrics is not None:
+                    metrics.record_cache_hit()
+        cold = [m.series_id for m in selected if m.series_id not in points]
+        if cold:
+            for sid, result in self.get_many(cold, refresh=refresh).items():
+                if isinstance(result, CentralBankError):
+                    errors[sid] = result
+                    continue
+                obs = result.observations
+                points[sid] = (
+                    next((o for o in reversed(obs) if o.value is not None), None),
+                    align_as_of(obs, as_of_dt),
+                    align_as_of(obs, compare_to_dt) if compare_to_dt is not None else None,
+                    result.fetched_at,
+                    result.stale,
                 )
 
-        if len(selected) == 1:
-            entries = [_fetch_member(selected[0])]
-        else:
-            workers = min(_MAX_CONCURRENT_WORKERS, len(selected))
-            with ThreadPoolExecutor(max_workers=workers) as pool:
-                entries = map_with_context(pool, _fetch_member, selected)
+        entries = [
+            self._compare_error(m, errors[m.series_id])
+            if m.series_id in errors
+            else self._compare_entry(m, points[m.series_id], as_of_dt, compare_to_dt)
+            for m in selected
+        ]
 
         return IndicatorComparison(
             indicator=ind_def.key,
@@ -703,6 +825,69 @@ class CentralBankService:
             entries=tuple(entries),
         )
 
+    @staticmethod
+    def _compare_error(member: IndicatorMember, exc: CentralBankError) -> IndicatorComparisonEntry:
+        return IndicatorComparisonEntry(
+            provider=member.provider,
+            series_id=member.series_id,
+            ok=False,
+            unit=member.unit,
+            notes=member.notes,
+            country=member.country or None,
+            frequency=member.frequency,
+            error=exc.to_envelope()["error"],
+        )
+
+    def _compare_entry(
+        self,
+        member: IndicatorMember,
+        found: _Points,
+        as_of: datetime.date,
+        compare_to: datetime.date | None,
+    ) -> IndicatorComparisonEntry:
+        """Build one row, withholding a value whose series had already ended by the date."""
+        latest, aligned, earlier, fetched_at, stale = found
+        max_age = self._max_age_days.get(member.series_id, default_max_age_days(member.frequency))
+        if aligned is not None and not within_carry_limit(aligned, as_of, max_age):
+            aligned = None
+        if (
+            earlier is not None
+            and compare_to is not None
+            and not within_carry_limit(earlier, compare_to, max_age)
+        ):
+            earlier = None
+        change = (
+            round(aligned.value - earlier.value, 6)
+            if aligned is not None
+            and aligned.value is not None
+            and earlier is not None
+            and earlier.value is not None
+            else None
+        )
+        age, freshness = classify_freshness(
+            latest.date if latest else None, self._clock().date(), max_age
+        )
+        return IndicatorComparisonEntry(
+            provider=member.provider,
+            series_id=member.series_id,
+            ok=True,
+            unit=member.unit,
+            notes=member.notes,
+            country=member.country or None,
+            frequency=member.frequency,
+            as_of_period=aligned.period if aligned else None,
+            as_of_value=aligned.value if aligned else None,
+            compare_to_period=earlier.period if earlier else None,
+            compare_to_value=earlier.value if earlier else None,
+            change=change,
+            latest_period=latest.period if latest else None,
+            latest_value=latest.value if latest else None,
+            fetched_at=fetched_at,
+            stale=stale,
+            age_days=age,
+            freshness=freshness,
+        )
+
     def status(self, *, check: bool = False) -> list[ProviderStatus]:
         """Return provider status; when check=True, run each provider's canary series check."""
         statuses = self.list_providers()
@@ -711,18 +896,20 @@ class CentralBankService:
 
         def _check_one(st: ProviderStatus) -> ProviderStatus:
             prov = self._providers[st.provider]
-            canary_ok = False
+            res: SeriesData | None = None
             try:
                 res = self.get_series(prov.config.canary_series_id, last_n=1, refresh=True)
-                canary_ok = len(res.observations) > 0
             except CentralBankError:
-                canary_ok = False
+                pass
             b_open, b_ra = self._transport.breaker_status(st.provider)
             return replace(
                 st,
                 breaker_open=b_open,
                 breaker_retry_after_seconds=b_ra,
-                canary_ok=canary_ok,
+                # Reachable is not enough: the canary must also carry recent data.
+                canary_ok=res is not None and res.freshness == "current",
+                canary_age_days=res.age_days if res else None,
+                canary_freshness=res.freshness if res else None,
             )
 
         if len(statuses) <= 1:

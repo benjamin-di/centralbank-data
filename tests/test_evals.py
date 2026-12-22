@@ -9,7 +9,7 @@ from fastmcp import Client
 
 from centralbank_data.mcp.server import create_mcp_server
 from centralbank_data.service import CentralBankService
-from tests.conftest import make_ecb_fake_transport
+from tests.conftest import fixture_clock, make_ecb_fake_transport
 
 
 def test_ten_task_fixture_eval_suite(tmp_path: Path) -> None:
@@ -17,6 +17,7 @@ def test_ten_task_fixture_eval_suite(tmp_path: Path) -> None:
         cache_dir=tmp_path,
         enabled_providers=["ecb"],
         transport=make_ecb_fake_transport(),
+        clock=fixture_clock,
     )
     svc.sync_catalog("ecb")
     mcp = create_mcp_server(service=svc)

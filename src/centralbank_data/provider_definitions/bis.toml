@@ -10,7 +10,7 @@ allowed_hosts = ["stats.bis.org"]
 min_interval_seconds = 0.05
 lazy_catalog = false
 canary_series_id = "bis:WS_CBPOL:D.XM"
-source_url_template = "https://data.bis.org/topics/CBPOL/data"
+source_url_template = "https://data.bis.org/"
 
 [sdmx]
 structure_format = "json20"
@@ -21,6 +21,9 @@ data_format_params = { format = "csv" }
 headers = {}
 delimiter = ","
 has_key_col = false
+key_layout = "plain"
+# Some policy-rate series repeat pages of notes on every row and pass the byte cap
+compact_params = { detail = "dataonly" }
 missing_tokens = ["", ".", "..", "NaN"]
 
 [column_map]
@@ -35,6 +38,14 @@ freq = ["FREQ"]
 [unit_code_map]
 # BIS CL_BIS_UNIT numeric code resolution
 "368" = "Per cent per year"
+"628" = "Index, 2010 = 100"
+"770" = "Percentage of GDP"
+"771" = "Year-on-year changes, in per cent"
+
+[source_urls]
+WS_CBPOL = "https://data.bis.org/topics/CBPOL/BIS,WS_CBPOL,1.0/{key}"
+WS_LONG_CPI = "https://data.bis.org/topics/CPI/BIS,WS_LONG_CPI,1.0/{key}"
+WS_SPP = "https://data.bis.org/topics/RPP/BIS,WS_SPP,1.0/{key}"
 
 [[seed_series]]
 dataset = "WS_CBPOL"
@@ -42,7 +53,7 @@ key = "D.XM"
 title = "BIS Central Bank Policy Rate — Euro Area"
 frequency = "D"
 unit = "Per cent per year"
-max_age_days = 14
+max_age_days = 21
 
 [[seed_series]]
 dataset = "WS_CBPOL"
@@ -50,7 +61,7 @@ key = "D.GB"
 title = "BIS Central Bank Policy Rate — United Kingdom"
 frequency = "D"
 unit = "Per cent per year"
-max_age_days = 14
+max_age_days = 21
 
 [[seed_series]]
 dataset = "WS_CBPOL"
@@ -58,7 +69,7 @@ key = "D.CH"
 title = "BIS Central Bank Policy Rate — Switzerland"
 frequency = "D"
 unit = "Per cent per year"
-max_age_days = 14
+max_age_days = 21
 
 [[seed_series]]
 dataset = "WS_CBPOL"
@@ -66,7 +77,7 @@ key = "D.PL"
 title = "BIS Central Bank Policy Rate — Poland (NBP)"
 frequency = "D"
 unit = "Per cent per year"
-max_age_days = 14
+max_age_days = 21
 
 [[seed_series]]
 dataset = "WS_CBPOL"
@@ -74,7 +85,7 @@ key = "D.CZ"
 title = "BIS Central Bank Policy Rate — Czech Republic (CNB)"
 frequency = "D"
 unit = "Per cent per year"
-max_age_days = 14
+max_age_days = 21
 
 [[seed_series]]
 dataset = "WS_CBPOL"
@@ -82,7 +93,7 @@ key = "D.HU"
 title = "BIS Central Bank Policy Rate — Hungary (MNB)"
 frequency = "D"
 unit = "Per cent per year"
-max_age_days = 14
+max_age_days = 21
 
 [[seed_series]]
 dataset = "WS_CBPOL"
@@ -90,7 +101,7 @@ key = "D.RO"
 title = "BIS Central Bank Policy Rate — Romania (BNR)"
 frequency = "D"
 unit = "Per cent per year"
-max_age_days = 14
+max_age_days = 21
 
 [[seed_series]]
 dataset = "WS_CBPOL"
@@ -98,4 +109,35 @@ key = "D.IS"
 title = "BIS Central Bank Policy Rate — Iceland (Central Bank of Iceland)"
 frequency = "D"
 unit = "Per cent per year"
-max_age_days = 14
+max_age_days = 21
+
+# Policy rates outside Europe, for comparison
+[[seed_family]]
+dataset = "WS_CBPOL"
+key = "D.{code}"
+title = "BIS Central Bank Policy Rate — {country}"
+frequency = "D"
+unit = "Per cent per year"
+max_age_days = 21
+countries = { AU = "AU", CA = "CA", CN = "CN", HK = "HK", JP = "JP", US = "US" }
+
+# National headline CPI where no HICP exists; BIS republishes with a lag
+[[seed_family]]
+dataset = "WS_LONG_CPI"
+key = "M.{code}.771"
+title = "{country} CPI headline inflation (YoY, BIS)"
+frequency = "M"
+unit = "Year-on-year changes, in per cent"
+max_age_days = 120
+countries = { GB = "GB", JP = "JP", US = "US" }
+
+# Nominal residential property prices, YoY; published about a quarter in arrears
+[[seed_family]]
+dataset = "WS_SPP"
+key = "Q.{code}.N.771"
+title = "{country} residential property prices (nominal, YoY, BIS)"
+frequency = "Q"
+unit = "Year-on-year changes, in per cent"
+max_age_days = 270
+keywords = "house price housing"
+countries = { AT = "AT", BE = "BE", CH = "CH", CY = "CY", CZ = "CZ", DE = "DE", DK = "DK", EA = "XM", ES = "ES", FI = "FI", FR = "FR", GB = "GB", GR = "GR", HU = "HU", IE = "IE", IT = "IT", NL = "NL", NO = "NO", PL = "PL", PT = "PT", SE = "SE", US = "US" }

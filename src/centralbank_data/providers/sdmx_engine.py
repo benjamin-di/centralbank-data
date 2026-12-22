@@ -6,6 +6,7 @@ import csv
 import datetime
 import io
 import json
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 from xml.etree.ElementTree import Element
 
@@ -357,6 +358,36 @@ def _first_present(row: dict[str, str], candidates: tuple[str, ...]) -> str | No
     return None
 
 
+_NON_DIMENSION_COLUMNS = frozenset(
+    {"DATAFLOW", "LAST UPDATE", "STRUCTURE", "STRUCTURE_ID", "STRUCTURE_NAME", "ACTION"}
+)
+
+
+def _dimension_columns(
+    fieldnames: list[str], *, layout: str, period_cols: tuple[str, ...], count: int
+) -> list[str]:
+    """Return the CSV columns that spell a series key, in key order, for keyless dialects."""
+    columns: list[str] = []
+    for name in fieldnames:
+        if name in period_cols:
+            break
+        if name.strip().upper() not in _NON_DIMENSION_COLUMNS:
+            columns.append(name)
+    if layout == "interleaved":
+        columns = columns[::2]
+    return columns[:count]
+
+
+def _estat_timestamp(raw: str | None) -> str | None:
+    """Convert Eurostat's 'dd/mm/yy HH:MM:SS' LAST UPDATE column to ISO 8601."""
+    if not raw:
+        return None
+    try:
+        return datetime.datetime.strptime(raw.strip(), "%d/%m/%y %H:%M:%S").isoformat()
+    except ValueError:
+        return None
+
+
 def parse_sdmx_csv(
     csv_text: str,
     *,
@@ -367,8 +398,13 @@ def parse_sdmx_csv(
     last_updated: str | None,
     fetched_at: str,
     curated_title: str | None = None,
+    key_dimensions: int = 0,
 ) -> list[SeriesData]:
-    """Parse an SDMX-CSV response into one or more normalized SeriesData objects."""
+    """Parse an SDMX-CSV response into one or more normalized SeriesData objects.
+
+    Multi-series responses (`expected_key=None`) take each key from the key column or, for
+    keyless dialects, from the first `key_dimensions` dimension columns.
+    """
     stripped = csv_text.lstrip("\ufeff").strip()
     if not stripped:
         if expected_key is None:
@@ -401,6 +437,17 @@ def parse_sdmx_csv(
     title_cols = col_map.get("title", ("TITLE", "TITLE_COMPL"))
     freq_cols = col_map.get("freq", ("FREQ", "freq"))
 
+    dim_cols = (
+        _dimension_columns(
+            list(reader.fieldnames or []),
+            layout=config.key_layout,
+            period_cols=period_cols,
+            count=key_dimensions,
+        )
+        if expected_key is None and config.key_layout
+        else []
+    )
+
     grouped: dict[str, list[dict[str, str]]] = {}
     for row in reader:
         if not row:
@@ -410,6 +457,8 @@ def parse_sdmx_csv(
             continue
         if expected_key is not None:
             s_key = expected_key
+        elif dim_cols:
+            s_key = ".".join((row.get(c) or "").strip() for c in dim_cols)
         else:
             raw_key = _first_present(row, key_cols) or ""
             # ECB KEY column is "<DATAFLOW>.<SERIES_KEY>", strip leading "<DATAFLOW>."
@@ -468,7 +517,7 @@ def parse_sdmx_csv(
                 unit=unit,
                 unit_multiplier=unit_mult,
                 source_url=source_url,
-                last_updated=last_updated,
+                last_updated=last_updated or _estat_timestamp(first.get("LAST UPDATE")),
                 fetched_at=fetched_at,
                 observations=tuple(obs_list),
                 attributes=attrs,
@@ -485,6 +534,9 @@ class SdmxEngine:
         self._transport = transport
         self._seed_titles: dict[str, str] = {
             f"{s.dataset}:{s.key}": s.title for s in config.seed_series
+        }
+        self._seed_units: dict[str, str] = {
+            f"{s.dataset}:{s.key}": s.unit for s in config.seed_series if s.unit
         }
 
     def list_dataflows(self) -> list[DatasetInfo]:
@@ -633,13 +685,25 @@ class SdmxEngine:
         if etag:
             headers["If-None-Match"] = etag
 
-        resp = self._transport.get(
-            url,
-            provider=self._config.key,
-            allowed_hosts=self._config.allowed_hosts,
-            headers=headers,
-            params=dict(self._config.data_format_params),
-        )
+        try:
+            resp = self._transport.get(
+                url,
+                provider=self._config.key,
+                allowed_hosts=self._config.allowed_hosts,
+                headers=headers,
+                params=dict(self._config.data_format_params),
+            )
+        except CentralBankError as exc:
+            if exc.code != ErrorCode.RESPONSE_TOO_LARGE or not self._config.compact_params:
+                raise
+            # Long attribute text repeated on every row can exceed the cap; the values cannot.
+            resp = self._transport.get(
+                url,
+                provider=self._config.key,
+                allowed_hosts=self._config.allowed_hosts,
+                headers=headers,
+                params={**self._config.data_format_params, **self._config.compact_params},
+            )
         if resp.status_code == 304:
             return (
                 None,
@@ -651,7 +715,7 @@ class SdmxEngine:
         last_mod = resp.headers.get("last-modified")
         resp_etag = resp.headers.get("etag")
         fetched_at = datetime.datetime.now(datetime.UTC).isoformat()
-        source_url = self._config.source_url_template.format(
+        source_url = self._config.source_url(
             dataset=series_id.dataset,
             key=series_id.key,
         )
@@ -670,7 +734,14 @@ class SdmxEngine:
             raise CentralBankError(
                 ErrorCode.NOT_FOUND, f"No observations returned for {series_id}."
             )
-        return parsed[0], last_mod, resp_etag
+        return self._with_curated_unit(parsed[0]), last_mod, resp_etag
+
+    def _with_curated_unit(self, series: SeriesData) -> SeriesData:
+        """Fill a unit the response omitted from the curated definition."""
+        if series.unit is not None:
+            return series
+        unit = self._seed_units.get(f"{series.dataset}:{series.key}")
+        return series if unit is None else replace(series, unit=unit)
 
     def fetch_series_union(
         self,
@@ -700,28 +771,15 @@ class SdmxEngine:
             last_updated=last_mod,
             fetched_at=fetched_at,
             curated_title=None,
+            key_dimensions=union_key.count(".") + 1,
         )
         by_key: dict[str, SeriesData] = {}
         for item in parsed:
-            src_url = self._config.source_url_template.format(dataset=dataset, key=item.key)
+            src_url = self._config.source_url(dataset=dataset, key=item.key)
             curated = self._seed_titles.get(f"{dataset}:{item.key}")
-            fixed = SeriesData(
-                series_id=item.series_id,
-                provider=item.provider,
-                dataset=item.dataset,
-                key=item.key,
-                title=curated or item.title,
-                frequency=item.frequency,
-                unit=item.unit,
-                unit_multiplier=item.unit_multiplier,
-                source_url=src_url,
-                last_updated=item.last_updated,
-                fetched_at=item.fetched_at,
-                observations=item.observations,
-                stale=False,
-                attributes=item.attributes,
+            by_key[item.key] = self._with_curated_unit(
+                replace(item, title=curated or item.title, source_url=src_url)
             )
-            by_key[item.key] = fixed
         return by_key, last_mod, resp_etag
 
     def select_series(
@@ -758,9 +816,10 @@ class SdmxEngine:
         self._handle_data_status(resp.status_code, f"{self._config.key}:{dataset}:{key_pattern}")
         last_mod = resp.headers.get("last-modified")
         fetched_at = datetime.datetime.now(datetime.UTC).isoformat()
-        source_url = self._config.source_url_template.format(dataset=dataset, key=key_pattern)
+        source_url = self._config.source_url(dataset=dataset, key=key_pattern)
         is_exact_key = (
             "*" not in key_pattern
+            and "+" not in key_pattern
             and ".." not in key_pattern
             and not key_pattern.startswith(".")
             and not key_pattern.endswith(".")
@@ -773,4 +832,5 @@ class SdmxEngine:
             source_url=source_url,
             last_updated=last_mod,
             fetched_at=fetched_at,
+            key_dimensions=key_pattern.count(".") + 1,
         )

@@ -60,6 +60,14 @@ ERROR_METADATA: dict[ErrorCode, tuple[PublicErrorAction, str]] = {
 }
 
 
+# Messages for these codes are written by this package from the caller's own arguments, so they
+# are safe and useful to return. Other codes may wrap upstream or local details.
+_PUBLIC_MESSAGE_CODES = frozenset(
+    {ErrorCode.INVALID_ARGUMENT, ErrorCode.NOT_FOUND, ErrorCode.RESPONSE_TOO_LARGE}
+)
+_MAX_PUBLIC_MESSAGE = 400
+
+
 class CentralBankError(Exception):
     """Single public exception carrying a closed ErrorCode."""
 
@@ -94,6 +102,9 @@ class CentralBankError(Exception):
             "action": self.action.value,
             "next_step": self.next_step,
         }
+        if self.code in _PUBLIC_MESSAGE_CODES:
+            printable = "".join(c if c.isprintable() else " " for c in self.message)
+            payload["message"] = printable[:_MAX_PUBLIC_MESSAGE]
         if self.retry_after_seconds is not None:
             payload["retry_after_seconds"] = self.retry_after_seconds
         return {"error": payload}

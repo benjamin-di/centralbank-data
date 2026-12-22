@@ -15,6 +15,7 @@ source_url_template = "https://www.bankofengland.co.uk/boeapps/database/fromshow
 dataset = "IADB"
 key = "IUDBEDR"
 title = "Bank of England Official Bank Rate"
+keywords = "UK United Kingdom policy rate base rate"
 frequency = "D"
 unit = "PCPA"
 max_age_days = 10
@@ -23,6 +24,7 @@ max_age_days = 10
 dataset = "IADB"
 key = "IUDSOIA"
 title = "Sterling Overnight Index Average (SONIA)"
+keywords = "UK overnight rate"
 frequency = "B"
 unit = "PCPA"
 max_age_days = 10
@@ -31,6 +33,7 @@ max_age_days = 10
 dataset = "IADB"
 key = "IUDMNPY"
 title = "UK 10-year nominal par gilt yield"
+keywords = "government bond"
 frequency = "B"
 unit = "PCPA"
 max_age_days = 10
@@ -58,3 +61,48 @@ title = "UK M4 broad money outstanding (monthly)"
 frequency = "M"
 unit = "GBP"
 max_age_days = 75
+
+[[seed_series]]
+dataset = "IADB"
+key = "IUDSNPY"
+title = "UK 5-year nominal par gilt yield"
+frequency = "D"
+unit = "PCPA"
+max_age_days = 10
+keywords = "government bond"
+
+[[seed_series]]
+dataset = "IADB"
+key = "IUDLNPY"
+title = "UK 20-year nominal par gilt yield"
+frequency = "D"
+unit = "PCPA"
+max_age_days = 10
+keywords = "government bond"
+
+[[seed_series]]
+dataset = "IADB"
+key = "IUMBV34"
+title = "UK mortgage rate, 2-year fixed at 75% loan-to-value (monthly average quoted rate)"
+frequency = "M"
+unit = "PCPA"
+max_age_days = 75
+keywords = "household lending"
+
+[[seed_series]]
+dataset = "IADB"
+key = "IUMTLMV"
+title = "UK mortgage standard variable rate (monthly average quoted rate)"
+frequency = "M"
+unit = "PCPA"
+max_age_days = 75
+keywords = "household lending"
+
+[[seed_series]]
+dataset = "IADB"
+key = "LPMVTVX"
+title = "UK mortgage approvals for house purchase (number, monthly)"
+frequency = "M"
+unit = "COUNT"
+max_age_days = 100
+keywords = "housing"

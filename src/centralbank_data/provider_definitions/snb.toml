@@ -23,6 +23,7 @@ max_age_days = 14
 dataset = "snbgwdzid"
 key = "D0=SARON"
 title = "Swiss Average Rate Overnight (SARON)"
+keywords = "overnight rate"
 frequency = "D"
 unit = "PCPA"
 max_age_days = 14
@@ -31,6 +32,7 @@ max_age_days = 14
 dataset = "plkopr"
 key = "D0=VVP"
 title = "Switzerland Consumer Price Index (YoY % change)"
+keywords = "inflation"
 frequency = "M"
 unit = "PCCH"
 max_age_days = 75
@@ -50,3 +52,21 @@ title = "SNB EUR/CHF monthly average exchange rate"
 frequency = "M"
 unit = "CHF"
 max_age_days = 75
+
+[[seed_series]]
+dataset = "rendeiduebd"
+key = "D0=CHF,D1=10J"
+title = "Switzerland 10-year Confederation bond yield (daily values, published monthly)"
+frequency = "D"
+unit = "PCPA"
+max_age_days = 50
+keywords = "government bond"
+
+[[seed_series]]
+dataset = "rendeiduebd"
+key = "D0=CHF,D1=2J"
+title = "Switzerland 2-year Confederation bond yield (daily values, published monthly)"
+frequency = "D"
+unit = "PCPA"
+max_age_days = 50
+keywords = "government bond"

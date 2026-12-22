@@ -174,18 +174,7 @@ class BdpProvider:
         return {"Accept": "application/json"}
 
     def seed_hits(self) -> list[SearchHit]:
-        return [
-            SearchHit(
-                kind="series",
-                provider=self._config.key,
-                id=s.series_id(self._config.key),
-                title=s.title,
-                dataset=s.dataset,
-                frequency=s.frequency,
-                unit=s.unit,
-            )
-            for s in self._config.seed_series
-        ]
+        return self._config.seed_hits()
 
     def list_dataflows(self) -> list[DatasetInfo]:
         """Index the 63 real BPstat domains (`has_series: true`) as datasets."""
@@ -418,7 +407,7 @@ class BdpProvider:
         title = seed.title if seed else _extract_series_title(meta)
         last_updated = meta.get("obs_updated_at") or ds_resp.headers.get("last-modified")
         fetched_at = datetime.datetime.now(datetime.UTC).isoformat()
-        source_url = self._config.source_url_template.format(dataset=dom_id, key=key)
+        source_url = self._config.source_url(dataset=dom_id, key=key)
         series = parse_bpstat_jsonstat(
             json.loads(ds_resp.text()),
             series_id=series_id,

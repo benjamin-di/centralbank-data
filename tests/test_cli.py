@@ -9,7 +9,7 @@ import pytest
 
 from centralbank_data.cli.main import main
 from centralbank_data.service import CentralBankService
-from tests.conftest import make_ecb_fake_transport
+from tests.conftest import fixture_clock, make_ecb_fake_transport
 
 
 @pytest.mark.surface("cli:providers")
@@ -49,7 +49,9 @@ def test_cli_describe(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> Non
 def test_cli_fetch_csv_golden_and_exit_codes(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    svc = CentralBankService(cache_dir=tmp_path, transport=make_ecb_fake_transport())
+    svc = CentralBankService(
+        cache_dir=tmp_path, transport=make_ecb_fake_transport(), clock=fixture_clock
+    )
     rc = main(["fetch", "ecb:EXR:D.USD.EUR.SP00.A", "--format", "csv"], service=svc)
     cap = capsys.readouterr()
     assert rc == 0

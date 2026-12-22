@@ -19,6 +19,7 @@ class SeedSeriesDef:
     frequency: str
     max_age_days: int
     unit: str | None = None
+    keywords: str = ""
 
     def series_id(self, provider: str) -> str:
         return f"{provider}:{self.dataset}:{self.key}"
@@ -49,6 +50,35 @@ class ProviderConfig:
     min_interval_seconds: float | None = None
     unit_code_map: dict[str, str] = field(default_factory=dict)
     seed_series: tuple[SeedSeriesDef, ...] = field(default_factory=tuple)
+    # Per-request timeout; None uses the transport default.
+    timeout_seconds: float | None = None
+    # How a keyless CSV spells its dimensions: "" (has a key column), "plain", or "interleaved"
+    # (each code column is followed by its label column).
+    key_layout: str = ""
+    # Extra query parameters for a retry when the full response exceeds the byte cap.
+    compact_params: dict[str, str] = field(default_factory=dict)
+    # Dataset-specific human-readable pages; other datasets use source_url_template.
+    source_urls: dict[str, str] = field(default_factory=dict)
+
+    def source_url(self, dataset: str, key: str) -> str:
+        """Return the page a person can open to verify this series."""
+        template = self.source_urls.get(dataset, self.source_url_template)
+        return template.format(dataset=dataset, key=key)
+
+    def seed_hits(self) -> list[SearchHit]:
+        """Return every curated series as a search hit."""
+        return [
+            SearchHit(
+                kind="series",
+                provider=self.key,
+                id=s.series_id(self.key),
+                title=s.title,
+                dataset=s.dataset,
+                frequency=s.frequency,
+                unit=s.unit,
+            )
+            for s in self.seed_series
+        ]
 
 
 class Provider(Protocol):

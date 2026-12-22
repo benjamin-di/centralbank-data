@@ -250,18 +250,7 @@ class BdeProvider:
         return self._config
 
     def seed_hits(self) -> list[SearchHit]:
-        return [
-            SearchHit(
-                kind="series",
-                provider=self._config.key,
-                id=s.series_id(self._config.key),
-                title=s.title,
-                dataset=s.dataset,
-                frequency=s.frequency,
-                unit=s.unit,
-            )
-            for s in self._config.seed_series
-        ]
+        return self._config.seed_hits()
 
     def list_dataflows(self) -> list[DatasetInfo]:
         """Build dataset list from BdE's official catalogo_ti.csv (grouped by lowercased table)."""
@@ -385,7 +374,7 @@ class BdeProvider:
 
         seed = self._seed_by_id.get(f"{ds_lower}:{series_id.key.upper()}")
         fetched_at = datetime.datetime.now(datetime.UTC).isoformat()
-        source_url = self._config.source_url_template.format(dataset=ds_lower, key=series_id.key)
+        source_url = self._config.source_url(dataset=ds_lower, key=series_id.key)
         series = parse_bde_csv_series(
             raw_body,
             series_id=series_id,

@@ -14,6 +14,13 @@ from typing import Any
 
 from centralbank_data.cache import default_cache_dir, sanitize_fts_query
 from centralbank_data.errors import CentralBankError, ErrorCode
+from centralbank_data.sqlite_support import (
+    begin_schema_build,
+    configure_connection,
+    discard_if_damaged,
+    is_locked,
+)
+from centralbank_data.supervisory.manifest import load_supervisory_units
 from centralbank_data.supervisory.models import (
     BankFactRow,
     BankFactsResult,
@@ -275,7 +282,8 @@ def _init_schema_on_conn(conn: sqlite3.Connection) -> None:
         "CREATE INDEX idx_ssm_bank_id ON ssm_stress_test(bank_id)",
         *_TIER2_DDL,
     ]
-    conn.execute("BEGIN IMMEDIATE")
+    if not begin_schema_build(conn, SUPERVISORY_SCHEMA_VERSION):
+        return
     try:
         existing = [
             str(r[0])
@@ -295,12 +303,53 @@ def _init_schema_on_conn(conn: sqlite3.Connection) -> None:
         raise
 
 
+def _resolve_unit(item_code: str, template: str) -> str:
+    """Resolve a unit from the installed map, not from the copy stored at ingest time.
+
+    Releases are only re-ingested when EBA's files change, so a stored unit would outlive a
+    correction to the map.
+    """
+    return load_supervisory_units().resolve(item_code, template=template)
+
+
+def _unit_of(row: sqlite3.Row) -> str | None:
+    template = row["metric_template"]
+    return None if template is None else _resolve_unit(str(row["item_code"]), str(template))
+
+
+# Everyday abbreviations -> the wording EBA uses in item labels.
+_METRIC_ALIASES: tuple[tuple[re.Pattern[str], str], ...] = tuple(
+    (re.compile(rf"\b{abbr}\b", re.IGNORECASE), full)
+    for abbr, full in (
+        ("cet ?1", "common equity tier 1"),
+        ("at1", "additional tier 1"),
+        ("t2", "tier 2"),
+        ("nii", "net interest income"),
+        ("rwas?", "risk exposure amount"),
+        ("trea", "total risk exposure amount"),
+        ("npls?", "non-performing"),
+        ("npes?", "non-performing exposures"),
+        ("p2r", "pillar 2 requirement"),
+        ("net profit", "profit or loss for the year"),
+    )
+)
+
+
+def metric_match_expression(query: str) -> str:
+    """Build an FTS expression matching the words as typed or in EBA's official wording."""
+    official = query
+    for pattern, full in _METRIC_ALIASES:
+        official = pattern.sub(full, official)
+    typed = sanitize_fts_query(query)
+    if official == query or not typed:
+        return typed
+    return f"({typed}) OR ({sanitize_fts_query(official)})"
+
+
 def _connect_sqlite(path: Path) -> sqlite3.Connection:
     conn = sqlite3.connect(path, timeout=10.0, isolation_level=None)
     conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA journal_mode=WAL")
-    conn.execute("PRAGMA busy_timeout=5000")
-    conn.execute("PRAGMA synchronous=NORMAL")
+    configure_connection(conn)
     return conn
 
 
@@ -514,7 +563,11 @@ class SupervisoryStore:
         return self._dir / ".downloads"
 
     def _ensure_initialized(self) -> None:
-        conn = _connect_sqlite(self._db_path)
+        try:
+            conn = _connect_sqlite(self._db_path)
+        except sqlite3.DatabaseError as exc:
+            discard_if_damaged(self._db_path, exc)
+            conn = _connect_sqlite(self._db_path)
         try:
             ver_row = conn.execute("PRAGMA user_version").fetchone()
             current_ver = int(ver_row[0]) if ver_row else 0
@@ -540,25 +593,16 @@ class SupervisoryStore:
                 has_stat1 is None
                 or conn.execute("SELECT 1 FROM sqlite_stat1 LIMIT 1").fetchone() is None
             ) and conn.execute("SELECT 1 FROM synced_releases LIMIT 1").fetchone() is not None:
-                conn.execute("ANALYZE")
+                try:
+                    conn.execute("ANALYZE")
+                except sqlite3.OperationalError as exc:
+                    if not is_locked(exc):  # statistics only affect speed; a sync refreshes them
+                        raise
         except sqlite3.DatabaseError as exc:
             conn.close()
-            for suffix in ("", "-wal", "-shm"):
-                p = Path(f"{self._db_path}{suffix}")
-                if p.exists():
-                    p.unlink()
+            discard_if_damaged(self._db_path, exc)
             conn = _connect_sqlite(self._db_path)
-            try:
-                _init_schema_on_conn(conn)
-            except sqlite3.DatabaseError as exc2:
-                raise CentralBankError(
-                    ErrorCode.INTERNAL_ERROR,
-                    f"Failed to initialize supervisory SQLite store: {exc2}",
-                ) from exc2
-            raise CentralBankError(
-                ErrorCode.INTERNAL_ERROR,
-                f"Corrupt supervisory store rebuilt: {exc}",
-            ) from exc
+            _init_schema_on_conn(conn)
         finally:
             conn.close()
 
@@ -849,7 +893,7 @@ class SupervisoryStore:
                 if exact_rows:
                     rows = exact_rows
                 else:
-                    safe_q = sanitize_fts_query(q_clean)
+                    safe_q = metric_match_expression(q_clean)
                     if safe_q:
                         rows = conn.execute(
                             f"""
@@ -881,7 +925,7 @@ class SupervisoryStore:
                     template=str(r["template"]),
                     category=str(r["category"]),
                     label=str(r["label"]),
-                    unit=str(r["unit"]),
+                    unit=_resolve_unit(str(r["item_code"]), str(r["template"])),
                     prev_items=tuple(json.loads(str(r["prev_items_json"] or "[]"))),
                 )
                 for r in rows
@@ -939,6 +983,41 @@ class SupervisoryStore:
                     if bid not in ids:
                         ids.append(bid)
         return ids, explicit_agg
+
+    def _require_known_references(
+        self,
+        conn: sqlite3.Connection,
+        dataset: SupervisoryDataset,
+        banks: Sequence[str] | None,
+        metrics: Sequence[str] | None,
+    ) -> None:
+        """Reject a bank or metric that matches nothing instead of returning an empty success."""
+        if dataset == "ssm_stress_test":
+            return  # SSM rows also match on the bank's printed name and have no item codes
+        for bank in banks or ():
+            if bank.strip() and not self._resolve_bank_ids(conn, [bank])[0]:
+                raise CentralBankError(
+                    ErrorCode.NOT_FOUND,
+                    f"No bank matches {bank!r}. Find the name or LEI with cb_search_banks.",
+                )
+        for metric in metrics or ():
+            code = metric.strip()
+            known = conn.execute(
+                "SELECT 1 FROM metrics WHERE dataset = ? AND item_code = ? LIMIT 1",
+                (dataset, code),
+            ).fetchone()
+            if not code or known is not None:
+                continue
+            similar = "; ".join(
+                f"{m.item_code} = {m.label[:60]}"
+                for m in self.list_metrics(dataset, query=code, limit=3)
+            )
+            hint = f" Similar items: {similar}." if similar else ""
+            raise CentralBankError(
+                ErrorCode.NOT_FOUND,
+                f"{metric!r} is not an item code in {dataset}.{hint} "
+                "Find codes with cb_list_bank_metrics.",
+            )
 
     def _is_dataset_synced(
         self,
@@ -1116,6 +1195,8 @@ class SupervisoryStore:
                     f"Run `cbdata banks sync` to populate supervisory.sqlite.",
                 )
 
+            self._require_known_references(conn, dataset, banks, metrics)
+
             if breakdown is not None:
                 if not self._is_breakdown_synced(conn, dataset, breakdown, ex_norm, manifest):
                     target_label = ex_norm or dataset
@@ -1275,7 +1356,8 @@ class SupervisoryStore:
         sql = f"""
             SELECT
                 f.exercise, f.domain, f.bank_id, i.canonical_lei, i.name AS bank_name,
-                i.country, f.period, f.item_code, m.label AS metric_label, m.unit,
+                i.country, f.period, f.item_code, m.label AS metric_label,
+                m.template AS metric_template,
                 f.assets_fv, f.assets_stages, f.exposure, f.fin_inst,
                 f.portfolio, f.mkt_modprod, f.mkt_risk,
                 f.amount, f.n_quarters, f.fin_year_end, f.is_default_slice
@@ -1321,7 +1403,7 @@ class SupervisoryStore:
                     metric_label=(
                         str(r["metric_label"]) if r["metric_label"] is not None else None
                     ),
-                    unit=str(r["unit"]) if r["unit"] is not None else None,
+                    unit=_unit_of(r),
                     domain=str(r["domain"]),
                     value_num=float(r["amount"]) if r["amount"] is not None else None,
                     n_quarters=int(r["n_quarters"]) if r["n_quarters"] is not None else None,
@@ -1411,7 +1493,8 @@ class SupervisoryStore:
         sql = f"""
             SELECT
                 f.exercise, f.bank_id, i.canonical_lei, i.name AS bank_name, i.country,
-                f.period, f.item_code, m.label AS metric_label, m.unit,
+                f.period, f.item_code, m.label AS metric_label,
+                m.template AS metric_template,
                 f.scenario, f.value_num, f.value_text
             FROM eba_stress_test_facts f
             JOIN institutions i ON i.bank_id = f.bank_id
@@ -1438,7 +1521,7 @@ class SupervisoryStore:
                 period=int(r["period"]),
                 item_code=str(r["item_code"]),
                 metric_label=str(r["metric_label"]) if r["metric_label"] is not None else None,
-                unit=str(r["unit"]) if r["unit"] is not None else None,
+                unit=_unit_of(r),
                 scenario=str(r["scenario"]),
                 value_num=float(r["value_num"]) if r["value_num"] is not None else None,
                 value_text=str(r["value_text"]) if r["value_text"] is not None else None,
@@ -1659,7 +1742,8 @@ class SupervisoryStore:
         sql = f"""
             SELECT
                 f.exercise, f.bank_id, i.canonical_lei, i.name AS bank_name, i.country,
-                f.period, f.item_code, m.label AS metric_label, m.unit,
+                f.period, f.item_code, m.label AS metric_label,
+                m.template AS metric_template,
                 f.country_code, f.maturity, f.accounting_portfolio, f.amount
             FROM transparency_sovereign_facts f
             JOIN institutions i ON i.bank_id = f.bank_id
@@ -1711,7 +1795,7 @@ class SupervisoryStore:
                     metric_label=(
                         str(r["metric_label"]) if r["metric_label"] is not None else None
                     ),
-                    unit=str(r["unit"]) if r["unit"] is not None else None,
+                    unit=_unit_of(r),
                     domain="sov",
                     value_num=float(r["amount"]) if r["amount"] is not None else None,
                     dimensions=dims,
@@ -1824,7 +1908,8 @@ class SupervisoryStore:
         sql = f"""
             SELECT
                 f.exercise, f.bank_id, i.canonical_lei, i.name AS bank_name, i.country,
-                f.period, f.item_code, m.label AS metric_label, m.unit,
+                f.period, f.item_code, m.label AS metric_label,
+                m.template AS metric_template,
                 f.portfolio, f.country_code, f.exposure, f.status,
                 f.perf_status, f.nace_code, f.country_rank, f.amount
             FROM transparency_credit_facts f
@@ -1957,7 +2042,7 @@ class SupervisoryStore:
                     metric_label=(
                         str(r["metric_label"]) if r["metric_label"] is not None else None
                     ),
-                    unit=str(r["unit"]) if r["unit"] is not None else None,
+                    unit=_unit_of(r),
                     domain="cre",
                     value_num=float(r["amount"]) if r["amount"] is not None else None,
                     dimensions=dims if dims else None,
@@ -2069,7 +2154,8 @@ class SupervisoryStore:
         sql = f"""
             SELECT
                 f.exercise, f.bank_id, i.canonical_lei, i.name AS bank_name, i.country,
-                f.period, f.item_code, m.label AS metric_label, m.unit,
+                f.period, f.item_code, m.label AS metric_label,
+                m.template AS metric_template,
                 f.approach, f.scenario, f.portfolio, f.ifrs9_stage,
                 f.exposure, f.country_code, f.perf_status, f.country_rank, f.amount
             FROM eba_stress_credit_facts f
@@ -2134,7 +2220,7 @@ class SupervisoryStore:
                     metric_label=(
                         str(r["metric_label"]) if r["metric_label"] is not None else None
                     ),
-                    unit=str(r["unit"]) if r["unit"] is not None else None,
+                    unit=_unit_of(r),
                     domain=approach,
                     scenario=str(r["scenario"]),
                     value_num=float(r["amount"]) if r["amount"] is not None else None,

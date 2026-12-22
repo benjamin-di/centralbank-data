@@ -8,7 +8,7 @@ import pytest
 
 from centralbank_data.errors import CentralBankError, ErrorCode
 from centralbank_data.service import CentralBankService
-from tests.conftest import make_ecb_fake_transport
+from tests.conftest import fixture_clock, make_ecb_fake_transport
 
 
 @pytest.mark.surface("sdk:CentralBankService.list_providers")
@@ -30,7 +30,7 @@ def test_sdk_list_providers(tmp_path: Path) -> None:
         "snb",
     }
     ecb = next(p for p in provs if p.provider == "ecb")
-    assert ecb.seed_series == 90
+    assert ecb.seed_series >= 98
 
 
 @pytest.mark.surface("sdk:CentralBankService.sync_catalog")
@@ -141,6 +141,7 @@ def test_sdk_status_and_canary(tmp_path: Path) -> None:
         cache_dir=tmp_path,
         enabled_providers=["ecb"],
         transport=make_ecb_fake_transport(),
+        clock=fixture_clock,
     )
     st_offline = svc.status(check=False)
     assert st_offline[0].canary_ok is None

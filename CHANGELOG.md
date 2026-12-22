@@ -2,6 +2,62 @@
 
 All notable changes to `centralbank-data` will be documented in this file.
 
+## [0.8.1] - 2026-12-01
+
+### Added
+- `sort_by="amount_desc"` for bank-level facts, and dataset, breakdown, and size telemetry.
+
+### Changed
+- Supervisory queries use SQLite statistics, and per-request access logs are off.
+
+## [0.8.0] - 2026-12-01
+
+### Added
+- Background supervisory sync for the HTTP server (`CBDATA_SUPERVISORY_AUTO_SYNC`, `CBDATA_SUPERVISORY_GRANULAR`).
+- Bank-level supervisory data: EBA Transparency Exercise, EBA Stress Test, and ECB SSM Stress Test, with granular breakdowns, `cbdata banks`, and three MCP tools.
+
+### Fixed
+- Supervisory sync commits inside a WAL transaction, so readers never see a half-loaded release.
+
+## [0.7.0] - 2026-12-01
+
+### Added
+- `countries` filter for comparisons, `include_latest` for search, and a background revalidator for the HTTP server.
+- ECB Supervisory Banking Statistics headline ratios.
+
+## [0.6.0] - 2026-11-30
+
+### Added
+- Per-call telemetry, ETag revalidation, per-host pacing, and batched SDMX requests.
+
+## [0.5.1] - 2026-11-30
+
+### Added
+- Cyprus headline series.
+
+## [0.5.0] - 2026-11-30
+
+### Added
+- `compare_to` changes in comparisons, a dataset schema cache, and headline series for Poland, Czech Republic, Hungary, Romania, Iceland, France, Netherlands, and Austria.
+
+### Changed
+- Multi-series requests run in parallel.
+
+## [0.4.1] - 2026-11-30
+
+### Added
+- Italy, Ireland, and Greece headline series.
+
+## [0.4.0] - 2026-11-30
+
+### Added
+- Banco de Portugal and Banco de España.
+
+## [0.3.2] - 2026-11-30
+
+### Fixed
+- Dataset descriptions for BIS, Eurostat, and the National Bank of Belgium, and bounded fallbacks for oversized responses.
+
 ## [0.3.1] - 2026-11-30
 
 ### Added

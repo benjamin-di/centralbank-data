@@ -1,0 +1,548 @@
+"""Data currency, failure handling, and the rule that a healthy database is never deleted."""
+
+from __future__ import annotations
+
+import asyncio
+import csv
+import datetime
+import sqlite3
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any
+
+import httpx
+import pytest
+from fastmcp import Client
+
+from centralbank_data import __version__
+from centralbank_data.cache import CacheStore
+from centralbank_data.errors import CentralBankError, ErrorCode
+from centralbank_data.freshness import classify_freshness, default_max_age_days
+from centralbank_data.indicators import CANONICAL_INDICATORS
+from centralbank_data.mcp.server import create_mcp_server
+from centralbank_data.models import (
+    DatasetInfo,
+    Observation,
+    SeriesData,
+    SeriesID,
+    normalize_period,
+)
+from centralbank_data.providers.boe import _frequency_from_code
+from centralbank_data.providers.registry import load_provider_configs
+from centralbank_data.revalidator import BackgroundRevalidator, default_canonical_series
+from centralbank_data.service import CentralBankService
+from centralbank_data.supervisory.manifest import load_supervisory_units
+from centralbank_data.supervisory.store import SupervisoryStore
+from centralbank_data.transport import DEFAULT_USER_AGENT, Transport, quick_fail
+
+DAY = datetime.date
+NOW = datetime.datetime(2026, 12, 22, 9, 0, tzinfo=datetime.UTC)
+
+
+def _csv(key: str, rows: list[tuple[str, str]]) -> bytes:
+    freq = key.split(".")[1]
+    body = "".join(f"{key},{freq},{period},{value}\n" for period, value in rows)
+    return f"KEY,FREQ,TIME_PERIOD,OBS_VALUE\n{body}".encode()
+
+
+def _service(
+    tmp_path: Path,
+    handler: Any,
+    providers: list[str],
+    clock: Any = lambda: NOW,
+) -> CentralBankService:
+    transport = Transport(
+        min_interval_seconds=0.0,
+        sleeper=lambda _s: None,
+        client=httpx.Client(transport=httpx.MockTransport(handler)),
+    )
+    return CentralBankService(
+        cache_dir=tmp_path, enabled_providers=providers, transport=transport, clock=clock
+    )
+
+
+# --- Freshness ------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("latest", "frequency", "expected"),
+    [
+        (DAY(2026, 12, 18), "D", "current"),
+        (DAY(2026, 12, 1), "D", "overdue"),
+        (DAY(2025, 7, 31), "D", "inactive"),
+        (DAY(2026, 11, 30), "M", "current"),
+        (DAY(2026, 8, 31), "M", "overdue"),
+        (DAY(2025, 12, 31), "M", "inactive"),
+        (DAY(2026, 6, 30), "Q", "current"),
+        (DAY(2025, 12, 31), "A", "current"),
+        (DAY(2026, 12, 31), "M", "current"),  # period still running
+        (DAY(2020, 1, 1), "E", "unknown"),
+        (None, "D", "unknown"),
+    ],
+)
+def test_freshness_follows_the_publishing_cycle(
+    latest: datetime.date | None, frequency: str, expected: str
+) -> None:
+    age, freshness = classify_freshness(latest, NOW.date(), default_max_age_days(frequency))
+    assert freshness == expected
+    assert age is None if latest is None else age is not None and age >= 0
+
+
+def test_discontinued_series_is_flagged_on_every_surface(tmp_path: Path) -> None:
+    """Regression: SNB stopped a table in July 2025 and 0.378% was still served as current."""
+    key = "FM.D.U2.EUR.4F.KR.DFR.LEV"
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = _csv(key, [("2025-07-30", "0.38"), ("2025-07-31", "0.378"), ("2025-08-01", "")])
+        return httpx.Response(200, content=body, request=request)
+
+    svc = _service(tmp_path, handler, ["ecb"])
+    sid = "ecb:FM:D.U2.EUR.4F.KR.DFR.LEV"
+    for _ in ("from upstream", "from cache"):
+        series = svc.get_series(sid, last_n=1)
+        assert series.stale is False
+        assert (series.freshness, series.age_days) == ("inactive", 509)
+        # The newest valued observation, although the window holds only a blank
+        assert (series.latest_period, series.latest_value) == ("2025-07-31", 0.378)
+
+    entry = svc.compare_indicators("policy_rate").entries[0]
+    assert entry.ok and entry.freshness == "inactive"
+    assert entry.as_of_value is None and entry.latest_value == 0.378
+    # The same value was valid when it was published
+    past = svc.compare_indicators("policy_rate", as_of="2025-08-05").entries[0]
+    assert past.as_of_value == 0.378
+
+    status = svc.status(check=True)[0]
+    assert status.canary_ok is False
+
+    async def run() -> None:
+        async with Client(create_mcp_server(service=svc)) as client:
+            got = await client.call_tool("cb_get_series", {"series_ids": [sid], "last_n": 1})
+            assert got.structured_content["series"][0]["freshness"] == "inactive"
+            assert "INACTIVE" in got.content[0].text
+            cmp = await client.call_tool("cb_compare_indicators", {"indicator": "policy_rate"})
+            assert "no value for 2026-12-22" in cmp.content[0].text
+
+    asyncio.run(run())
+
+
+def test_a_window_ending_in_the_past_is_not_called_inactive(tmp_path: Path) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200, content=_csv("EXR.D.USD.EUR.SP00.A", [("2010-01-04", "1.44")]), request=request
+        )
+
+    svc = _service(tmp_path, handler, ["ecb"])
+    found = svc.select("ecb", "EXR", "D..EUR.SP00.A", start="2010-01-01", end="2010-01-05")
+    assert found[0].freshness == "unknown"
+
+
+def test_every_indicator_member_is_curated_with_a_publishing_cycle() -> None:
+    curated = {
+        seed.series_id(key): seed
+        for key, cfg in load_provider_configs().items()
+        for seed in cfg.seed_series
+    }
+    for definition in CANONICAL_INDICATORS.values():
+        ids = [m.series_id for m in definition.members]
+        assert len(ids) == len(set(ids))
+        for member in definition.members:
+            assert member.series_id in curated, member.series_id
+            assert curated[member.series_id].max_age_days > 0
+            SeriesID.parse(member.series_id)
+
+
+def test_curated_series_ids_are_unique() -> None:
+    for cfg in load_provider_configs().values():
+        ids = [s.series_id(cfg.key) for s in cfg.seed_series]
+        assert len(ids) == len(set(ids)), cfg.key
+
+
+# --- Upstream failures ------------------------------------------------------------------------
+
+
+def test_gateway_error_is_retried_once_and_does_not_count_as_a_failure() -> None:
+    calls: list[int] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(1)
+        return httpx.Response(504 if len(calls) == 1 else 200, content=b"ok", request=request)
+
+    transport = Transport(
+        min_interval_seconds=0.0,
+        sleeper=lambda _s: None,
+        client=httpx.Client(transport=httpx.MockTransport(handler)),
+    )
+    hosts = frozenset({"example.test"})
+    resp = transport.get("https://example.test/x", provider="p", allowed_hosts=hosts)
+    assert (resp.status_code, len(calls)) == (200, 2)
+    assert transport._breakers == {}
+
+    calls.clear()
+    with quick_fail(5.0), pytest.raises(CentralBankError):
+        transport.get("https://example.test/x", provider="p", allowed_hosts=hosts)
+    assert len(calls) == 1, "a caller holding a cached copy must not wait for a retry"
+
+
+def test_read_timeout_is_not_retried() -> None:
+    calls: list[int] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(1)
+        raise httpx.ReadTimeout("slow", request=request)
+
+    transport = Transport(
+        min_interval_seconds=0.0,
+        sleeper=lambda _s: None,
+        client=httpx.Client(transport=httpx.MockTransport(handler)),
+    )
+    with pytest.raises(CentralBankError) as err:
+        transport.get(
+            "https://example.test/x", provider="p", allowed_hosts=frozenset({"example.test"})
+        )
+    assert err.value.code == ErrorCode.PROVIDER_UNAVAILABLE and err.value.retryable
+    assert len(calls) == 1
+
+
+@pytest.mark.surface("sdk:CentralBankService.get_many")
+def test_failed_batch_serves_cached_copies_without_repeating_the_failure(tmp_path: Path) -> None:
+    """Regression: one slow ECB batch became 14 single requests and opened the breaker."""
+    clock = [NOW]
+    calls: list[str] = []
+    down = [False]
+    keys = ["D.USD.EUR.SP00.A", "D.GBP.EUR.SP00.A", "D.CHF.EUR.SP00.A"]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request.url.path)
+        if down[0]:
+            raise httpx.ReadTimeout("slow", request=request)
+        rows = b"".join(
+            _csv(f"EXR.{k}", [("2026-12-21", "1.1")]).split(b"\n", 1)[1] for k in keys[:2]
+        )
+        return httpx.Response(
+            200, content=b"KEY,FREQ,TIME_PERIOD,OBS_VALUE\n" + rows, request=request
+        )
+
+    svc = _service(tmp_path, handler, ["ecb"], clock=lambda: clock[0])
+    ids = [f"ecb:EXR:{k}" for k in keys]
+    first = svc.get_many(ids[:2])
+    assert all(isinstance(r, SeriesData) for r in first.values()) and len(calls) == 1
+
+    down[0] = True
+    clock[0] += datetime.timedelta(hours=12)
+    calls.clear()
+    second = svc.get_many(ids)
+    assert len(calls) == 1, calls
+    for cached_id in ids[:2]:
+        series = second[cached_id]
+        assert isinstance(series, SeriesData) and series.stale is True
+    missing = second[ids[2]]
+    assert isinstance(missing, CentralBankError)
+    assert missing.code == ErrorCode.PROVIDER_UNAVAILABLE
+    # An explicit refresh must not quietly return old data
+    refreshed = svc.get_many(ids[:2], refresh=True)
+    assert all(isinstance(r, CentralBankError) for r in refreshed.values())
+
+
+def test_one_invalid_series_does_not_fail_the_others(tmp_path: Path) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if "+" in request.url.path or "ZZZ" in request.url.path:
+            return httpx.Response(404, request=request)
+        key = "EXR." + request.url.path.rsplit("/", 1)[-1]
+        return httpx.Response(200, content=_csv(key, [("2026-12-21", "1.1")]), request=request)
+
+    svc = _service(tmp_path, handler, ["ecb"])
+    out = svc.get_many(["ecb:EXR:D.USD.EUR.SP00.A", "ecb:EXR:D.ZZZ.EUR.SP00.A", "nonsense"])
+    assert isinstance(out["ecb:EXR:D.USD.EUR.SP00.A"], SeriesData)
+    codes = [r.code for r in out.values() if isinstance(r, CentralBankError)]
+    assert codes == [ErrorCode.NOT_FOUND, ErrorCode.INVALID_ARGUMENT]
+
+
+def test_search_reports_why_a_latest_value_is_missing(tmp_path: Path) -> None:
+    svc = _service(tmp_path, lambda r: httpx.Response(500, request=r), ["ecb"])
+
+    async def run() -> None:
+        async with Client(create_mcp_server(service=svc)) as client:
+            res = await client.call_tool(
+                "cb_search_series", {"query": "3-month Euribor", "include_latest": True}
+            )
+            assert res.structured_content["hits"][0]["latest_error"] == "provider_unavailable"
+            assert "latest value unavailable" in res.content[0].text
+            none = await client.call_tool("cb_search_series", {"query": "zebra crossing"})
+            assert "cb_compare_indicators" in none.structured_content["hint"]
+
+    asyncio.run(run())
+
+
+# --- SDMX dialects without a key column ---------------------------------------------------------
+
+BIS_ROWS = (
+    b"FREQ,REF_AREA,UNIT_MEASURE,UNIT_MULT,TIME_PERIOD,OBS_VALUE,OBS_STATUS\n"
+    b"M,GB,771,0,2026-10,3.6,A\nM,US,771,0,2026-10,3.7,A\n"
+)
+NB_ROWS = (
+    b"FREQ;Frequency;BASE_CUR;Base Currency;QUOTE_CUR;Quote Currency;TENOR;Tenor;"
+    b"DECIMALS;TIME_PERIOD;OBS_VALUE\n"
+    b"B;Business;USD;US dollar;NOK;Norwegian krone;SP;Spot;4;2026-12-21;9.95\n"
+    b"B;Business;EUR;Euro;NOK;Norwegian krone;SP;Spot;4;2026-12-21;10.65\n"
+)
+
+
+def test_keyless_dialects_rebuild_series_ids(tmp_path: Path) -> None:
+    """Regression: select() returned an empty list for BIS, Eurostat, Norges Bank and NBB."""
+    calls: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request.url.path)
+        body = NB_ROWS if "norges" in request.url.host else BIS_ROWS
+        return httpx.Response(200, content=body, request=request)
+
+    svc = _service(tmp_path, handler, ["bis", "nb"])
+    ids = [s.series_id for s in svc.select("bis", "WS_LONG_CPI", "M..771", last_n=1)]
+    assert ids == ["bis:WS_LONG_CPI:M.GB.771", "bis:WS_LONG_CPI:M.US.771"]
+    ids = [s.series_id for s in svc.select("nb", "EXR", "B..NOK.SP", last_n=1)]
+    assert ids == ["nb:EXR:B.USD.NOK.SP", "nb:EXR:B.EUR.NOK.SP"]
+
+    calls.clear()
+    out = svc.get_many(["bis:WS_LONG_CPI:M.GB.771", "bis:WS_LONG_CPI:M.US.771"])
+    values = [r.latest_value for r in out.values() if isinstance(r, SeriesData)]
+    assert values == [3.6, 3.7]
+    assert len(calls) == 1 and "GB+US" in calls[0]
+    gb = out["bis:WS_LONG_CPI:M.GB.771"]
+    assert isinstance(gb, SeriesData)
+    assert gb.unit == "Year-on-year changes, in per cent"
+    assert gb.title.startswith("United Kingdom CPI")
+    assert gb.source_url.endswith("BIS,WS_LONG_CPI,1.0/M.GB.771")
+
+
+def test_oversized_series_is_fetched_without_row_notes(tmp_path: Path) -> None:
+    """Regression: BIS repeats pages of notes per row, so Japan's rate passed the 16 MiB cap."""
+    seen: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(str(request.url.query, "ascii"))
+        if "detail=dataonly" in seen[-1]:
+            return httpx.Response(
+                200,
+                content=b"FREQ,REF_AREA,TIME_PERIOD,OBS_VALUE\nD,JP,2026-12-15,1.25\n",
+                request=request,
+            )
+        return httpx.Response(200, content=b"x" * 5000, request=request)
+
+    transport = Transport(
+        min_interval_seconds=0.0,
+        max_response_bytes=1000,
+        client=httpx.Client(transport=httpx.MockTransport(handler)),
+    )
+    svc = CentralBankService(
+        cache_dir=tmp_path, enabled_providers=["bis"], transport=transport, clock=lambda: NOW
+    )
+    series = svc.get_series("bis:WS_CBPOL:D.JP")
+    assert (series.latest_value, series.unit) == (1.25, "Per cent per year")
+    assert len(seen) == 2
+
+
+def test_danish_history_falls_back_to_recent_years_when_too_slow(tmp_path: Path) -> None:
+    windows: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = request.content.decode()
+        windows.append("full" if "7500" in body else "recent")
+        if windows[-1] == "full":
+            raise httpx.ReadTimeout("slow", request=request)
+        rows = "INSTRUMENT;LAND;OPGOER;TID;INDHOLD\nOIBNAA;DK;E;2026M12D21;2.35\n"
+        return httpx.Response(200, content=rows.encode(), request=request)
+
+    svc = _service(tmp_path, handler, ["nationalbanken"])
+    series = svc.get_series("nationalbanken:DNRENTD:INSTRUMENT=OIBNAA,LAND=DK,OPGOER=E")
+    assert windows == ["full", "recent"]
+    assert series.latest_value == 2.35
+    assert "500" in series.attributes["history"]
+
+
+def test_native_frequencies_are_recognised_without_a_curated_entry() -> None:
+    assert [_frequency_from_code(c) for c in ("IUDBEDR", "LPMAUYN", "LPQB3PS", "X")] == [
+        "D",
+        "M",
+        "Q",
+        "D",
+    ]
+    assert normalize_period("30 Sep 2026", "Q") == ("2026-Q3", DAY(2026, 9, 30))
+    assert normalize_period("2026-05-31", "Q") == ("2026-Q2", DAY(2026, 6, 30))
+    assert normalize_period("31 Dec 2025", "A") == ("2025", DAY(2025, 12, 31))
+
+
+# --- Local databases -----------------------------------------------------------------------------
+
+
+def _one_point() -> SeriesData:
+    return SeriesData(
+        series_id="ecb:X:Y",
+        provider="ecb",
+        dataset="X",
+        key="Y",
+        title="t",
+        frequency="D",
+        unit=None,
+        unit_multiplier=0,
+        source_url="",
+        last_updated=None,
+        fetched_at=NOW.isoformat(),
+        observations=(Observation("2026-12-21", DAY(2026, 12, 21), 1.0),),
+    )
+
+
+def test_locked_cache_is_never_deleted(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Regression: a lock during an upgrade was mistaken for corruption and wiped the cache."""
+    store = CacheStore(tmp_path)
+    store.put_series(_one_point())
+    holder = sqlite3.connect(store.db_path, isolation_level=None)
+    holder.execute("DROP INDEX idx_observations_date_period")  # leaves an upgrade to apply
+    holder.execute("BEGIN IMMEDIATE")
+    real_connect = CacheStore._connect
+
+    def impatient(self: CacheStore) -> sqlite3.Connection:
+        conn = real_connect(self)
+        conn.execute("PRAGMA busy_timeout=20")
+        return conn
+
+    monkeypatch.setattr(CacheStore, "_connect", impatient)
+    with pytest.raises(CentralBankError) as err:
+        CacheStore(tmp_path)
+    assert err.value.retryable and "locked" in err.value.message
+    holder.execute("ROLLBACK")
+    holder.close()
+    assert CacheStore(tmp_path).get_series("ecb:X:Y") is not None
+
+
+def test_locked_supervisory_store_is_never_deleted(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from centralbank_data.supervisory import store as store_module
+
+    path = SupervisoryStore(tmp_path).db_path
+    holder = sqlite3.connect(path, isolation_level=None)
+    holder.execute("PRAGMA user_version = 1")  # leaves an upgrade to apply
+    holder.execute("CREATE TABLE keepsake (x)")
+    holder.execute("BEGIN IMMEDIATE")
+    real_connect = store_module._connect_sqlite
+
+    def impatient(db_path: Path) -> sqlite3.Connection:
+        conn = real_connect(db_path)
+        conn.execute("PRAGMA busy_timeout=20")
+        return conn
+
+    monkeypatch.setattr(store_module, "_connect_sqlite", impatient)
+    with pytest.raises(CentralBankError):
+        SupervisoryStore(tmp_path)
+    holder.execute("ROLLBACK")
+    assert holder.execute("SELECT COUNT(*) FROM keepsake").fetchone() == (0,)
+    holder.close()
+
+
+@pytest.mark.parametrize("name", ["store.sqlite", "supervisory.sqlite"])
+def test_damaged_database_is_rebuilt_and_usable_at_once(tmp_path: Path, name: str) -> None:
+    (tmp_path / name).write_bytes(b"this is not a database" * 100)
+    if name == "store.sqlite":
+        store = CacheStore(tmp_path)
+        store.put_series(_one_point())
+        assert store.get_series("ecb:X:Y") is not None
+    else:
+        assert SupervisoryStore(tmp_path).synced_digests("TE2025") == {}
+
+
+def test_processes_starting_together_share_one_new_database(tmp_path: Path) -> None:
+    """Regression: the second process hit 'table already exists' and would delete the file."""
+    script = (
+        "import sys, pathlib\n"
+        "from centralbank_data.cache import CacheStore\n"
+        "from centralbank_data.supervisory.store import SupervisoryStore\n"
+        "sys.stdin.readline()\n"
+        "for n in range(6):\n"
+        "    d = pathlib.Path(sys.argv[1]) / str(n)\n"
+        "    CacheStore(d); SupervisoryStore(d)\n"
+    )
+    workers = [
+        subprocess.Popen(
+            [sys.executable, "-c", script, str(tmp_path)],
+            stdin=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        for _ in range(6)
+    ]
+    for worker in workers:
+        assert worker.stdin is not None
+        worker.stdin.write("go\n")
+        worker.stdin.flush()
+    for worker in workers:
+        _, stderr = worker.communicate(timeout=60)
+        assert worker.returncode == 0, stderr
+
+
+# --- Background refresher ------------------------------------------------------------------------
+
+
+def test_refresher_keeps_every_indicator_member_warm() -> None:
+    targets = {sid for sid, _, _ in default_canonical_series()}
+    members = {m.series_id for d in CANONICAL_INDICATORS.values() for m in d.members}
+    assert targets == members
+    refresher = BackgroundRevalidator(series_targets=[])
+    assert refresher.interval_for("ecb", "D") == 20 * 60
+    assert refresher.interval_for("ecb", "M") == 6 * 3600
+    assert refresher.interval_for("estat", "Q") == 6 * 3600
+
+
+def test_expired_catalogs_are_refreshed_and_failures_keep_the_old_one(tmp_path: Path) -> None:
+    """Regression: catalogs only refreshed when a dataset lookup missed, so they aged for weeks."""
+    clock = [NOW]
+    svc = _service(
+        tmp_path, lambda r: httpx.Response(500, request=r), ["boe", "ecb"], clock=lambda: clock[0]
+    )
+    svc._cache.put_catalog("ecb", [DatasetInfo("ecb", "EXR", "ECB", "Exchange Rates")])
+    svc.sync_catalog("boe")
+    assert svc.refresh_expired_catalogs() == {}
+    clock[0] += datetime.timedelta(days=8)
+    assert {p.provider: p.catalog_expired for p in svc.list_providers()} == {
+        "boe": True,
+        "ecb": True,
+    }
+    assert svc.refresh_expired_catalogs() == {
+        "boe": "1 datasets",
+        "ecb": "provider_unavailable",
+    }
+    assert svc._cache.get_dataset("ecb", "EXR") is not None
+
+
+# --- Supervisory units ---------------------------------------------------------------------------
+
+
+def test_every_official_item_has_a_unit_consistent_with_its_values() -> None:
+    """Regression: CET1 capital of 48,444 (EUR mn) was labelled a ratio, and ratios EUR mn.
+
+    The fixture lists every item in EBA's dictionaries with the largest magnitude observed.
+    """
+    units = load_supervisory_units()
+    fixture = Path(__file__).parent / "fixtures" / "eba_items.csv"
+    with fixture.open(encoding="utf-8", newline="") as fp:
+        items = list(csv.DictReader(fp))
+    assert len(items) > 450
+    for item in items:
+        code = "25" + item["suffix"]
+        unit = units.resolve(code, template=item["template"])
+        largest = float(item["max_abs_observed"]) if item["max_abs_observed"] else None
+        label = item["label"].lower()
+        where = (code, item["label"], unit, largest)
+        assert unit in {"eur_mn", "ratio", "code"}, where
+        if unit == "ratio" and largest is not None:
+            assert largest <= 10, where
+        if largest is not None and largest > 10:
+            assert unit == "eur_mn", where
+        if "capital ratio" in label or "percentage of" in label or label.startswith("leverage rat"):
+            assert unit == "ratio" or "exposure measure" in label, where
+
+
+def test_version_has_one_source() -> None:
+    assert f"centralbank-data/{__version__} " in DEFAULT_USER_AGENT
+    assert __version__ != "0+unknown"

@@ -1,6 +1,6 @@
 # European & UK Central Bank Data Warehouses
 
-Live-verified technical reference for the **10 targeted** European & UK central bank / statistical warehouses, plus documented parked and blocked institutions. Every endpoint, HTTP status, payload size, and quirk below was verified live on **2026-11-30**.
+Live-verified technical reference for the supported European & UK central bank / statistical warehouses, plus documented parked and blocked institutions. Every endpoint, HTTP status, payload size, and quirk below was verified live on **2026-11-30**.
 
 ---
 
@@ -134,6 +134,4 @@ Documented for completeness after live verification on **2026-11-30** (their hea
   - **MNB (Hungary)**: `mnb.hu/arfolyamok.asmx` (legacy SOAP FX).
 - **Redundant or blocked Eurozone NCBs (parked):**
   - **Banque de France (Webstat)**: `webstat.banque-france.fr/api/explore/v2.1/` — 42,803 of 42,804 datasets have `has_records: false` anonymously (`{"total_count": 0}`).
-  - **Banco de Portugal (BPstat)**: `bpstat.bportugal.pt/data/v1/` — live JSON-stat 2.0, parked until a consumer needs Portugal-only series beyond ECB/Eurostat.
-  - **Banco de España (`bierest`)**: keyless JSON API + Latin-1 catalog at `bde.es/webbe/es/estadisticas/compartido/datos/csv/catalogo_be.csv`, parked until needed beyond ECB/Eurostat.
   - **DNB (Netherlands)**: `data.dnb.nl`/`developer.dnb.nl` fail DNS, `www.dnb.nl` returns Akamai `403`, `api.dnb.nl` requires an undocumented APIM key.
