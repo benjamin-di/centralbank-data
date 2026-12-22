@@ -2,6 +2,32 @@
 
 All notable changes to `centralbank-data` will be documented in this file.
 
+## [0.11.0] - 2026-12-22
+
+### Changed
+- UK inflation comes from the Office for National Statistics, about a month earlier than before. US, Canadian, Korean and Brazilian inflation come from the OECD, one to two months earlier, with identical values.
+- UK M4 is stated in millions of pounds. It was reported as pounds.
+- The two Bank of England exchange rates are titled GBP/USD and GBP/EUR, which is what their values are.
+- The background refresher asks for all countries of a dataset at once, and waits an hour when a publisher says it is asked too often.
+
+### Added
+- The UK Office for National Statistics (`ons`): 42 curated series, any other of its 58,000 by code, and a live search of its datasets.
+- The OECD (`oecd`): inflation, core and food inflation, unemployment, GDP, 10-year yields, interbank rates, retail sales, trade, current account, money, share prices and consumer confidence, for the countries that are up to date.
+- Eurostat quarterly GDP growth, government debt and budget balance, retail sales, wages, producer prices, industrial production and youth unemployment; ECB food inflation; BIS government, household and private debt and 37 rates against the US dollar.
+- A test asks 41 subjects for 26 countries and allows only the right series or a note about what is missing.
+- Comparisons `core_cpi_yoy` and `government_debt`. The other comparisons gain the UK, the US, Japan, Canada and more.
+- `unit_label` says the unit and its scale in words, such as "million pounds sterling".
+- `attributes.period_note` says which months a three-month average covers.
+
+### Fixed
+- A currency pair quoted the other way round from the question says so in `not_covered`.
+- Words that only give context in a title ("% of GDP", "US dollars", "excluding tobacco") no longer decide a search.
+- BIS datasets published above version 1.0, such as `WS_TC`, can be reached.
+
+### Upgrade
+- Action required: none.
+- Rollback: compatible with 0.10.0 and 0.9.1.
+
 ## [0.10.0] - 2026-12-22
 
 ### Added
