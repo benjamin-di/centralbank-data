@@ -63,9 +63,10 @@ BBK_EXR_CSV = (
 )
 
 NB_POLICY_CSV = (
-    "FREQ;Frequency;INSTRUMENT_TYPE;Instrument Type;UNIT_MEASURE;Unit of Measure;TIME_PERIOD;OBS_VALUE\n"
-    "B;Business;KPRA;Key policy rate;PCPA;Percent;2026-11-25;4.5\n"
-    "B;Business;KPRA;Key policy rate;PCPA;Percent;2026-11-26;4.5\n"
+    "FREQ;Frequency;INSTRUMENT_TYPE;Instrument Type;TENOR;Tenor;UNIT_MEASURE;Unit of Measure;"
+    "TIME_PERIOD;OBS_VALUE\n"
+    "B;Business;KPRA;Key policy rate;SD;Policy rate;R;Rate;2026-11-25;4.5\n"
+    "B;Business;KPRA;Key policy rate;SD;Policy rate;R;Rate;2026-11-26;4.5\n"
 )
 
 ESTAT_HICP_CSV = (

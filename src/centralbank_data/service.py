@@ -289,7 +289,7 @@ class CentralBankService:
                     return [_dataset_hit(known)]
 
         groups = parse_query(query)
-        if not groups:
+        if not any(g.alternatives for g in groups):
             return []
 
         # Sort key: best coverage, then curated series, then the euro area when no country was

@@ -6,6 +6,7 @@ import csv
 import datetime
 import io
 import json
+import re
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 from xml.etree.ElementTree import Element
@@ -27,6 +28,7 @@ from centralbank_data.providers.base import ProviderConfig
 if TYPE_CHECKING:
     from centralbank_data.transport import HttpResponse, Transport
 
+_INTEGER_RE = re.compile(r"-?[0-9]{1,3}")
 _XML_LANG = "{http://www.w3.org/XML/1998/namespace}lang"
 
 
@@ -452,7 +454,7 @@ def parse_sdmx_csv(
         # Some hubs answer a key that omits a dimension with every matching series at once.
         return CentralBankError(
             ErrorCode.INVALID_ARGUMENT,
-            f"Key {key!r} matches more than one series in {config.key}:{dataset}; "
+            f"Key {key!r} does not identify exactly one series in {config.key}:{dataset}; "
             "spell out every dimension (see cb_describe_dataset).",
         )
 
@@ -461,6 +463,16 @@ def parse_sdmx_csv(
     period_at = next((i for i, name in enumerate(fieldnames) if name in period_cols), 0)
     identity_cols = fieldnames[:period_at] if config.key_layout else []
     expected_identity: tuple[str | None, ...] | None = None
+    expected_dims = (
+        _dimension_columns(
+            fieldnames,
+            layout=config.key_layout,
+            period_cols=period_cols,
+            count=expected_key.count(".") + 1,
+        )
+        if expected_key is not None and config.key_layout
+        else []
+    )
 
     grouped: dict[str, list[dict[str, str]]] = {}
     for row in reader:
@@ -473,6 +485,10 @@ def parse_sdmx_csv(
             s_key = expected_key
             full_key = _first_present(row, key_cols)
             if full_key and full_key.removeprefix(f"{dataset}.").upper() != expected_key.upper():
+                raise _ambiguous(expected_key)
+            # A keyless dialect must describe the series asked for (NBB omits trailing segments).
+            stated = [(row.get(c) or "").strip().upper() for c in expected_dims]
+            if stated != expected_key.upper().split(".")[: len(stated)]:
                 raise _ambiguous(expected_key)
             identity = tuple(row.get(c) for c in identity_cols)
             if expected_identity is None:
@@ -501,7 +517,7 @@ def parse_sdmx_csv(
         raw_unit = _first_present(first, unit_cols)
         unit = config.unit_code_map.get(raw_unit, raw_unit) if raw_unit is not None else None
         mult_raw = _first_present(first, unit_mult_cols)
-        unit_mult = int(mult_raw) if mult_raw and mult_raw.lstrip("-").isdigit() else 0
+        unit_mult = int(mult_raw) if mult_raw and _INTEGER_RE.fullmatch(mult_raw) else 0
 
         attrs: dict[str, str] = {}
         for attr_col in ("DECIMALS", "COLLECTION", "TITLE_COMPL"):
@@ -741,7 +757,7 @@ class SdmxEngine:
             unit = _first_present(row, columns.get("unit", ("UNIT_MEASURE",)))
             if key.upper() != series.key.upper():
                 continue
-            if multiplier is None or not multiplier.lstrip("-").isdigit():
+            if multiplier is None or not _INTEGER_RE.fullmatch(multiplier):
                 break
             title = sanitize_text(_first_present(row, columns.get("title", ("TITLE",))))
             return replace(

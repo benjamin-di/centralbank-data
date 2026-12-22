@@ -532,6 +532,7 @@ def test_oversized_response_keeps_the_scale_of_its_values(tmp_path: Path) -> Non
     [
         "Q,DE,USD,,Credit,2026-Q2,223\n",  # blank multiplier
         "Q,FR,USD,3,Credit,2026-Q2,223\n",  # another series
+        "Q,DE,USD,--9,Credit,2026-Q2,223\n",  # not a number
         "",
     ],
 )
@@ -559,6 +560,25 @@ def test_oversized_response_without_a_proven_scale_is_refused(
         svc.get_series("bis:WS_TC:Q.DE")
     assert err.value.code == ErrorCode.PROVIDER_UNAVAILABLE
     assert svc._cache.get_series("bis:WS_TC:Q.DE") is None
+
+
+def test_values_of_another_series_are_never_filed_under_the_requested_one(tmp_path: Path) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        host = request.url.host
+        if "bis" in host:
+            body = "FREQ,BORROWERS_CTY,UNIT_MULT,TIME_PERIOD,OBS_VALUE\nQ,FR,9,2026-Q2,456\n"
+        elif "norges" in host:
+            body = NB_ROWS.decode().split("\nB;Business;EUR")[0] + "\n"
+        else:
+            body = "DATAFLOW,freq,geo,TIME_PERIOD,OBS_VALUE\nX,M,FR,2026-10,8.3\n"
+        return httpx.Response(200, content=body.encode(), request=request)
+
+    svc = _service(tmp_path, handler, ["bis", "estat", "nb"])
+    for sid in ("bis:WS_TC:Q.DE", "estat:une_rt_m:M.DE", "nb:EXR:B.EUR.NOK.SP"):
+        with pytest.raises(CentralBankError):
+            svc.get_series(sid)
+        assert svc._cache.get_series(sid) is None
+    assert svc.get_series("nb:EXR:B.USD.NOK.SP").latest_value == 9.95
 
 
 def test_incomplete_key_is_refused_even_when_periods_do_not_overlap(tmp_path: Path) -> None:

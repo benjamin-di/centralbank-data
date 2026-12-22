@@ -256,6 +256,18 @@ def test_core_inflation_can_be_asked_for_by_what_it_excludes(svc: CentralBankSer
         assert "XEF000" in top.id, query
 
 
+def test_two_kinds_of_rate_in_a_comparison_both_appear(svc: CentralBankService) -> None:
+    gaps = {h.id: h.not_covered for h in svc.search("UK interest rate vs mortgage rate", limit=10)}
+    assert gaps["boe:IADB:IUDBEDR"] == ("mortgage rate",)
+    assert gaps["boe:IADB:IUMBV34"] == ("interest rate",)
+    single = svc.search("housing loan interest rate Netherlands", limit=1)[0]
+    assert single.not_covered == ()
+
+
+def test_an_undecidable_code_is_reported(svc: CentralBankService) -> None:
+    assert "IS" in svc.search("WHAT IS CORE INFLATION NOW", limit=1)[0].not_covered
+
+
 def test_narrow_and_broad_money_are_different_things(svc: CentralBankService) -> None:
     assert "M3" in svc.search("euro area broad money", limit=1)[0].title
     assert "M1" in svc.search("euro area narrow money", limit=1)[0].title
@@ -301,6 +313,8 @@ def test_benchmark_names_do_not_match_inside_each_other(svc: CentralBankService)
         ("IT GDP", {"IT"}),
         ("Germany and IT inflation", {"DE", "IT"}),
         ("NO inflation", {"NO"}),
+        ("IT GDP GROWTH YOY", {"IT"}),
+        ("NO HOUSE PRICES YOY", {"NO"}),
         ("3m ROBOR", {"RO"}),
         ("3-month STIBOR", set()),
     ],

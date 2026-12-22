@@ -550,26 +550,34 @@ def _country_group(iso: str) -> QueryGroup:
 _CONNECTORS = frozenset({"and", "or", "vs", "versus", "with", "to"})
 
 
-def _country_codes(raw_query: str) -> list[str]:
-    """Return upper-case ISO-2 codes meant as countries.
+def _country_codes(raw_query: str, *, country_named: bool) -> tuple[list[str], list[str]]:
+    """Return `(codes meant as countries, codes too ambiguous to decide)`.
 
-    "IT", "IN" or "NO" may also be words. They count as words inside a sentence typed in
-    capitals, and "IN"/"AT" also in the middle of a phrase ("Inflation IN Germany"), unless a
-    connector shows a list of countries ("Germany and IT").
+    "IT", "IN" or "NO" may also be words. "IN"/"AT" are words in the middle of a phrase
+    ("Inflation IN Germany"), and in a sentence typed in capitals all of them are words once
+    another country is named. A connector ("Germany and IT") always marks a country. Without any
+    other country, "IT" and "NO" are taken as countries; the rest are reported as undecided.
     """
     words = re.findall(r"[A-Za-z0-9]+", _plain(raw_query))
     shouting = raw_query.isupper() and len(words) > 3
+    found = [
+        (at, w) for at, w in enumerate(words) if len(w) == 2 and w.isupper() and w in COUNTRIES
+    ]
+    country_named = country_named or any(w not in _WORDLIKE_CODES for _, w in found)
     codes: list[str] = []
-    for at, word in enumerate(words):
-        if len(word) != 2 or not word.isupper() or word not in COUNTRIES:
-            continue
-        if word in _WORDLIKE_CODES:
-            neighbours = {w.lower() for w in words[max(0, at - 1) : at + 2]}
+    undecided: list[str] = []
+    for at, word in found:
+        neighbours = {w.lower() for w in words[max(0, at - 1) : at + 2]}
+        if word in _WORDLIKE_CODES and not neighbours & _CONNECTORS:
             in_phrase = word in {"IN", "AT"} and 0 < at < len(words) - 1
-            if not neighbours & _CONNECTORS and (shouting or in_phrase):
-                continue
+            if shouting or in_phrase:
+                if country_named:
+                    continue
+                if word not in {"IT", "NO"}:
+                    undecided.append(word)
+                    continue
         codes.append(word)
-    return codes
+    return codes, undecided
 
 
 def parse_query(raw_query: str) -> tuple[QueryGroup, ...]:
@@ -604,7 +612,8 @@ def parse_query(raw_query: str) -> tuple[QueryGroup, ...]:
     for name, iso in _COUNTRY_PHRASES:
         while take(name):
             countries.setdefault(iso, _country_group(iso))
-    for word in _country_codes(raw_query):
+    codes, undecided = _country_codes(raw_query, country_named=bool(countries))
+    for word in codes:
         if take((_stem(word.lower()),)):
             countries.setdefault(word, _country_group(word))
 
@@ -613,13 +622,16 @@ def parse_query(raw_query: str) -> tuple[QueryGroup, ...]:
 
     # "Mortgage interest rate" asks about mortgages, not about the policy rate as well. With an
     # unrelated measure ("inflation and interest rate") both are wanted.
-    if any(g.alternatives in _OTHER_RATES for g in concepts):
+    comparing = bool(_CONNECTORS & set(_TOKEN_RE.findall(raw_query.lower())))
+    if not comparing and any(g.alternatives in _OTHER_RATES for g in concepts):
         concepts = [g for g in concepts if g.label != "interest rate"]
     qualifiers: list[QueryGroup] = []
     for phrase, meant, label in _QUALIFIER_PHRASES:
         while take(phrase):
             if all(g.alternatives != meant for g in qualifiers):
                 qualifiers.append(QueryGroup(meant, 0.3, "qualifier", label))
+
+    qualifiers += [QueryGroup((), 0.3, "qualifier", code) for code in undecided]
 
     groups = [*concepts, *countries.values(), *qualifiers]
     typed = {_stem(t): t for t in _TOKEN_RE.findall(raw_query.lower())}
@@ -739,8 +751,8 @@ def fts_expression(groups: Sequence[QueryGroup], *, require_all: bool) -> str:
     """Build a safe FTS5 MATCH expression (every token quoted, so operators stay literal)."""
     clauses: list[str] = []
     for group in groups:
-        if group.kind == "country":
-            continue  # dataset names rarely list countries; scoring handles them
+        if group.kind in {"country", "qualifier"}:
+            continue  # dataset names rarely carry these; scoring handles them
         alternatives: list[str] = []
         for phrase in group.alternatives:
             terms = [f'"{t[:-1] if len(t) > 3 and t.endswith("i") else t}"*' for t in phrase]
@@ -748,6 +760,8 @@ def fts_expression(groups: Sequence[QueryGroup], *, require_all: bool) -> str:
         clauses.append(f"({' OR '.join(alternatives)})")
     if not clauses:
         clauses = [
-            "(" + " OR ".join(f'"{t}"*' for p in g.alternatives for t in p) + ")" for g in groups
+            "(" + " OR ".join(f'"{t}"*' for p in g.alternatives for t in p) + ")"
+            for g in groups
+            if g.alternatives
         ]
     return (" AND " if require_all else " OR ").join(clauses)
