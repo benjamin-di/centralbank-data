@@ -184,6 +184,13 @@ EXAM = [
     ("BRAZIL SELIC RATE", "bis:WS_CBPOL:D.BR"),
     ("how fast are wages growing in the UK", "ons:LMS:KAI9.M"),
     ("UK retail sales volume monthly change", "ons:DRSI:J5EC.M"),
+    ("US CORE PCE INFLATION", "bea:NIPAM:BPCCRO"),
+    ("US PCE inflation", "bea:NIPAM:BPCERO"),
+    ("US core inflation", "bea:NIPAM:BPCCRO"),
+    ("US M2 money supply", "fed:H6:M2.M"),
+    ("What is the current US 10-year Treasury yield?", "fed:H15:RIFLGFCY10_N.B"),
+    ("US 2 year treasury", "fed:H15:RIFLGFCY02_N.B"),
+    ("US personal saving rate", "bea:NIPAM:A072RC"),
     ("Canada real GDP growth", "oecd:KEI:CAN.Q.B1GQ_Q.GR._T.Y.GY"),
     ("Japan 10-year government bond yield", "oecd:KEI:JPN.M.IRLT.PA._Z._Z._Z"),
     ("Japan core inflation", "oecd:PRICES2018:JPN.M.N.CPI.PA._TXCP01_NRG.N.GY"),
@@ -638,3 +645,9 @@ def test_instrument_names_imply_their_country(svc: CentralBankService) -> None:
 def test_curated_hits_carry_unit_and_frequency(svc: CentralBankService) -> None:
     hit = svc.search("UK bank rate", limit=1)[0]
     assert (hit.unit, hit.frequency) == ("PCPA", "D")
+
+
+def test_core_cpi_is_not_answered_with_core_pce(svc: CentralBankService) -> None:
+    for query in ("US core CPI", "US CORE CPI YOY", "core CPI in the United States"):
+        for hit in svc.search(query, limit=5):
+            assert hit.not_covered, hit

@@ -1,0 +1,53 @@
+# US Bureau of Economic Analysis, national accounts text files
+# Live-verified 2026-12-22 against https://apps.bea.gov/national/Release/TXT/
+
+[provider]
+key = "bea"
+name = "US Bureau of Economic Analysis"
+protocol = "nipa-text"
+base_url = "https://apps.bea.gov/national/Release/TXT"
+allowed_hosts = ["apps.bea.gov"]
+lazy_catalog = false
+canary_series_id = "bea:NIPAQ:A191RL"
+source_url_template = "https://apps.bea.gov/iTable/?reqid=19&step=2"
+
+[dataset_names]
+NIPAM = "US national accounts, monthly: personal income, spending and PCE prices"
+NIPAQ = "US national accounts, quarterly: GDP and components"
+NIPAA = "US national accounts, annual: GDP and components"
+
+[[seed_series]]
+dataset = "NIPAM"
+key = "BPCCRO"
+title = "United States core PCE inflation excluding food and energy (YoY)"
+frequency = "M"
+unit = "PCCH"
+max_age_days = 95
+keywords = "personal consumption expenditures fed target"
+
+[[seed_series]]
+dataset = "NIPAM"
+key = "BPCERO"
+title = "United States PCE inflation (YoY)"
+frequency = "M"
+unit = "PCCH"
+max_age_days = 95
+keywords = "personal consumption expenditures fed target"
+
+[[seed_series]]
+dataset = "NIPAM"
+key = "A072RC"
+title = "United States personal saving rate (% of disposable income)"
+frequency = "M"
+unit = "PC"
+max_age_days = 95
+keywords = "household saving ratio"
+
+[[seed_series]]
+dataset = "NIPAQ"
+key = "A191RL"
+title = "United States real GDP growth on the previous quarter, annualised (seasonally adjusted annual rate)"
+frequency = "Q"
+unit = "PCCH_SAAR"
+max_age_days = 190
+keywords = "gross domestic product economic growth quarterly saar"

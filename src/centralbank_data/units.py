@@ -18,6 +18,7 @@ _LABELS = {
     "Year-on-year changes, in per cent": _PERCENT_YOY,
     "PCH_PRE": "percent change on the previous period",
     "CLV_PCH_PRE": "percent change on the previous period",
+    "PCCH_SAAR": "percent change on the previous quarter, at an annual rate",
     "PCT": "percent",
     "PC": "percent",
     "PC_ACT": "percent of the labour force",

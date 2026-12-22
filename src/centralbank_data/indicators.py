@@ -156,9 +156,17 @@ _GOV_YIELD_10Y = (
         unit="PCPA",
         freq="M",
     ),
+    _member(
+        "US",
+        "fed:H15:RIFLGFCY10_N.B",
+        "United States 10Y Treasury constant maturity (Federal Reserve)",
+        unit="PCPA",
+        freq="B",
+        default=False,
+    ),
     *_family(
         "oecd:KEI:{code}.M.IRLT.PA._Z._Z._Z",
-        "US JP CA AU NZ KR CN IN BR MX CL CO IL ZA",
+        "JP CA AU NZ KR CN IN BR MX CL CO IL ZA",
         "10Y government yield (OECD monthly avg)",
         unit="PCPA",
         freq="M",
@@ -244,7 +252,7 @@ _CORE_COUNTRIES = "EA DE FR IT ES CH SE NO DK"
 _UNEMPLOYMENT = (
     *_family(
         "estat:une_rt_m:M.SA.TOTAL.PC_ACT.T.{code}",
-        f"{_EUROSTAT_AREAS} JP US",
+        f"{_EUROSTAT_AREAS} JP",
         "unemployment rate",
         unit="PC_ACT",
         freq="M",
@@ -253,7 +261,7 @@ _UNEMPLOYMENT = (
     ),
     *_family(
         "oecd:KEI:{code}.M.UNEMP.PT_LF._T.Y._Z",
-        "CA AU KR MX CL CO IL",
+        "US CA AU KR MX CL CO IL",
         "unemployment rate (OECD)",
         unit="PC_ACT",
         freq="M",
@@ -405,8 +413,8 @@ CANONICAL_INDICATORS: dict[str, IndicatorDef] = {
             "unemployment_rate",
             "Unemployment Rate",
             "PC_ACT",
-            "Seasonally adjusted unemployment, % of labour force (Eurostat, plus US and JP; "
-            "ONS for the UK, as three-month averages).",
+            "Seasonally adjusted unemployment, % of labour force (Eurostat; OECD outside "
+            "Europe; ONS for the UK, as three-month averages).",
             _UNEMPLOYMENT,
             step_fill=False,
         ),

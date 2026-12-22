@@ -12,8 +12,10 @@ from centralbank_data.errors import CentralBankError, ErrorCode
 from centralbank_data.providers.base import Provider, ProviderConfig, SeedSeriesDef
 from centralbank_data.providers.bde import BdeProvider
 from centralbank_data.providers.bdp import BdpProvider
+from centralbank_data.providers.bea import BeaProvider
 from centralbank_data.providers.boe import BoeProvider
 from centralbank_data.providers.ecb import EcbProvider
+from centralbank_data.providers.fed import FedProvider
 from centralbank_data.providers.nationalbanken import NationalbankenProvider
 from centralbank_data.providers.ons import OnsProvider
 from centralbank_data.providers.riksbank import RiksbankProvider
@@ -26,10 +28,12 @@ PROVIDER_FACTORIES: dict[str, ProviderFactory] = {
     "bbk": EcbProvider,
     "bde": BdeProvider,
     "bdp": BdpProvider,
+    "bea": BeaProvider,
     "bis": EcbProvider,
     "boe": BoeProvider,
     "ecb": EcbProvider,
     "estat": EcbProvider,
+    "fed": FedProvider,
     "nationalbanken": NationalbankenProvider,
     "nb": EcbProvider,
     "nbb": EcbProvider,

@@ -134,6 +134,11 @@ Live-verified technical reference for the supported European & UK central bank /
   - `KEI` is `OECD.SDD.STES,DSD_KEI@DF_KEI,`; an empty version means the newest. Keys start with an ISO-3 area code.
   - Curated countries are exactly those whose series was up to date on that day.
 
+### 13. US Federal Reserve Board (`fed`) and Bureau of Economic Analysis (`bea`)
+- **Fed:** Data Download Program, `https://www.federalreserve.gov/datadownload/Output.aspx` with a release and a package hash. Rows describe the columns: unit, multiplier, currency.
+- **BEA:** `https://apps.bea.gov/national/Release/TXT/` holds `NipaDataM.txt`, `NipaDataQ.txt`, `NipaDataA.txt` (sorted by series code) and `SeriesRegister.txt` (label, metric, calculation, scale).
+- **Live-verified (2026-12-22):** core PCE inflation 3.3% for October 2026, M2 USD 23,532.8 billion for October 2026.
+
 ---
 
 ## Parked / Out-of-Scope European Central Banks

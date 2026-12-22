@@ -202,12 +202,17 @@ _CONCEPTS: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
         (
             "core inflation rate",
             "core inflation",
-            "core cpi",
-            "core hicp",
             "underlying inflation",
         ),
-        ("core inflation", "excluding energy"),
+        ("core inflation", "core pce inflation", "excluding energy"),
     ),
+    # Core PCE and core CPI are different measures: asking for one must not find the other
+    (
+        ("core cpi inflation", "core cpi", "core hicp", "core consumer prices"),
+        ("cpi core inflation", "hicp core inflation"),
+    ),
+    (("core pce inflation", "core pce price index", "core pce"), ("core pce inflation",)),
+    (("pce inflation", "pce price index", "pce"), ("pce inflation", "core pce inflation")),
     (
         (
             "harmonised inflation",

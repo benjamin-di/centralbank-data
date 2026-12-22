@@ -20,6 +20,8 @@ Scope, phase, protocol, catalog size, and live-verified limits (as of **2026-12-
 | `bdp` | Banco de Portugal | 4 (`v0.4.0`) | BPstat domains | JSON-stat 2.0 | None | **63** domains with series | Full-series replace | 1-indexed pagination; dataset codes are scanned live |
 | `ons` | UK Office for National Statistics | 5 (`v0.11.0`) | All time series | REST JSON | None | ~**58,800** series, searched live through `cb_describe_dataset` | Full-series replace | Key is `CDID.M`, `.Q` or `.A`; the same code can survive in an abandoned dataset; labour figures are three-month averages |
 | `oecd` | OECD | 5 (`v0.11.0`) | Key indicators and consumer prices | SDMX 2.1 (`csv`) | None | `KEI`, `PRICES`, `PRICES2018`; any other dataset by its full `agency,dataflow,version` | Full-series replace | Trade is in USD billions although `UNIT_MULT` says 0; `Last-Modified` is always 2023-11-08; about 60 downloads an hour |
+| `fed` | US Federal Reserve Board | 5 (`v0.12.0`) | H.15 Treasury yields, H.6 money stock | DDP CSV packages | None | 2 packages | Full-series replace | An extent asked for the first time is answered with an empty page until it is prepared, about a minute later; the last 1,000 observations are returned meanwhile |
+| `bea` | US Bureau of Economic Analysis | 5 (`v0.12.0`) | National accounts and PCE prices | Sorted text files, HTTP ranges | None | Every NIPA series by code; the register is searchable | Bisection with `If-Range`; `304` on `ETag` | Monthly file is 37 MB; values contain thousands separators |
 
 ### Behaviour verified on 2026-12-22
 
@@ -29,6 +31,7 @@ Scope, phase, protocol, catalog size, and live-verified limits (as of **2026-12-
 - **SNB** stopped updating `rendoblid` and `rendoblim` after July 2025. `rendeiduebd` (`D0=CHF,D1=10J`) replaces them; it holds daily values published monthly.
 - **Danmarks Nationalbank**: the key policy rate is the certificates of deposit rate (`OIBNAA`). Full daily history takes 20-40 s, so interactive calls return the most recent 500 observations (marked in `attributes.history`) and the background refresher loads the rest.
 - **BIS** serves newer datasets such as `WS_TC` only under a higher version, so requests ask for the latest (`+`).
+- **US**: the BLS (payrolls, CPI detail) and the Census Bureau (housing starts, retail sales) refuse automated access without a key, so core CPI, payrolls and housing starts are missing. Core PCE is from the BEA.
 - **OECD**: CPI equals BIS for the US, Canada, Korea and Brazil over 320 months and appears a month or two earlier. India, China and Australia use another definition and stay with BIS. Countries leave `PRICES` for `PRICES2018` one by one, and their old series simply stop. US core and food inflation currently end in August 2026 and are not curated.
 - **Bank of England**: the third character of an IADB code is its frequency (`IUD…` daily, `IUM…`/`LPM…` monthly).
 - **Eurostat**: Greece is `EL`; the current euro area is `EA21` in `une_rt_m` and `namq_10_gdp`. It has no UK data after Brexit; `ons` covers the UK.

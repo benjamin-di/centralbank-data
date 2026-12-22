@@ -1,0 +1,102 @@
+# US Federal Reserve Board, Data Download Program
+# Live-verified 2026-12-22 against https://www.federalreserve.gov/datadownload/
+
+[provider]
+key = "fed"
+name = "US Federal Reserve Board"
+protocol = "ddp-csv"
+base_url = "https://www.federalreserve.gov/datadownload/Output.aspx"
+allowed_hosts = ["www.federalreserve.gov"]
+lazy_catalog = false
+canary_series_id = "fed:H15:RIFLGFCY10_N.B"
+source_url_template = "https://www.federalreserve.gov/releases/{dataset}/"
+
+[source_urls]
+H15 = "https://www.federalreserve.gov/releases/h15/"
+H6 = "https://www.federalreserve.gov/releases/h6/current/default.htm"
+
+# The packages the Fed itself offers for these releases
+[dataset_aliases]
+H15 = "bf17364827e38702b42a58cf8eaa3f78"
+H6 = "798e2796917702a5f8423426ba7e6b42"
+
+[dataset_names]
+H15 = "US selected interest rates: Treasury constant maturities (H.15)"
+H6 = "US money stock measures (H.6)"
+
+[unit_code_map]
+"Percent:_Per_Year" = "PCPA"
+
+[[seed_series]]
+dataset = "H15"
+key = "RIFLGFCM03_N.B"
+title = "United States 3-month Treasury yield (daily, constant maturity)"
+frequency = "B"
+unit = "PCPA"
+max_age_days = 10
+keywords = "government bond sovereign treasury"
+
+[[seed_series]]
+dataset = "H15"
+key = "RIFLGFCY01_N.B"
+title = "United States 1-year Treasury yield (daily, constant maturity)"
+frequency = "B"
+unit = "PCPA"
+max_age_days = 10
+keywords = "government bond sovereign treasury"
+
+[[seed_series]]
+dataset = "H15"
+key = "RIFLGFCY02_N.B"
+title = "United States 2-year Treasury yield (daily, constant maturity)"
+frequency = "B"
+unit = "PCPA"
+max_age_days = 10
+keywords = "government bond sovereign treasury"
+
+[[seed_series]]
+dataset = "H15"
+key = "RIFLGFCY05_N.B"
+title = "United States 5-year Treasury yield (daily, constant maturity)"
+frequency = "B"
+unit = "PCPA"
+max_age_days = 10
+keywords = "government bond sovereign treasury"
+
+[[seed_series]]
+dataset = "H15"
+key = "RIFLGFCY10_N.B"
+title = "United States 10-year Treasury yield (daily, constant maturity)"
+frequency = "B"
+unit = "PCPA"
+max_age_days = 10
+keywords = "government bond sovereign treasury"
+headline = true
+
+[[seed_series]]
+dataset = "H15"
+key = "RIFLGFCY30_N.B"
+title = "United States 30-year Treasury yield (daily, constant maturity)"
+frequency = "B"
+unit = "PCPA"
+max_age_days = 10
+keywords = "government bond sovereign treasury"
+
+[[seed_series]]
+dataset = "H6"
+key = "M2.M"
+title = "United States M2 money stock (seasonally adjusted)"
+frequency = "M"
+unit = "USD"
+max_age_days = 75
+keywords = "money supply broad money"
+headline = true
+
+[[seed_series]]
+dataset = "H6"
+key = "M1.M"
+title = "United States M1 money stock (seasonally adjusted)"
+frequency = "M"
+unit = "USD"
+max_age_days = 75
+keywords = "money supply narrow money"
