@@ -36,7 +36,7 @@ COUNTRIES: dict[str, tuple[str, ...]] = {
     "IS": ("Iceland", "icelandic"),
     "IT": ("Italy", "italian"),
     "JP": ("Japan", "japanese", "boj"),
-    "KR": ("South Korea", "korea", "korean"),
+    "KR": ("South Korea", "korea", "korean", "bok"),
     "KW": ("Kuwait", "kuwaiti"),
     "LT": ("Lithuania", "lithuanian"),
     "LU": ("Luxembourg", "luxembourgish"),

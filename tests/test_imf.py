@@ -145,12 +145,25 @@ def test_other_names_of_the_outlook_leave_projections_out_too(tmp_path: Path, da
 def test_the_last_values_asked_for_are_actual_ones(tmp_path: Path) -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         n = int(request.url.params["lastNObservations"])
-        rows = [f"WEO,USA,A,{y},{y}.0,2025" for y in range(2000, 2032)][-n:]
+        rows = [f"ER,USA,A,{y},{y}.0" for y in range(2000, YEAR + 3)][-n:]
+        body = "DATAFLOW,COUNTRY,FREQUENCY,TIME_PERIOD,OBS_VALUE\n"
+        return httpx.Response(200, content=(body + "\n".join(rows)).encode(), request=request)
+
+    found = _service(tmp_path, handler).select("imf", "ER", "USA.A", last_n=2)
+    assert [o.period for o in found[0].observations] == [str(YEAR - 2), str(YEAR - 1)]
+
+
+def test_the_last_actual_year_may_be_long_ago(tmp_path: Path) -> None:
+    """Sudan's unemployment has been projected since 2011."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        rows = [f"WEO,SDN,A,{y},{y}.0,2011" for y in range(2000, 2032)]
+        rows = rows[-int(request.url.params.get("lastNObservations", "99")) :]
         body = "DATAFLOW,COUNTRY,FREQUENCY,TIME_PERIOD,OBS_VALUE,LATEST_ACTUAL_ANNUAL_DATA\n"
         return httpx.Response(200, content=(body + "\n".join(rows)).encode(), request=request)
 
-    found = _service(tmp_path, handler).select("imf", "WEO", "USA.A", last_n=2)
-    assert [o.period for o in found[0].observations] == ["2024", "2025"]
+    found = _service(tmp_path, handler).select("imf", "WEO", "SDN.A", last_n=2)
+    assert [o.period for o in found[0].observations] == ["2010", "2011"]
 
 
 def test_a_period_counts_only_when_it_is_over() -> None:
@@ -161,6 +174,8 @@ def test_a_period_counts_only_when_it_is_over() -> None:
 
     april, may = datetime.date(2026, 4, 30), datetime.date(2026, 5, 31)
     kept, note = _only_actual(months(("2026-04", april), ("2026-05", may)), None, "2026-05-15T00")
-    assert [o.period for o in kept] == ["2026-04"] and "1 values after 2026-05-15" in note
+    assert [o.period for o in kept] == ["2026-04"] and "1 values after 2026-05-14" in note
+    # The last day of a period is still part of it
+    assert not _only_actual(months(("2026-04", april)), None, "2026-04-30T00")[0]
     year = months(("2025", datetime.date(2025, 12, 31)), ("2026", datetime.date(2026, 12, 31)))
     assert [o.period for o in _only_actual(year, None, "2026-05-15T00")[0]] == ["2025"]

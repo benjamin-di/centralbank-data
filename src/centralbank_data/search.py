@@ -373,10 +373,6 @@ _CONCEPTS: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
         ("budget balance", "budget deficit", "public sector net borrowing"),
     ),
     # Nobody curates these; they are not the central bank's foreign currency
-    (
-        ("reserves excluding gold", "reserves without gold", "non gold reserves"),
-        ("reserves excluding gold",),
-    ),
     (("gold reserve",), ("gold holdings",)),
     (("balance sheet",), ("central bank assets",)),
     (("income per capita", "income per head", "income per person"), ("income per head",)),
@@ -601,6 +597,7 @@ _QUALIFIERS: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
     (("in real terms", "real terms", "inflation adjusted", "real"), ("real",)),
     (("nominal",), ("nominal",)),
     (("unadjusted",), ("unadjusted",)),
+    (("excluding gold",), ("excluding gold",)),
     (("annual", "yearly"), ("annual", "yoy")),
     (("quarterly",), ("quarterly",)),
     (("monthly",), ("monthly",)),
@@ -622,6 +619,11 @@ _CURRENCY_CODES = frozenset(
     phrase for typed, meant in _CONCEPTS for phrase in typed if (phrase,) == meant
 ) | {"usd", "eur", "gbp"}
 _CURRENCY_PAIR_RE = re.compile(r"\b([a-z]{3})([a-z]{3})\b")
+
+
+_NO_GOLD_RE = re.compile(
+    r"\b(?:(?:excluding|excl|ex|without|less|minus|non|no)|not (?:including|counting))[ .-]+gold\b"
+)
 
 
 def _split_currency_pair(match: re.Match[str]) -> str:
@@ -663,6 +665,7 @@ def tokenize(text: str) -> tuple[str, ...]:
     text = _BOTH_RE.sub("bothkinds", text)
     lowered = _CURRENCY_PAIR_RE.sub(_split_currency_pair, _plain(text).lower())
     lowered = _UNADJUSTED_RE.sub("unadjusted", lowered)
+    lowered = _NO_GOLD_RE.sub("withoutgold", lowered)
     lowered = _WORDED_TENOR_RE.sub(lambda m: _NUMBER_WORDS[m.group(1)], lowered)
     lowered = _TENOR_RE.sub(_expand_tenors, lowered)
     return tuple(_stem(t) for t in _TOKEN_RE.findall(lowered))
@@ -753,6 +756,9 @@ _CENTRAL_BANKS = _phrases(
     + ("swiss national bank", "riksbank", "norges bank", "boj", "bank of japan", "rba")
     + ("bank of canada", "central bank", "reserve bank", "rbnz", "rbi", "bok", "pboc", "sarb")
 )
+_CENTRAL_BANK_RATES = (*_POLICY_RATE, *_phrases(("lending facility rate",)))
+_POLICY_MEANINGS |= {_CENTRAL_BANK_RATES}
+_MARKET_RATES = _phrases(("interbank rate", "yield"))
 _BANK_WORDS = frozenset(t for name in _CENTRAL_BANKS for t in name) | {"rate"}
 _IMPLIED_COUNTRY: tuple[tuple[tuple[str, ...], str], ...] = (
     (("fed",), "US"),
@@ -799,6 +805,11 @@ def _country_group(iso: str) -> QueryGroup:
     return QueryGroup(_COUNTRY_TABLE[iso], 1.5, "country", names[0], iso)
 
 
+_GROWTH = next(
+    QueryGroup(meant, 0.3, "qualifier", label)
+    for _, meant, label in _QUALIFIER_PHRASES
+    if label == "growth"
+)
 _CONNECTORS = frozenset({"and", "or", "vs", "versus", "with", "to"})
 _PREPOSITIONS = frozenset({"of", "for", "from", "in"})
 _LOWER_US_RE = re.compile(
@@ -895,6 +906,7 @@ def parse_query(raw_query: str) -> tuple[QueryGroup, ...]:
     """Split a query into concept, country, and plain-word groups."""
     raw_query = raw_query[:_MAX_QUERY_CHARS]
     tokens: list[str | None] = list(tokenize(raw_query))
+    of_central_bank = any(_find(tokens, name) >= 0 for name in _CENTRAL_BANKS)
     concepts: list[QueryGroup] = []
     countries: dict[str, QueryGroup] = {}
 
@@ -975,11 +987,13 @@ def parse_query(raw_query: str) -> tuple[QueryGroup, ...]:
             countries.setdefault(word, _country_group(word))
 
     # "Riksbank rate", "the Fed's current rate", "Thailand rates": the policy rate, unless another
-    # word names a different one, as in "ECB marginal lending rate".
+    # word names a different one: "ECB lending rate" is found, "Fed lending rate" is reported.
     left = {t for t in tokens if t is not None} - _STEMMED_STOP
-    if not concepts and "rate" in left and left <= _BANK_WORDS:
-        tokens = [None if t in left else t for t in tokens]
-        concepts.append(QueryGroup(_POLICY_RATE, 1.5, "concept", "policy rate"))
+    if not concepts and "rate" in left and (of_central_bank or left <= _BANK_WORDS):
+        tokens = [None if t in _BANK_WORDS else t for t in tokens]
+        # "Bank of Japan 3 month rate" is a market rate.
+        meant = _MARKET_RATES if any(map(_TENOR_TOKEN_RE.fullmatch, left)) else _CENTRAL_BANK_RATES
+        concepts.append(QueryGroup(meant, 1.5, "concept", "policy rate"))
 
     for iso in EURO_AREA_MEMBERS & set(countries):
         countries[iso] = replace(countries[iso], monetary_union=_COUNTRY_TABLE["EA"])
@@ -1003,6 +1017,19 @@ def parse_query(raw_query: str) -> tuple[QueryGroup, ...]:
             if all(g.alternatives != meant for g in qualifiers):
                 qualifiers.append(QueryGroup(meant, 0.3, "qualifier", label))
 
+    # "Growth rate" was taken as one phrase, yet a level is no answer to it.
+    if {"growth", "growing"} & set(tokenize(raw_query)) and all(
+        g.alternatives != _GROWTH.alternatives for g in qualifiers
+    ):
+        qualifiers.append(_GROWTH)
+    # Elsewhere the bank rate is not the policy rate: Bangladesh has 4% and 9.5%.
+    if (
+        countries
+        and "GB" not in countries
+        and not of_central_bank
+        and any(g.label == "bank rate" for g in concepts)
+    ):
+        left_out.append("bank rate")
     # Weightless: these are reported, but must not push an otherwise good match out.
     qualifiers += [QueryGroup((), 0.0, "qualifier", label) for label in (*undecided, *left_out)]
 

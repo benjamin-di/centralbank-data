@@ -613,15 +613,15 @@ def _only_actual(
     today = datetime.date.fromisoformat(fetched_at[:10])
     # Nothing is actual before its period has ended. Regional outlooks name no last year at all,
     # and Zimbabwe reported an exchange rate for March 2027 in 2026.
-    limit = today
+    limit = yesterday = today - datetime.timedelta(days=1)
     if actual_until is not None:
         named = re.search(r"\d{4}", actual_until)
-        limit = min(today, datetime.date(int(named[0]) if named else today.year - 2, 12, 31))
+        limit = min(yesterday, datetime.date(int(named[0]) if named else today.year - 2, 12, 31))
     actual = [o for o in observations if o.date <= limit]
     dropped = sum(o.value is not None for o in observations) - sum(
         o.value is not None for o in actual
     )
-    after = limit if limit == today else limit.year
+    after = limit if limit == yesterday else limit.year
     note = f"{dropped} values after {after} left out: projections, or periods that are not over"
     return actual, note if dropped else ""
 
@@ -686,11 +686,14 @@ class SdmxEngine:
 
     def _format_params(self, dataset: str) -> dict[str, str]:
         params = dict(self._config.data_format_params)
-        # Also for "IMF.RES,WEO,9.0.0" and for an earlier edition such as "WEO_2026_APR_VINTAGE"
-        flow = dataset.split(",")[1] if "," in dataset else dataset
-        if any(flow == d or flow.startswith(f"{d}_") for d in self._config.complete_datasets):
+        if self._is_complete(dataset):
             params.pop("detail", None)
         return params
+
+    def _is_complete(self, dataset: str) -> bool:
+        """Also for "IMF.RES,WEO,9.0.0" and for an edition such as "WEO_2026_APR_VINTAGE"."""
+        flow = dataset.split(",")[1] if "," in dataset else dataset
+        return any(flow == d or flow.startswith(f"{d}_") for d in self._config.complete_datasets)
 
     def _resolve_structure_ref(self, dataset_info: DatasetInfo) -> tuple[str, str]:
         """Lazy-resolve DSD `(structure_id, structure_agency)` when allstubs omitted it."""
@@ -1034,9 +1037,10 @@ class SdmxEngine:
             params["startPeriod"] = start.isoformat()
         if end is not None:
             params["endPeriod"] = end.isoformat()
-        # Projections and mistaken future periods come last and are dropped after the answer.
+        # Projections and mistaken future periods come last and are dropped after the answer. Where
+        # a last actual year is stated it can be long ago (Sudan's unemployment: 2011).
         spare = _SPARE_OBSERVATIONS if "actual_until" in self._config.column_map else 0
-        if last_n is not None:
+        if last_n is not None and not self._is_complete(dataset):
             params["lastNObservations"] = str(last_n + spare)
 
         resp = self._transport.get(
