@@ -81,6 +81,8 @@ class _BreakerState:
 class Transport:
     """Single network module enforcing allowlists, redirect checks, pacing, cap, and breaker."""
 
+    _patience: float = 1.0
+
     def __init__(
         self,
         *,
@@ -115,6 +117,11 @@ class Transport:
         self._breakers: dict[str, _BreakerState] = {}
         self._provider_timeouts: dict[str, float] = {}
 
+    @property
+    def is_patient(self) -> bool:
+        """Whether this client serves background work that can wait for slow, complete answers."""
+        return self._patience > 1.0
+
     def set_provider_timeout(self, provider: str, timeout_seconds: float) -> None:
         """Override the request timeout for a provider whose API is known to respond slowly."""
         if not hasattr(self, "_provider_timeouts"):
@@ -125,6 +132,15 @@ class Transport:
         timeout = self._provider_timeouts.get(provider, self._timeout) * self._patience
         cap = _quick_fail_timeout.get()
         return timeout if cap is None else min(timeout, cap)
+
+    def _gave_up_early(self, provider: str, exc: Exception) -> bool:
+        """Whether we stopped waiting before the provider's own timeout.
+
+        Giving up early is no evidence of an outage, so the breaker must not count it.
+        """
+        cap = _quick_fail_timeout.get()
+        full = self._provider_timeouts.get(provider, self._timeout) * self._patience
+        return isinstance(exc, httpx.TimeoutException) and cap is not None and cap < full
 
     def _with_retry(self, provider: str, send: Callable[[], HttpResponse]) -> HttpResponse:
         """Run one request, retrying a transient failure once before the breaker counts it."""
@@ -349,7 +365,8 @@ class Transport:
                     f"Network error contacting provider {provider!r}: {type(exc).__name__}",
                 ) from exc
             except httpx.HTTPError as exc:
-                self._record_failure(provider)
+                if not self._gave_up_early(provider, exc):
+                    self._record_failure(provider)
                 raise CentralBankError(
                     ErrorCode.PROVIDER_UNAVAILABLE,
                     f"Network error contacting provider {provider!r}: {type(exc).__name__}",
@@ -617,7 +634,8 @@ class Transport:
                 f"Network error contacting provider {provider!r}: {type(exc).__name__}",
             ) from exc
         except httpx.HTTPError as exc:
-            self._record_failure(provider)
+            if not self._gave_up_early(provider, exc):
+                self._record_failure(provider)
             raise CentralBankError(
                 ErrorCode.PROVIDER_UNAVAILABLE,
                 f"Network error contacting provider {provider!r}: {type(exc).__name__}",

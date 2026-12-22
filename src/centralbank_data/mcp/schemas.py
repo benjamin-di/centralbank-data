@@ -47,6 +47,7 @@ class SearchHitItem(OpenModel):
     age_days: int | None = None
     freshness: str | None = None
     latest_error: str | None = None
+    not_covered: list[str] | None = None
 
 
 class SearchOutput(OpenModel):

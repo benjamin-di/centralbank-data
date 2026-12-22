@@ -26,12 +26,15 @@ DEFAULT_304_INTERVAL_SECONDS = 20 * 60.0  # 20 min fast 304 check
 DEFAULT_NON_304_TTL_FRACTION = 0.8
 DEFAULT_POLL_TICK_SECONDS = 30.0
 # Monthly and quarterly series change on a few known days; checking each one every 20 minutes
-# would only load the publisher.
-SLOW_SERIES_INTERVAL_SECONDS = 6 * 3600.0
+# would only load the publisher. The same goes for extended countries nobody sees by default.
+SLOW_SERIES_INTERVAL_SECONDS = 5 * 3600.0
 RETRY_INTERVAL_SECONDS = 10 * 60.0
 CATALOG_CHECK_INTERVAL_SECONDS = 3600.0
 _PATIENCE = 2.5
 _FAST_FREQUENCIES = frozenset({"D", "B", "W"})
+_EXTENDED_SERIES = frozenset(
+    m.series_id for d in CANONICAL_INDICATORS.values() for m in d.members if not m.default_member
+)
 
 
 def default_canonical_series() -> list[tuple[str, str, str]]:
@@ -116,6 +119,8 @@ class BackgroundRevalidator:
                         continue
                     ok = self._check_series(svc, sid)
                     interval = self.interval_for(provider, freq)
+                    if sid in _EXTENDED_SERIES:
+                        interval = max(interval, SLOW_SERIES_INTERVAL_SECONDS)
                     self._next_due[sid] = time.monotonic() + (
                         interval if ok else min(interval, RETRY_INTERVAL_SECONDS)
                     )

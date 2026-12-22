@@ -2,21 +2,24 @@
 
 A query becomes groups of interchangeable phrases ("uk" ~ "united kingdom", "cpi" ~ "inflation").
 Hits are ranked by how much of the query they cover, so one unmatched word no longer hides every
-result.
+result. Two rules keep that honest: a series about one country never answers a question about
+another, and every hit lists the parts of the query it does not cover.
 """
 
 from __future__ import annotations
 
 import re
+import unicodedata
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Literal
 
-from centralbank_data.countries import COUNTRIES
+from centralbank_data.countries import COUNTRIES, EURO_AREA_MEMBERS, UNCURATED_COUNTRIES
 
 _TOKEN_RE = re.compile(r"[a-z0-9]+")
 _TENOR_RE = re.compile(r"\b(\d{1,2})\s*-?\s*(y|yr|yrs|m|mo)\b")
 _MAX_GROUPS = 12
+_MAX_QUERY_CHARS = 300
 
 _STOPWORDS = frozenset(
     [
@@ -75,7 +78,20 @@ _CONCEPTS: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
         ("core inflation", "excluding energy"),
     ),
     (
-        ("consumer price index", "consumer prices", "inflation", "cpi", "hicp"),
+        (
+            "harmonised inflation",
+            "harmonized inflation",
+            "consumer price index",
+            "consumer prices",
+            "cost of living",
+            "price growth",
+            "price level",
+            "headline inflation",
+            "inflation rate",
+            "inflation",
+            "cpi",
+            "hicp",
+        ),
         ("inflation", "hicp", "cpi", "consumer price"),
     ),
     (
@@ -109,6 +125,10 @@ _CONCEPTS: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
     (
         (
             "real estate price",
+            "real estate",
+            "residential property",
+            "housing market",
+            "property market",
             "house price",
             "housing price",
             "home price",
@@ -117,9 +137,32 @@ _CONCEPTS: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
         ),
         ("house price", "property price", "dwelling price"),
     ),
-    (("jobless rate", "unemployment rate", "jobless", "unemployment"), ("unemployment",)),
     (
-        ("gross domestic product", "economic growth", "gdp growth", "gdp"),
+        (
+            "jobless rate",
+            "unemployment rate",
+            "out of work",
+            "joblessness",
+            "jobless",
+            "unemployed",
+            "unemployment",
+            "labour market",
+            "labor market",
+        ),
+        ("unemployment",),
+    ),
+    (
+        (
+            "gross domestic product",
+            "economic growth",
+            "economic output",
+            "economy growth",
+            "growth rate",
+            "gdp growth",
+            "recession",
+            "economy",
+            "gdp",
+        ),
         ("gdp", "gross domestic product"),
     ),
     (
@@ -150,18 +193,44 @@ _CONCEPTS: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
         ("non performing loan ratio", "non performing loan", "npl ratio", "npl"),
         ("npl", "non performing"),
     ),
-    (("return on equity", "roe"), ("return on equity",)),
+    (("return on equity", "bank profitability", "profitability", "roe"), ("return on equity",)),
+    (
+        ("common equity tier 1 ratio", "bank capital ratio", "cet 1 ratio", "cet1 ratio", "cet1"),
+        ("cet1",),
+    ),
     (("net interest margin", "nim"), ("net interest margin",)),
     (("liquidity coverage ratio", "lcr"), ("liquidity coverage",)),
-    (("us dollar", "dollar", "usd"), ("usd", "dollar")),
-    (("pound sterling", "sterling", "pound", "gbp"), ("gbp", "sterling", "pound")),
-    (("euro", "eur"), ("eur", "euro")),
-    (("japanese yen", "yen", "jpy"), ("jpy", "yen")),
-    (("swiss franc", "franc", "chf"), ("chf", "franc")),
-    (("renminbi", "yuan", "rmb", "cny"), ("cny", "yuan", "renminbi")),
-    (("swedish krona", "sek"), ("sek", "swedish krona")),
-    (("norwegian krone", "nok"), ("nok", "norwegian krone")),
-    (("danish krone", "dkk"), ("dkk", "danish krone")),
+    (("us dollar", "dollar", "buck", "usd"), ("usd",)),
+    (("pound sterling", "british pound", "sterling", "pound", "cable", "gbp"), ("gbp", "sterling")),
+    (("euro", "eur"), ("eur",)),
+    (("japanese yen", "yen", "jpy"), ("jpy",)),
+    (("swiss franc", "franc", "chf"), ("chf",)),
+    (("chinese yuan", "renminbi", "yuan", "rmb", "cny"), ("cny",)),
+    (("swedish krona", "krona", "sek"), ("sek",)),
+    (("norwegian krone", "norwegian crown", "nok"), ("nok",)),
+    (("danish krone", "danish crown", "dkk"), ("dkk",)),
+    (("polish zloty", "zloty", "pln"), ("pln",)),
+    (("hungarian forint", "forint", "huf"), ("huf",)),
+    (("czech koruna", "koruna", "czk"), ("czk",)),
+    (("romanian leu", "leu", "ron"), ("ron",)),
+    (("turkish lira", "lira", "try"), ("try",)),
+    (("hong kong dollar", "hkd"), ("hkd",)),
+    (("australian dollar", "aussie dollar", "aud"), ("aud",)),
+    (("canadian dollar", "loonie", "cad"), ("cad",)),
+    (("new zealand dollar", "nzd"), ("nzd",)),
+    (("singapore dollar", "sgd"), ("sgd",)),
+    (("korean won", "won", "krw"), ("krw",)),
+    (("indian rupee", "rupee", "inr"), ("inr",)),
+    (("brazilian real", "brl"), ("brl",)),
+    (("mexican peso", "mxn"), ("mxn",)),
+    (("south african rand", "rand", "zar"), ("zar",)),
+    (("icelandic krona", "isk"), ("isk",)),
+    (("israeli shekel", "shekel", "ils"), ("ils",)),
+    (("indonesian rupiah", "rupiah", "idr"), ("idr",)),
+    (("thai baht", "baht", "thb"), ("thb",)),
+    (("malaysian ringgit", "ringgit", "myr"), ("myr",)),
+    (("philippine peso", "php"), ("php",)),
+    (("krone", "crown"), ("nok", "dkk")),
 )
 
 
@@ -181,9 +250,24 @@ def _expand_tenors(match: re.Match[str]) -> str:
     return f"{match.group(1)} {unit}"
 
 
+_CURRENCY_CODES = frozenset(
+    phrase for typed, meant in _CONCEPTS for phrase in typed if (phrase,) == meant
+) | {"usd", "eur", "gbp"}
+_CURRENCY_PAIR_RE = re.compile(r"\b([a-z]{3})([a-z]{3})\b")
+
+
+def _split_currency_pair(match: re.Match[str]) -> str:
+    base, quote = match.groups()
+    if base in _CURRENCY_CODES and quote in _CURRENCY_CODES:
+        return f"{base} {quote}"
+    return match.group(0)
+
+
 def tokenize(text: str) -> tuple[str, ...]:
-    """Lower-case, expand tenors ('10y' -> '10 year') and fold plurals."""
-    lowered = _TENOR_RE.sub(_expand_tenors, text.lower())
+    """Lower-case, split 'EURSEK', expand tenors ('10y' -> '10 year') and fold plurals."""
+    plain = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
+    lowered = _CURRENCY_PAIR_RE.sub(_split_currency_pair, plain.lower())
+    lowered = _TENOR_RE.sub(_expand_tenors, lowered)
     return tuple(_stem(t) for t in _TOKEN_RE.findall(lowered))
 
 
@@ -194,6 +278,7 @@ class QueryGroup:
     alternatives: tuple[tuple[str, ...], ...]
     weight: float
     kind: Literal["concept", "country", "word"]
+    label: str
     country: str | None = None
 
 
@@ -202,9 +287,28 @@ def _phrases(raw: Iterable[str]) -> tuple[tuple[str, ...], ...]:
 
 
 _CONCEPT_TABLE = tuple((_phrases(typed), _phrases(meant)) for typed, meant in _CONCEPTS)
-_COUNTRY_TABLE = {iso: _phrases(names) for iso, names in COUNTRIES.items()}
+_COUNTRY_TABLE = {iso: _phrases(names) for iso, names in (COUNTRIES | UNCURATED_COUNTRIES).items()}
+_POLICY_MEANINGS = frozenset(
+    meant
+    for typed, meant in _CONCEPT_TABLE
+    if set(_phrases(("policy rate", "overnight", "deposit rate"))) & set(typed)
+)
 _STEMMED_WEAK = frozenset(_stem(t) for t in _WEAK_TOKENS)
 _STEMMED_STOP = frozenset(_stem(t) for t in _STOPWORDS)
+
+# Longest first, so "south korea" and "guinea bissau" win over their parts.
+_CONCEPT_PHRASES = tuple(
+    sorted(
+        ((phrase, meant) for typed, meant in _CONCEPT_TABLE for phrase in typed),
+        key=lambda item: -len(item[0]),
+    )
+)
+_COUNTRY_PHRASES = tuple(
+    sorted(
+        ((name, iso) for iso, names in _COUNTRY_TABLE.items() for name in names),
+        key=lambda item: -len(item[0]),
+    )
+)
 
 _IMPLIED_COUNTRY: tuple[tuple[tuple[str, ...], str], ...] = (
     (("fed", "fund"), "US"),
@@ -224,10 +328,17 @@ def _find(tokens: Sequence[str | None], phrase: tuple[str, ...]) -> int:
     return -1
 
 
+def _country_group(iso: str) -> QueryGroup:
+    names = COUNTRIES.get(iso) or UNCURATED_COUNTRIES[iso]
+    return QueryGroup(_COUNTRY_TABLE[iso], 1.5, "country", names[0], iso)
+
+
 def parse_query(raw_query: str) -> tuple[QueryGroup, ...]:
     """Split a query into concept, country, and plain-word groups."""
+    raw_query = raw_query[:_MAX_QUERY_CHARS]
     tokens: list[str | None] = list(tokenize(raw_query))
-    groups: list[QueryGroup] = []
+    concepts: list[QueryGroup] = []
+    countries: dict[str, QueryGroup] = {}
 
     def take(phrase: tuple[str, ...]) -> bool:
         at = _find(tokens, phrase)
@@ -238,42 +349,41 @@ def parse_query(raw_query: str) -> tuple[QueryGroup, ...]:
 
     # Institutions name a country but contain weak words; consume them whole.
     if take(("bank", "of", "england")):
-        groups.append(QueryGroup(_COUNTRY_TABLE["GB"], 1.5, "country", "GB"))
+        countries["GB"] = _country_group("GB")
+    if any(take(p) for p in _phrases(("euro area", "euro zone"))):  # not the currency
+        countries["EA"] = _country_group("EA")
     # Some instruments name both a country and a measure; leave the words for the measure.
     for phrase, iso in _IMPLIED_COUNTRY:
-        if _find(tokens, phrase) >= 0 and iso not in {g.country for g in groups}:
-            groups.append(QueryGroup(_COUNTRY_TABLE[iso], 1.5, "country", iso))
-    concept_phrases = sorted(
-        ((phrase, meant) for typed, meant in _CONCEPT_TABLE for phrase in typed),
-        key=lambda item: -len(item[0]),
-    )
-    seen_meanings: set[tuple[tuple[str, ...], ...]] = set()
-    for phrase, meant in concept_phrases:
+        if _find(tokens, phrase) >= 0:
+            countries[iso] = _country_group(iso)
+
+    for phrase, meant in _CONCEPT_PHRASES:
         while take(phrase):
-            if meant not in seen_meanings:
-                seen_meanings.add(meant)
-                groups.append(QueryGroup(meant, 1.5, "concept"))
+            if all(g.alternatives != meant for g in concepts):
+                concepts.append(QueryGroup(meant, 1.5, "concept", " ".join(phrase)))
 
-    # Upper-case ISO-2 codes are countries; lower-case 'it', 'no', 'is' are words.
-    for word in re.findall(r"\b[A-Z]{2}\b", raw_query):
-        if word in _COUNTRY_TABLE and take((_stem(word.lower()),)):
-            groups.append(QueryGroup(_COUNTRY_TABLE[word], 1.5, "country", word))
+    # Upper-case ISO-2 codes are countries; lower-case 'it', 'no', 'is' are words, and a query
+    # typed entirely in capitals says nothing either way.
+    if not raw_query.isupper() or len(raw_query.split()) == 1:
+        for word in re.findall(r"\b[A-Z]{2}\b", raw_query):
+            if word in COUNTRIES and take((_stem(word.lower()),)):
+                countries[word] = _country_group(word)
+    for name, iso in _COUNTRY_PHRASES:
+        while take(name):
+            countries.setdefault(iso, _country_group(iso))
 
-    seen_countries = {g.country for g in groups if g.country}
-    for iso, names in _COUNTRY_TABLE.items():
-        for name in sorted(names, key=len, reverse=True):
-            while take(name):
-                if iso not in seen_countries:
-                    seen_countries.add(iso)
-                    groups.append(QueryGroup(names, 1.5, "country", iso))
+    if any(g.alternatives in _POLICY_MEANINGS for g in concepts):
+        for iso in EURO_AREA_MEMBERS & set(countries):
+            own = countries[iso]
+            countries[iso] = replace(own, alternatives=(*own.alternatives, *_COUNTRY_TABLE["EA"]))
 
-    seen_words: set[str] = set()
-    for tok in tokens:
-        if tok is None or tok in _STEMMED_STOP or tok in seen_words:
-            continue
-        seen_words.add(tok)
-        weight = 0.4 if tok in _STEMMED_WEAK else 1.0
-        groups.append(QueryGroup(((tok,),), weight, "word"))
+    groups = [*concepts, *countries.values()]
+    typed = {_stem(t): t for t in _TOKEN_RE.findall(raw_query.lower())}
+    words = [t for t in tokens if t is not None and t not in _STEMMED_STOP]
+    groups += [
+        QueryGroup(((tok,),), 0.4 if tok in _STEMMED_WEAK else 1.0, "word", typed.get(tok, tok))
+        for tok in dict.fromkeys(words)
+    ]
     return tuple(groups[:_MAX_GROUPS])
 
 
@@ -286,6 +396,22 @@ def countries_in(tokens: tuple[str, ...]) -> frozenset[str]:
     )
 
 
+def _find_near(tokens: tuple[str, ...], phrase: tuple[str, ...]) -> bool:
+    """Whether the phrase's words appear in order with at most one word between them."""
+    for start, token in enumerate(tokens):
+        if token != phrase[0]:
+            continue
+        at = start
+        for word in phrase[1:]:
+            nearby = tokens[at + 1 : at + 3]
+            if word not in nearby:
+                break
+            at += 1 + nearby.index(word)
+        else:
+            return True
+    return False
+
+
 def _group_quality(group: QueryGroup, tokens: tuple[str, ...]) -> float:
     best = 0.0
     for phrase in group.alternatives:
@@ -294,7 +420,7 @@ def _group_quality(group: QueryGroup, tokens: tuple[str, ...]) -> float:
         if len(phrase) == 1 and len(phrase[0]) >= 4:
             if any(t.startswith(phrase[0]) for t in tokens):
                 best = max(best, 0.5)
-        elif len(phrase) > 1 and all(p in tokens for p in phrase):
+        elif len(phrase) > 1 and _find_near(tokens, phrase):
             best = max(best, 0.8)
     return best
 
@@ -304,32 +430,36 @@ def score(
     tokens: tuple[str, ...],
     *,
     multi_country: bool,
-) -> float:
-    """Return the weighted share (0..1) of the query this text covers.
+) -> tuple[float, tuple[str, ...]]:
+    """Return `(share of the query covered, labels of the parts not covered)`.
 
-    `multi_country` marks dataset names that normally span every country: a country the dataset
-    does not name is then probably available as a dimension code, and earns half credit.
-    Matching the country alone is not enough: at least half of the subject must match too.
+    A text about somewhere else scores zero. `multi_country` marks dataset names that normally
+    span every country: a country the dataset does not name is then probably available as a
+    dimension code, so it earns half credit but is still reported as not covered. Matching the
+    country alone is not enough: at least half of the subject must match too.
     """
     total = sum(g.weight for g in groups)
-    if total <= 0:
-        return 0.0
-    got = topic_got = 0.0
     topic_total = sum(g.weight for g in groups if g.kind != "country")
-    named: frozenset[str] | None = None
+    asked = [g for g in groups if g.kind == "country"]
+    got = topic_got = 0.0
+    missing: list[str] = []
+    country_found = False
     for group in groups:
         quality = _group_quality(group, tokens)
-        if quality == 0.0 and group.kind == "country":
-            named = countries_in(tokens) if named is None else named
-            if named:
-                return 0.0  # explicitly about somewhere else
-            quality = 0.5 if multi_country else 0.0
-        got += group.weight * quality
-        if group.kind != "country":
+        if quality == 0.0:
+            missing.append(group.label)
+        if group.kind == "country":
+            country_found = country_found or quality > 0
+        else:
             topic_got += group.weight * quality
-    if topic_got < topic_total / 2:
-        return 0.0
-    return got / total
+        got += group.weight * quality
+    if total <= 0 or topic_got < topic_total / 2:
+        return 0.0, ()
+    if asked and not country_found:
+        if not multi_country or countries_in(tokens):
+            return 0.0, ()
+        got += 0.5 * sum(g.weight for g in asked)
+    return got / total, tuple(missing)
 
 
 def fts_expression(groups: Sequence[QueryGroup], *, require_all: bool) -> str:

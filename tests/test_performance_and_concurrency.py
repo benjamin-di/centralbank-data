@@ -213,7 +213,6 @@ def test_mcp_meta_telemetry_threadpool_and_pacing_budgets(tmp_path: Path) -> Non
     """Real Transport + Client(mcp) aggregates upstream_calls, pace_wait_ms, and payload caps."""
     import httpx
 
-    csv_body = b"KEY,FREQ,TIME_PERIOD,OBS_VALUE\nFM.D.U2.EUR.4F.KR.DFR.LEV,D,2026-10-01,2.5\n"
     now = [100.0]
 
     def fake_clock() -> float:
@@ -223,7 +222,10 @@ def test_mcp_meta_telemetry_threadpool_and_pacing_budgets(tmp_path: Path) -> Non
         return None
 
     def handler(request: httpx.Request) -> httpx.Response:
-        return httpx.Response(200, content=csv_body, request=request)
+        key = ".".join(request.url.path.split("/")[-2:])
+        period = "2026-10" if ".M." in key else "2026-10-01"
+        body = f"KEY,FREQ,TIME_PERIOD,OBS_VALUE\n{key},{key.split('.')[1]},{period},2.5\n"
+        return httpx.Response(200, content=body.encode(), request=request)
 
     tr = Transport(
         min_interval_seconds=0.25,

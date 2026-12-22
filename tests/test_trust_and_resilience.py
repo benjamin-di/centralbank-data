@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import csv
 import datetime
+import json
 import sqlite3
 import subprocess
 import sys
@@ -250,6 +251,51 @@ def test_failed_batch_serves_cached_copies_without_repeating_the_failure(tmp_pat
     assert all(isinstance(r, CentralBankError) for r in refreshed.values())
 
 
+def test_invalid_dates_are_reported_the_same_for_one_or_many_series(tmp_path: Path) -> None:
+    """Regression: with two IDs the error escaped the closed envelope as a masked traceback."""
+    svc = _service(tmp_path, lambda r: httpx.Response(500, request=r), ["ecb"])
+    ids = ["ecb:EXR:D.USD.EUR.SP00.A", "ecb:EXR:D.GBP.EUR.SP00.A"]
+
+    async def run() -> None:
+        async with Client(create_mcp_server(service=svc)) as client:
+            for chosen in (ids[:1], ids):
+                res = await client.call_tool(
+                    "cb_get_series", {"series_ids": chosen, "start": "soon"}, raise_on_error=False
+                )
+                assert res.is_error
+                assert json.loads(res.content[0].text)["error"]["code"] == "invalid_argument"
+
+    asyncio.run(run())
+
+
+def test_giving_up_early_does_not_open_the_breaker(tmp_path: Path) -> None:
+    """Regression: three 12 s waits blocked a provider that answers within its normal 40 s."""
+    clock = [NOW]
+    slow = [False]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if slow[0] and request.extensions["timeout"]["read"] < 15:
+            raise httpx.ReadTimeout("slow", request=request)
+        dataset, key = request.url.path.split("/")[-2:]
+        body = _csv(f"{dataset}.{key}", [("2026-12-21", "1.1")])
+        return httpx.Response(200, content=body, request=request)
+
+    svc = _service(tmp_path, handler, ["ecb"], clock=lambda: clock[0])
+    ids = [
+        "ecb:FM:D.U2.EUR.4F.KR.DFR.LEV",
+        "ecb:EST:B.EU000A2X2A25.WT",
+        "ecb:YC:B.U2.EUR.4F.G_N_A.SV_C_YM.SR_10Y",
+        "ecb:EXR:D.USD.EUR.SP00.A",
+    ]
+    svc.get_many(ids)
+    slow[0] = True
+    clock[0] += datetime.timedelta(hours=12)
+    stale = svc.get_many(ids)
+    assert all(isinstance(r, SeriesData) and r.stale for r in stale.values())
+    assert svc._transport.breaker_status("ecb") == (False, None)
+    assert svc.get_series("ecb:EXR:D.CHF.EUR.SP00.A").latest_value == 1.1
+
+
 def test_one_invalid_series_does_not_fail_the_others(tmp_path: Path) -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         if "+" in request.url.path or "ZZZ" in request.url.path:
@@ -366,50 +412,103 @@ def test_oversized_series_is_fetched_without_row_notes(tmp_path: Path) -> None:
     assert len(seen) == 2
 
 
-def test_danish_history_falls_back_to_recent_years_when_too_slow(tmp_path: Path) -> None:
-    windows: list[str] = []
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        body = request.content.decode()
-        windows.append("full" if "7500" in body else "recent")
-        if windows[-1] == "full":
-            raise httpx.ReadTimeout("slow", request=request)
-        rows = "INSTRUMENT;LAND;OPGOER;TID;INDHOLD\nOIBNAA;DK;E;2026M12D21;2.35\n"
-        return httpx.Response(200, content=rows.encode(), request=request)
-
-    svc = _service(tmp_path, handler, ["nationalbanken"])
-    series = svc.get_series("nationalbanken:DNRENTD:INSTRUMENT=OIBNAA,LAND=DK,OPGOER=E")
-    assert windows == ["full", "recent"]
-    assert series.latest_value == 2.35
-    assert "500" in series.attributes["history"]
+DK_POLICY = "nationalbanken:DNRENTD:INSTRUMENT=OIBNAA,LAND=DK,OPGOER=E"
 
 
-def test_short_danish_fallback_keeps_the_history_already_cached(tmp_path: Path) -> None:
-    clock = [NOW]
-    slow = [False]
-
+def _danish_handler(windows: list[str], slow: list[bool]) -> Any:
     def handler(request: httpx.Request) -> httpx.Response:
         full = "7500" in request.content.decode()
+        windows.append("full" if full else "recent")
         if full and slow[0]:
             raise httpx.ReadTimeout("slow", request=request)
         old = "OIBNAA;DK;E;1999M01D13;3.75\n" if full else ""
         rows = f"INSTRUMENT;LAND;OPGOER;TID;INDHOLD\n{old}OIBNAA;DK;E;2026M12D21;2.35\n"
         return httpx.Response(200, content=rows.encode(), request=request)
 
-    svc = _service(tmp_path, handler, ["nationalbanken"], clock=lambda: clock[0])
-    sid = "nationalbanken:DNRENTD:INSTRUMENT=OIBNAA,LAND=DK,OPGOER=E"
-    svc.get_series(sid)
+    return handler
+
+
+def test_danish_history_is_quick_now_and_complete_later(tmp_path: Path) -> None:
+    """Regression: every interactive call waited 38 s for full history and then lost it."""
+    clock = [NOW]
+    windows: list[str] = []
+    slow = [False]
+    handler = _danish_handler(windows, slow)
+    interactive = _service(tmp_path, handler, ["nationalbanken"], clock=lambda: clock[0])
+    first = interactive.get_series(DK_POLICY)
+    assert windows == ["recent"] and "500" in first.attributes["history"]
+
+    background = CentralBankService(
+        cache_dir=tmp_path,
+        enabled_providers=["nationalbanken"],
+        clock=lambda: clock[0],
+        transport=Transport(
+            min_interval_seconds=0.0,
+            sleeper=lambda _s: None,
+            client=httpx.Client(transport=httpx.MockTransport(handler)),
+            patience=2.5,
+        ),
+    )
+    background.revalidate_series(DK_POLICY)
+    assert windows == ["recent", "full"]
+
+    # Neither a later quick refresh nor a slow background one may lose the older data
     slow[0] = True
     for refetch in (
-        lambda: svc.get_series(sid),
-        lambda: svc.get_series(sid, refresh=True),
-        lambda: svc.revalidate_series(sid),
+        lambda: interactive.get_series(DK_POLICY),
+        lambda: interactive.get_series(DK_POLICY, refresh=True),
+        lambda: background.revalidate_series(DK_POLICY),
     ):
         clock[0] += datetime.timedelta(hours=12)
         refetch()
-        series = svc.get_series(sid)
+        series = interactive.get_series(DK_POLICY)
         assert [o.value for o in series.observations] == [3.75, 2.35]
         assert "history" not in series.attributes
+
+
+def test_oversized_batch_is_repeated_as_one_batch(tmp_path: Path) -> None:
+    calls: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(str(request.url))
+        if "detail=dataonly" not in calls[-1]:
+            return httpx.Response(200, content=b"x" * 5000, request=request)
+        rows = b"FREQ,REF_AREA,TIME_PERIOD,OBS_VALUE\nD,JP,2026-12-15,1.25\nD,US,2026-12-15,4.125\n"
+        return httpx.Response(200, content=rows, request=request)
+
+    transport = Transport(
+        min_interval_seconds=0.0,
+        max_response_bytes=1000,
+        client=httpx.Client(transport=httpx.MockTransport(handler)),
+    )
+    svc = CentralBankService(cache_dir=tmp_path, enabled_providers=["bis"], transport=transport)
+    out = svc.get_many(["bis:WS_CBPOL:D.JP", "bis:WS_CBPOL:D.US"])
+    assert [r.latest_value for r in out.values() if isinstance(r, SeriesData)] == [1.25, 4.125]
+    assert len(calls) == 2
+
+
+def test_incomplete_key_is_refused_even_when_periods_do_not_overlap(tmp_path: Path) -> None:
+    bis = (
+        b"FREQ,REF_AREA,VALUE,UNIT_MEASURE,TIME_PERIOD,OBS_VALUE\n"
+        b"Q,DE,R,628,2020-Q4,101\nQ,DE,N,771,2021-Q1,3.1\n"
+    )
+    ecb = (
+        b"KEY,FREQ,TIME_PERIOD,OBS_VALUE\n"
+        b"EXR.D.USD.EUR.SP00.A,D,2026-12-20,1.1\nEXR.D.USD.EUR.SP00.E,D,2026-12-21,1.2\n"
+    )
+    svc = _service(
+        tmp_path,
+        lambda r: httpx.Response(200, content=bis if "bis" in r.url.host else ecb, request=r),
+        ["bis", "ecb"],
+    )
+    for sid in ("bis:WS_SPP:Q.DE", "ecb:EXR:D.USD.EUR.SP00"):
+        with pytest.raises(CentralBankError) as err:
+            svc.get_series(sid)
+        assert err.value.code == ErrorCode.INVALID_ARGUMENT
+    both = svc.select("ecb", "EXR", "all", last_n=1)
+    assert len(both) == 2
+    with pytest.raises(CentralBankError):
+        svc.select("bis", "WS_SPP", "all", last_n=1)
 
 
 def test_native_frequencies_are_recognised_without_a_curated_entry() -> None:
@@ -492,6 +591,24 @@ def test_locked_supervisory_store_is_never_deleted(
     holder.close()
 
 
+def test_cache_damaged_beyond_its_header_is_fully_usable_after_repair(tmp_path: Path) -> None:
+    """Regression: this repair path forgot one table, so describing datasets then crashed."""
+    store = CacheStore(tmp_path)
+    store.put_series(_one_point())
+    conn = sqlite3.connect(store.db_path, isolation_level=None)
+    conn.execute("DROP INDEX idx_observations_date_period")
+    page = conn.execute("SELECT rootpage FROM sqlite_master WHERE name='observations'").fetchone()
+    size = conn.execute("PRAGMA page_size").fetchone()[0]
+    conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+    conn.close()
+    with store.db_path.open("r+b") as fp:
+        fp.seek((page[0] - 1) * size)
+        fp.write(b"\xff" * size)
+    repaired = CacheStore(tmp_path)
+    assert repaired.get_dataset_schema("ecb", "EXR") is None
+    repaired.put_series(_one_point())
+
+
 @pytest.mark.parametrize("name", ["store.sqlite", "supervisory.sqlite"])
 def test_damaged_database_is_rebuilt_and_usable_at_once(tmp_path: Path, name: str) -> None:
     (tmp_path / name).write_bytes(b"this is not a database" * 100)
@@ -554,8 +671,8 @@ def test_refresher_keeps_every_indicator_member_warm() -> None:
     assert targets == members
     refresher = BackgroundRevalidator(series_targets=[])
     assert refresher.interval_for("ecb", "D") == 20 * 60
-    assert refresher.interval_for("ecb", "M") == 6 * 3600
-    assert refresher.interval_for("estat", "Q") == 6 * 3600
+    assert refresher.interval_for("ecb", "M") == 5 * 3600
+    assert refresher.interval_for("estat", "Q") == 5 * 3600
 
 
 def test_expired_catalogs_are_refreshed_and_failures_keep_the_old_one(tmp_path: Path) -> None:

@@ -33,7 +33,7 @@ centralbank-data-mcp --transport stdio
 
 ## What it covers
 
-**12 providers:** European Central Bank, Bank of England, Bank for International Settlements, Deutsche Bundesbank, Banco de España, Banco de Portugal, Eurostat, Danmarks Nationalbank, Norges Bank, National Bank of Belgium, Sveriges Riksbank, and Swiss National Bank. Any exact series ID works; more than 200 headline series are curated with a clear title, unit, and expected publishing cycle.
+**12 providers:** European Central Bank, Bank of England, Bank for International Settlements, Deutsche Bundesbank, Banco de España, Banco de Portugal, Eurostat, Danmarks Nationalbank, Norges Bank, National Bank of Belgium, Sveriges Riksbank, and Swiss National Bank. Any exact series ID works; more than 350 headline series are curated with a clear title, unit, and expected publishing cycle.
 
 **7 cross-country indicators:** `policy_rate`, `overnight_rate`, `gov_yield_10y`, `cpi_yoy`, `unemployment_rate`, `gdp_yoy`, and `house_prices_yoy`.
 
@@ -44,10 +44,10 @@ centralbank-data-mcp --transport stdio
 - **Age is always visible.** `freshness` is `current`, `overdue`, or `inactive`, judged against each series' publishing cycle. A table its publisher abandoned is never presented as today's value. `stale` is separate: it means our cached copy could not be refreshed.
 - **Units travel with values.** Every result carries `unit` and `unit_multiplier`.
 - **One failure stays one failure.** Series are requested in batches, a slow publisher falls back to the cached copy, and other countries still answer.
-- **Search understands plain English**, including synonyms, adjectives, and tenors: "Swiss inflation", "jobless rate in Spain", "UK 10y gilt".
+- **Search understands plain English**, including synonyms, adjectives, and tenors: "Swiss inflation", "jobless rate in Spain", "UK 10y gilt". A question about one country is never answered with another, and each hit says which parts of the question it does not cover.
 - **Polite by construction.** All traffic passes one module with host allowlists, pacing, a response size cap, and a circuit breaker.
 
-It does not provide tick data, forecasts, or historical data vintages: revisions replace earlier values.
+**Limits.** No tick data, forecasts, or historical vintages (revisions replace earlier values). UK unemployment and GDP are not covered: the Office for National Statistics publishes them, and it is not a provider here.
 
 ## MCP server
 

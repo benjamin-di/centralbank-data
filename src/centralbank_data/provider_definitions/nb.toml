@@ -61,6 +61,7 @@ max_age_days = 10
 dataset = "EXR"
 key = "B.USD.NOK.SP"
 title = "Norges Bank USD/NOK spot exchange rate"
+keywords = "Norway"
 frequency = "B"
 unit = "NOK"
 max_age_days = 10

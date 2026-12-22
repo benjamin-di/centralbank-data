@@ -200,6 +200,7 @@ def main(argv: Sequence[str] | None = None, *, service: CentralBankService | Non
                                 "id": h.id,
                                 "dataset": h.dataset,
                                 "title": h.title,
+                                "not_covered": list(h.not_covered),
                             }
                             for h in hits
                         ],
@@ -209,7 +210,8 @@ def main(argv: Sequence[str] | None = None, *, service: CentralBankService | Non
                 )
             else:
                 for h in hits:
-                    sys.stdout.write(f"[{h.kind:7s}] {h.id}  —  {h.title}\n")
+                    gap = f"  (does not cover: {', '.join(h.not_covered)})" if h.not_covered else ""
+                    sys.stdout.write(f"[{h.kind:7s}] {h.id}  —  {h.title}{gap}\n")
             return 0
 
         if args.command == "describe":

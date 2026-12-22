@@ -302,6 +302,8 @@ class SearchHit:
     dataset: str
     frequency: str | None = None
     unit: str | None = None
+    # Parts of the query this hit does not cover, so a near miss is never read as an answer.
+    not_covered: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

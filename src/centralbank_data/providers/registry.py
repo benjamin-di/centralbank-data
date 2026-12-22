@@ -46,10 +46,10 @@ def _expand_families(raw: dict[str, Any]) -> list[SeedSeriesDef]:
                 SeedSeriesDef(
                     dataset=str(fam["dataset"]),
                     key=str(fam["key"]).format(code=code),
-                    title=str(fam["title"]).format(country=country_name(str(iso))),
+                    title=str(fam["title"]).format(country=country_name(str(iso)), code=code),
                     frequency=str(fam["frequency"]),
                     max_age_days=int(fam["max_age_days"]),
-                    unit=str(fam["unit"]),
+                    unit=str(fam["unit"]).format(code=code),
                     keywords=str(fam.get("keywords", "")),
                 )
             )

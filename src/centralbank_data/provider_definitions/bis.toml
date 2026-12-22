@@ -119,7 +119,7 @@ title = "BIS Central Bank Policy Rate — {country}"
 frequency = "D"
 unit = "Per cent per year"
 max_age_days = 21
-countries = { AU = "AU", CA = "CA", CN = "CN", HK = "HK", JP = "JP", US = "US" }
+countries = { AU = "AU", BR = "BR", CA = "CA", CL = "CL", CN = "CN", CO = "CO", HK = "HK", ID = "ID", JP = "JP", KR = "KR", KW = "KW", MK = "MK", MX = "MX", MY = "MY", NZ = "NZ", PE = "PE", RS = "RS", RU = "RU", SA = "SA", TH = "TH", TR = "TR", US = "US", ZA = "ZA" }
 
 # National headline CPI where no HICP exists; BIS republishes with a lag
 [[seed_family]]
@@ -129,7 +129,7 @@ title = "{country} CPI headline inflation (YoY, BIS)"
 frequency = "M"
 unit = "Year-on-year changes, in per cent"
 max_age_days = 120
-countries = { GB = "GB", JP = "JP", US = "US" }
+countries = { AU = "AU", BR = "BR", CA = "CA", CL = "CL", CN = "CN", CO = "CO", DZ = "DZ", GB = "GB", HK = "HK", ID = "ID", IL = "IL", IN = "IN", JP = "JP", KR = "KR", MK = "MK", MX = "MX", MY = "MY", NZ = "NZ", PE = "PE", PH = "PH", RS = "RS", RU = "RU", SA = "SA", SG = "SG", TH = "TH", TR = "TR", US = "US", ZA = "ZA" }
 
 # Nominal residential property prices, YoY; published about a quarter in arrears
 [[seed_family]]
@@ -140,4 +140,4 @@ frequency = "Q"
 unit = "Year-on-year changes, in per cent"
 max_age_days = 270
 keywords = "house price housing"
-countries = { AT = "AT", BE = "BE", CH = "CH", CY = "CY", CZ = "CZ", DE = "DE", DK = "DK", EA = "XM", ES = "ES", FI = "FI", FR = "FR", GB = "GB", GR = "GR", HU = "HU", IE = "IE", IT = "IT", NL = "NL", NO = "NO", PL = "PL", PT = "PT", SE = "SE", US = "US" }
+countries = { AT = "AT", AU = "AU", BE = "BE", BG = "BG", BR = "BR", CA = "CA", CH = "CH", CL = "CL", CN = "CN", CO = "CO", CY = "CY", CZ = "CZ", DE = "DE", DK = "DK", EA = "XM", EE = "EE", ES = "ES", FI = "FI", FR = "FR", GB = "GB", GR = "GR", HK = "HK", HR = "HR", HU = "HU", ID = "ID", IE = "IE", IL = "IL", IN = "IN", IS = "IS", IT = "IT", KR = "KR", LT = "LT", LU = "LU", LV = "LV", MA = "MA", MK = "MK", MT = "MT", MX = "MX", MY = "MY", NL = "NL", NO = "NO", NZ = "NZ", PE = "PE", PH = "PH", PL = "PL", PT = "PT", RO = "RO", RS = "RS", RU = "RU", SE = "SE", SG = "SG", SI = "SI", SK = "SK", TH = "TH", TR = "TR", US = "US", ZA = "ZA" }

@@ -32,6 +32,16 @@ TTL_BY_FREQUENCY_SECONDS: dict[str, int] = {
     "A": 72 * 3600,
 }
 
+_DATASET_SCHEMAS_DDL = """
+    CREATE TABLE IF NOT EXISTS dataset_schemas (
+        provider TEXT NOT NULL,
+        dataset_id TEXT NOT NULL,
+        schema_json TEXT NOT NULL,
+        fetched_at TEXT NOT NULL,
+        PRIMARY KEY (provider, dataset_id)
+    )
+"""
+
 _LATEST_SQL = (
     "SELECT period, obs_date, value, status FROM observations "
     "WHERE series_id = ? AND value IS NOT NULL ORDER BY obs_date DESC, period DESC LIMIT 1"
@@ -101,17 +111,7 @@ class CacheStore:
             if current_ver != CACHE_SCHEMA_VERSION:
                 self._rebuild_schema(conn)
             # Additive non-destructive upgrades for existing v1 SQLite caches
-            conn.execute(
-                """
-                CREATE TABLE IF NOT EXISTS dataset_schemas (
-                    provider TEXT NOT NULL,
-                    dataset_id TEXT NOT NULL,
-                    schema_json TEXT NOT NULL,
-                    fetched_at TEXT NOT NULL,
-                    PRIMARY KEY (provider, dataset_id)
-                )
-                """
-            )
+            conn.execute(_DATASET_SCHEMAS_DDL)
             conn.execute(
                 "CREATE INDEX IF NOT EXISTS idx_observations_date_period "
                 "ON observations(series_id, obs_date, period)"
@@ -146,6 +146,7 @@ class CacheStore:
             for tbl in existing_tables:
                 conn.execute(f'DROP TABLE IF EXISTS "{tbl}"')
             ddl_statements = [
+                _DATASET_SCHEMAS_DDL,
                 """
                 CREATE TABLE series_meta (
                     series_id TEXT PRIMARY KEY,

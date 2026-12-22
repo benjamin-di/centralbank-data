@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import pytest
 
+from centralbank_data.countries import COUNTRIES, EURO_AREA_MEMBERS, UNCURATED_COUNTRIES
 from centralbank_data.models import DatasetInfo
-from centralbank_data.search import parse_query
+from centralbank_data.search import countries_in, parse_query, tokenize
 from centralbank_data.service import CentralBankService
 from tests.conftest import FakeTransport
 
@@ -96,6 +97,28 @@ EXAM = [
     ("euro area M3 money supply", "ecb:BSI:M.U2.Y.V.M30.X.1.U2.2300.Z01.E"),
     ("German banks NPL ratio", "ecb:SUP:Q.DE.W0._Z.I7005._T.SII._Z._Z._Z.PCT.C"),
     ("euro area bank return on equity", "ecb:SUP:Q.B01.W0._Z.I2003._T.SII._Z._Z._Z.PCT.C"),
+    # Found by an adversarial check: each of these missed, or answered about another country
+    ("cost of living UK", "bis:WS_LONG_CPI:M.GB.771"),
+    ("price growth in France", HICP.format("FR")),
+    ("harmonised inflation Netherlands", HICP.format("NL")),
+    ("Ireland joblessness", JOBLESS.format("IE")),
+    ("Austria recession", GDP.format("AT")),
+    ("Swiss real estate", HOMES.format("CH")),
+    ("EURSEK", "ecb:EXR:D.SEK.EUR.SP00.A"),
+    ("USDJPY", "ecb:EXR:D.JPY.EUR.SP00.A"),
+    ("dollar krone", "nb:EXR:B.USD.NOK.SP"),
+    ("bank profitability Germany", "ecb:SUP:Q.DE.W0._Z.I2003._T.SII._Z._Z._Z.PCT.C"),
+    ("Polish zloty euro", "ecb:EXR:D.PLN.EUR.SP00.A"),
+    ("overnight sterling rate", "boe:IADB:IUDSOIA"),
+    ("Turkish inflation", "bis:WS_LONG_CPI:M.TR.771"),
+    ("Türkiye inflation", "bis:WS_LONG_CPI:M.TR.771"),
+    ("Brazil policy rate", "bis:WS_CBPOL:D.BR"),
+    ("South Korea policy rate", "bis:WS_CBPOL:D.KR"),
+    ("Croatia unemployment", JOBLESS.format("HR")),
+    ("Estonia house prices", HOMES.format("EE")),
+    ("US unemployment rate", JOBLESS.format("US")),
+    ("German mortgage rates", MORTGAGE.format("DE")),
+    ("German policy rate", "ecb:FM:D.U2.EUR.4F.KR.DFR.LEV"),
     ("bank lending survey", "ecb:BLS"),
     ("government debt", "estat:GOV_10DD_EDPT1"),
     ("industrial production", "estat:STS_INPR_M"),
@@ -130,6 +153,44 @@ def test_a_named_country_never_returns_another_country(svc: CentralBankService) 
     assert [h.id for h in series] == [HICP.format("DE")]
 
 
+MEASURES = (
+    "inflation",
+    "policy rate",
+    "unemployment",
+    "GDP growth",
+    "house prices",
+    "10 year bond yield",
+    "mortgage rate",
+)
+
+
+@pytest.mark.parametrize("iso", sorted(COUNTRIES | UNCURATED_COUNTRIES))
+def test_no_country_is_ever_answered_with_another(svc: CentralBankService, iso: str) -> None:
+    """Regression: "Turkish inflation" listed euro-area inflation first, without a warning."""
+    name = (COUNTRIES | UNCURATED_COUNTRIES)[iso][0]
+    allowed = {iso, "EA"} if iso in EURO_AREA_MEMBERS else {iso}
+    for measure in MEASURES:
+        for hit in svc.search(f"{name} {measure}", limit=10):
+            if hit.kind == "series":
+                about = countries_in(tokenize(hit.title))
+                assert not about or about & allowed, (name, measure, hit.title)
+                assert name not in hit.not_covered, (name, measure, hit.title)
+            elif iso not in countries_in(tokenize(hit.title)):
+                assert name in hit.not_covered, (name, measure, hit.title)
+
+
+def test_parts_of_a_question_without_an_answer_are_reported(svc: CentralBankService) -> None:
+    top = svc.search("London house prices", limit=1)[0]
+    assert top.not_covered == ("london",)
+    assert svc.search("UK house prices", limit=1)[0].not_covered == ()
+    pair = {h.id: h.not_covered for h in svc.search("Germany and France inflation", limit=5)}
+    assert pair[HICP.format("DE")] == ("France",) and pair[HICP.format("FR")] == ("Germany",)
+
+
+def test_capitals_are_not_mistaken_for_country_codes(svc: CentralBankService) -> None:
+    assert svc.search("INFLATION IN GERMANY", limit=1)[0].id == HICP.format("DE")
+
+
 def test_household_energy_is_not_a_house_price(svc: CentralBankService) -> None:
     ids = [h.id for h in svc.search("house prices", limit=50)]
     assert "estat:PRC_HPI_Q" in ids
@@ -153,6 +214,7 @@ def test_ids_provider_names_and_uncurated_ids_resolve(svc: CentralBankService) -
 
 
 def test_provider_filter_always_applies(svc: CentralBankService) -> None:
+    assert svc.search("CPI: Germany", provider="ecb", limit=1)[0].id == HICP.format("DE")
     for query in ("ecb:BLS", "ecb:EXR:D.USD.EUR.SP00.A", "ecb", "bank lending survey"):
         assert all(h.provider == "bis" for h in svc.search(query, provider="bis")), query
 

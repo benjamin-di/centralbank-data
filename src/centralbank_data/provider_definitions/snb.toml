@@ -15,6 +15,7 @@ source_url_template = "https://data.snb.ch/en/topics/ziredev/cube/{dataset}"
 dataset = "snbgwdzid"
 key = "D0=LZ"
 title = "Swiss National Bank Policy Rate"
+keywords = "Switzerland"
 frequency = "D"
 unit = "PCPA"
 max_age_days = 14

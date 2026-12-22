@@ -209,11 +209,17 @@ class NationalbankenProvider:
         freq = seed.frequency if seed else ("D" if series_id.dataset.upper().endswith("D") else "M")
         pairs = _parse_statbank_key(series_id.key)
         variables: list[dict[str, object]] = [{"code": k, "values": [v]} for k, v in pairs]
-        # Tid=["*"] times out on daily tables; 7,500 observations reach back to about 1997. When
-        # even that is too slow, two recent years are far better than an error.
+        # Tid=["*"] times out on daily tables, and the 7,500 observations back to about 1997 take
+        # 20-40 s. Interactive callers get two years at once; the background refresher, which can
+        # wait, loads the rest, and the service keeps it.
         windows: tuple[str | None, ...] = (None,)
         if not any(k.lower() == "tid" for k, _ in pairs):
-            windows = (_FULL_DAILY, _RECENT_DAILY) if freq == "D" else ("*",)
+            if freq != "D":
+                windows = ("*",)
+            elif self._transport.is_patient:
+                windows = (_FULL_DAILY, _RECENT_DAILY)
+            else:
+                windows = (_RECENT_DAILY,)
 
         def _query(window: str | None) -> HttpResponse:
             time_filter = [] if window is None else [{"code": "Tid", "values": [window]}]
@@ -230,14 +236,13 @@ class NationalbankenProvider:
                 },
             )
 
-        shortened = False
         try:
             resp = _query(windows[0])
         except CentralBankError as exc:
             if exc.code != ErrorCode.PROVIDER_UNAVAILABLE or len(windows) == 1:
                 raise
-            resp = _query(windows[1])
-            shortened = True
+            windows = windows[1:]
+            resp = _query(windows[0])
         if resp.status_code == 400:
             raise CentralBankError(
                 ErrorCode.INVALID_ARGUMENT,
@@ -265,7 +270,7 @@ class NationalbankenProvider:
             source_url=source_url,
             fetched_at=fetched_at,
         )
-        if shortened:
+        if windows[0] == _RECENT_DAILY:
             parsed = replace(
                 parsed, attributes={PARTIAL_HISTORY: "most recent 500 observations only"}
             )

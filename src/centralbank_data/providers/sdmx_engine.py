@@ -25,7 +25,7 @@ from centralbank_data.models import (
 from centralbank_data.providers.base import ProviderConfig
 
 if TYPE_CHECKING:
-    from centralbank_data.transport import Transport
+    from centralbank_data.transport import HttpResponse, Transport
 
 _XML_LANG = "{http://www.w3.org/XML/1998/namespace}lang"
 
@@ -448,6 +448,20 @@ def parse_sdmx_csv(
         else []
     )
 
+    def _ambiguous(key: str) -> CentralBankError:
+        # Some hubs answer a key that omits a dimension with every matching series at once.
+        return CentralBankError(
+            ErrorCode.INVALID_ARGUMENT,
+            f"Key {key!r} matches more than one series in {config.key}:{dataset}; "
+            "spell out every dimension (see cb_describe_dataset).",
+        )
+
+    # Everything before the period column identifies the series and is constant within it.
+    fieldnames = list(reader.fieldnames or [])
+    period_at = next((i for i, name in enumerate(fieldnames) if name in period_cols), 0)
+    identity_cols = fieldnames[:period_at] if config.key_layout else []
+    expected_identity: tuple[str | None, ...] | None = None
+
     grouped: dict[str, list[dict[str, str]]] = {}
     for row in reader:
         if not row:
@@ -457,6 +471,14 @@ def parse_sdmx_csv(
             continue
         if expected_key is not None:
             s_key = expected_key
+            full_key = _first_present(row, key_cols)
+            if full_key and full_key.removeprefix(f"{dataset}.").upper() != expected_key.upper():
+                raise _ambiguous(expected_key)
+            identity = tuple(row.get(c) for c in identity_cols)
+            if expected_identity is None:
+                expected_identity = identity
+            elif identity != expected_identity:
+                raise _ambiguous(expected_key)
         elif dim_cols:
             s_key = ".".join((row.get(c) or "").strip() for c in dim_cols)
         else:
@@ -506,12 +528,7 @@ def parse_sdmx_csv(
             obs_list.append(Observation(period=period, date=dt, value=val, status=status))
 
         if len({o.period for o in obs_list}) < len(obs_list):
-            # Some hubs answer a key that omits a dimension with every matching series at once.
-            raise CentralBankError(
-                ErrorCode.INVALID_ARGUMENT,
-                f"Key {s_key!r} matches more than one series in {config.key}:{dataset}; "
-                "spell out every dimension (see cb_describe_dataset).",
-            )
+            raise _ambiguous(s_key)
         obs_list.sort(key=lambda o: (o.date, o.period))
         results.append(
             SeriesData(
@@ -674,6 +691,26 @@ class SdmxEngine:
                 f"Upstream {self._config.key!r} returned HTTP {status_code} for {target}.",
             )
 
+    def _get_full_series(self, url: str, headers: dict[str, str]) -> HttpResponse:
+        """Request complete history, dropping row notes when they exceed the byte cap."""
+
+        def _get(params: dict[str, str]) -> HttpResponse:
+            return self._transport.get(
+                url,
+                provider=self._config.key,
+                allowed_hosts=self._config.allowed_hosts,
+                headers=headers,
+                params=params,
+            )
+
+        try:
+            return _get(dict(self._config.data_format_params))
+        except CentralBankError as exc:
+            if exc.code != ErrorCode.RESPONSE_TOO_LARGE or not self._config.compact_params:
+                raise
+        # Long attribute text repeated on every row can exceed the cap; the values cannot.
+        return _get({**self._config.data_format_params, **self._config.compact_params})
+
     def fetch_series(
         self,
         series_id: SeriesID,
@@ -692,25 +729,7 @@ class SdmxEngine:
         if etag:
             headers["If-None-Match"] = etag
 
-        try:
-            resp = self._transport.get(
-                url,
-                provider=self._config.key,
-                allowed_hosts=self._config.allowed_hosts,
-                headers=headers,
-                params=dict(self._config.data_format_params),
-            )
-        except CentralBankError as exc:
-            if exc.code != ErrorCode.RESPONSE_TOO_LARGE or not self._config.compact_params:
-                raise
-            # Long attribute text repeated on every row can exceed the cap; the values cannot.
-            resp = self._transport.get(
-                url,
-                provider=self._config.key,
-                allowed_hosts=self._config.allowed_hosts,
-                headers=headers,
-                params={**self._config.data_format_params, **self._config.compact_params},
-            )
+        resp = self._get_full_series(url, headers)
         if resp.status_code == 304:
             return (
                 None,
@@ -758,13 +777,7 @@ class SdmxEngine:
         """Fetch multiple exact series sharing a single-dimension '+' union in one HTTP call."""
         path = self._config.data_path_template.format(dataset=dataset, key=union_key)
         url = f"{self._config.base_url.rstrip('/')}/{path.lstrip('/')}"
-        resp = self._transport.get(
-            url,
-            provider=self._config.key,
-            allowed_hosts=self._config.allowed_hosts,
-            headers=dict(self._config.headers),
-            params=dict(self._config.data_format_params),
-        )
+        resp = self._get_full_series(url, dict(self._config.headers))
         self._handle_data_status(resp.status_code, f"{self._config.key}:{dataset}:{union_key}")
         last_mod = resp.headers.get("last-modified")
         resp_etag = resp.headers.get("etag")
@@ -803,6 +816,12 @@ class SdmxEngine:
                 ErrorCode.INVALID_ARGUMENT,
                 "select() requires either start or last_n to bound response size.",
             )
+        whole_dataset = key_pattern.lower() == "all"
+        if whole_dataset and not self._config.has_key_col:
+            raise CentralBankError(
+                ErrorCode.INVALID_ARGUMENT,
+                f"{self._config.key!r} needs one key segment per dimension, for example 'M..771'.",
+            )
         path = self._config.data_path_template.format(dataset=dataset, key=key_pattern)
         url = f"{self._config.base_url.rstrip('/')}/{path.lstrip('/')}"
         params = dict(self._config.data_format_params)
@@ -825,7 +844,8 @@ class SdmxEngine:
         fetched_at = datetime.datetime.now(datetime.UTC).isoformat()
         source_url = self._config.source_url(dataset=dataset, key=key_pattern)
         is_exact_key = (
-            "*" not in key_pattern
+            not whole_dataset
+            and "*" not in key_pattern
             and "+" not in key_pattern
             and ".." not in key_pattern
             and not key_pattern.startswith(".")

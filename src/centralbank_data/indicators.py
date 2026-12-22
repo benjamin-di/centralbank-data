@@ -76,6 +76,10 @@ def _family(
     )
 
 
+# Non-European central banks and national CPIs that BIS republishes on schedule.
+_BIS_POLICY = "US JP CN AU BR CA CL CO HK ID KR KW MK MX MY NZ PE RS RU SA TH TR ZA"
+_BIS_CPI = "GB US JP CN AU BR CA CL CO DZ HK ID IL IN KR MK MX MY NZ PE PH RS RU SA SG TH TR ZA"
+
 _POLICY_RATE = (
     _member("EA", "ecb:FM:D.U2.EUR.4F.KR.DFR.LEV", "Deposit Facility Rate", unit="PCPA"),
     _member("GB", "boe:IADB:IUDBEDR", "Official Bank Rate", unit="PCPA"),
@@ -94,9 +98,7 @@ _POLICY_RATE = (
     _member("HU", "bis:WS_CBPOL:D.HU", "MNB base rate (BIS)", unit="PCPA", default=False),
     _member("RO", "bis:WS_CBPOL:D.RO", "BNR policy rate (BIS)", unit="PCPA", default=False),
     _member("IS", "bis:WS_CBPOL:D.IS", "Iceland policy rate (BIS)", unit="PCPA", default=False),
-    *_family(
-        "bis:WS_CBPOL:D.{code}", "US JP CN HK CA AU", "policy rate (BIS)", unit="PCPA", freq="D"
-    ),
+    *_family("bis:WS_CBPOL:D.{code}", _BIS_POLICY, "policy rate (BIS)", unit="PCPA", freq="D"),
 )
 
 _OVERNIGHT_RATE = (
@@ -185,7 +187,7 @@ _CPI_YOY = (
     _member("CH", "snb:plkopr:D0=VVP", "Switzerland CPI YoY", unit="PCCH", freq="M"),
     *_family(
         "bis:WS_LONG_CPI:M.{code}.771",
-        "GB US JP",
+        _BIS_CPI,
         "national CPI YoY (BIS)",
         unit="PCCH",
         freq="M",
@@ -200,7 +202,7 @@ _CPI_YOY = (
     ),
     *_family(
         "ecb:HICP:M.{code}.N.000000.4D0.ANR",
-        "DE FR IT ES SE DK PT IE GR NL AT BE FI PL CZ HU CY",
+        "DE FR IT ES SE DK PT IE GR NL AT BE FI PL CZ HU CY BG EE HR LT LU LV MT RO SI SK",
         "HICP YoY",
         unit="PCCH",
         freq="M",
@@ -208,13 +210,16 @@ _CPI_YOY = (
     ),
 )
 
-_EUROSTAT_AREAS = "EA DE FR IT ES CH SE NO DK NL AT BE FI IE PT GR PL CZ HU CY"
+_EUROSTAT_AREAS = (
+    "EA DE FR IT ES CH SE NO DK NL AT BE FI IE PT GR PL CZ HU CY BG EE HR IS LT LU LV MK MT RO "
+    "SI SK TR"
+)
 _EUROSTAT_CODES = {"EA": "EA21", "GR": "EL"}
 _CORE_COUNTRIES = "EA GB DE FR IT ES CH SE NO DK"
 
 _UNEMPLOYMENT = _family(
     "estat:une_rt_m:M.SA.TOTAL.PC_ACT.T.{code}",
-    _EUROSTAT_AREAS,
+    f"{_EUROSTAT_AREAS} JP US",
     "unemployment rate",
     unit="PC_ACT",
     freq="M",
@@ -224,7 +229,7 @@ _UNEMPLOYMENT = _family(
 
 _GDP_YOY = _family(
     "estat:namq_10_gdp:Q.CLV_PCH_SM.SCA.B1GQ.{code}",
-    _EUROSTAT_AREAS,
+    f"{_EUROSTAT_AREAS} RS",
     "real GDP YoY",
     unit="PCCH",
     freq="Q",
@@ -234,7 +239,8 @@ _GDP_YOY = _family(
 
 _HOUSE_PRICES_YOY = _family(
     "bis:WS_SPP:Q.{code}.N.771",
-    "EA GB DE FR IT ES CH SE NO DK NL AT BE FI IE PT GR PL CZ HU CY US",
+    "EA GB DE FR IT ES CH SE NO DK NL AT BE FI IE PT GR PL CZ HU CY BG EE HR IS LT LU LV MK MT RO "
+    "RS SI SK TR US AU BR CA CL CN CO HK ID IL IN KR MA MX MY NZ PE PH RU SG TH ZA",
     "nominal residential property prices YoY",
     unit="PCCH",
     freq="Q",
@@ -287,8 +293,8 @@ CANONICAL_INDICATORS: dict[str, IndicatorDef] = {
             "cpi_yoy",
             "Headline Consumer Price Inflation (YoY)",
             "PCCH",
-            "Annual rate of change of headline inflation (%): HICP, or national CPI for CH, GB, "
-            "US and JP.",
+            "Annual rate of change of headline inflation (%): HICP, or national CPI where "
+            "a country has no HICP.",
             _CPI_YOY,
             step_fill=False,
         ),
@@ -296,7 +302,8 @@ CANONICAL_INDICATORS: dict[str, IndicatorDef] = {
             "unemployment_rate",
             "Unemployment Rate",
             "PC_ACT",
-            "Seasonally adjusted unemployment, % of labour force (Eurostat; no UK coverage).",
+            "Seasonally adjusted unemployment, % of labour force (Eurostat, plus US and JP; no UK "
+            "coverage).",
             _UNEMPLOYMENT,
             step_fill=False,
         ),

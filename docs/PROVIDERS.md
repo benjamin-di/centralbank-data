@@ -25,7 +25,7 @@ Scope, phase, protocol, catalog size, and live-verified limits (as of **2026-12-
 - **BIS** repeats every series note on every row, so `WS_CBPOL/D.JP` decodes to 18.8 MB. Over the cap, the request is repeated with `detail=dataonly`.
 - **Keyless CSV** (BIS, Eurostat, Norges Bank, NBB): series keys are rebuilt from the leading dimension columns (`key_layout`).
 - **SNB** stopped updating `rendoblid` and `rendoblim` after July 2025. `rendeiduebd` (`D0=CHF,D1=10J`) replaces them; it holds daily values published monthly.
-- **Danmarks Nationalbank**: the key policy rate is the certificates of deposit rate (`OIBNAA`). Full daily history takes about 20 s; a timeout falls back to the most recent 500 observations.
+- **Danmarks Nationalbank**: the key policy rate is the certificates of deposit rate (`OIBNAA`). Full daily history takes 20-40 s, so interactive calls return the most recent 500 observations (marked in `attributes.history`) and the background refresher loads the rest.
 - **Bank of England**: the third character of an IADB code is its frequency (`IUD…` daily, `IUM…`/`LPM…` monthly).
 - **Eurostat**: Greece is `EL`; the current euro area is `EA21` in `une_rt_m` and `namq_10_gdp`. There is no UK data after Brexit.
 

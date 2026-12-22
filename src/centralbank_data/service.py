@@ -279,11 +279,12 @@ class CentralBankService:
             # An uncurated series ID still identifies its dataset.
             ds_provider, _, rest = query.strip().partition(":")
             ds_provider = ds_provider.lower()
-            if prov_key is not None and ds_provider != prov_key:
-                return []
-            known = self._cache.get_dataset(ds_provider, rest.split(":", 1)[0])
-            if known is not None and known.provider in self._providers:
-                return [_dataset_hit(known)]
+            if ds_provider in self._providers:
+                if prov_key is not None and ds_provider != prov_key:
+                    return []
+                known = self._cache.get_dataset(ds_provider, rest.split(":", 1)[0])
+                if known is not None:
+                    return [_dataset_hit(known)]
 
         groups = parse_query(query)
         if not groups:
@@ -294,8 +295,9 @@ class CentralBankService:
         any_country = not any(g.kind == "country" for g in groups)
         ranked: list[tuple[tuple[float, int, int, int, int, int, str], SearchHit]] = []
         for hit, tokens in curated:
-            points = score(groups, tokens, multi_country=False)
+            points, missing = score(groups, tokens, multi_country=False)
             if points >= _MIN_SEARCH_SCORE:
+                hit = replace(hit, not_covered=missing)
                 headline = 0 if hit.id in _HEADLINE_SERIES else 1
                 elsewhere = int(any_country and bool(countries_in(tokens) - {"EA"}))
                 original = 0 if hit.provider == "ecb" else 1  # others republish euro reference data
@@ -319,12 +321,12 @@ class CentralBankService:
                     continue
                 seen.add((ds.provider, ds.dataset_id))
                 tokens = tokenize(f"{ds.name} {ds.description} {ds.dataset_id}")
-                points = score(
+                points, missing = score(
                     groups, tokens, multi_country=ds.provider in _MULTI_COUNTRY_PROVIDERS
                 )
                 if points < _MIN_SEARCH_SCORE:
                     continue
-                hit = _dataset_hit(ds)
+                hit = replace(_dataset_hit(ds), not_covered=missing)
                 ranked.append(((-round(points, 2), 1, 0, 1, 1, len(tokens), hit.id), hit))
         ranked.sort(key=lambda item: item[0])
         kept = ranked[:limit]
@@ -592,12 +594,15 @@ class CentralBankService:
 
         Series missing from the result still need an individual request.
         """
-        start_dt = parse_iso_date(start, field_name="start") if start is not None else None
-        end_dt = parse_iso_date(end, field_name="end") if end is not None else None
+        try:
+            start_dt = parse_iso_date(start, field_name="start") if start is not None else None
+            end_dt = parse_iso_date(end, field_name="end") if end is not None else None
+        except CentralBankError:
+            return {}  # get_series reports the invalid argument for each series
         if (start_dt is not None and end_dt is not None and start_dt > end_dt) or (
             last_n is not None and last_n < 1
         ):
-            return {}  # get_series reports the invalid argument
+            return {}
 
         cold: dict[tuple[str, str], dict[str, tuple[str, SeriesID, bool]]] = {}
         for raw_id in series_ids:
