@@ -34,7 +34,7 @@ from centralbank_data.models import (
 )
 from centralbank_data.providers.boe import _frequency_from_code
 from centralbank_data.providers.registry import load_provider_configs
-from centralbank_data.revalidator import BackgroundRevalidator, default_canonical_series
+from centralbank_data.revalidator import MAX_BATCH, BackgroundRevalidator, default_canonical_series
 from centralbank_data.service import CentralBankService
 from centralbank_data.sqlite_support import discard_if_damaged
 from centralbank_data.supervisory.manifest import load_supervisory_units
@@ -528,6 +528,15 @@ def test_a_comparison_names_the_countries_it_has_no_data_for(
     assert "No series for: GB, XX" in result.content[0].text
     assert main(["compare", "unemployment_rate", "--countries", "DE,GB"], service=svc) == 0
     assert "No series for: GB" in capsys.readouterr().out
+
+
+def test_large_batches_are_refreshed_in_parts() -> None:
+    """Regression: 281 annual IMF series at once took 250 MB, half of what the container may use."""
+    ids = [f"imf:WEO:{n:03}.LUR.A" for n in range(2 * MAX_BATCH + 1)]
+    refresher = BackgroundRevalidator(series_targets=[(i, "imf", "A") for i in ids])
+    batches = refresher._due_batches()
+    assert [len(b) for b in batches] == [MAX_BATCH, MAX_BATCH, 1]
+    assert [sid for batch in batches for sid, _, _ in batch] == ids
 
 
 def test_the_refresher_asks_once_per_group_and_waits_when_told_to(tmp_path: Path) -> None:

@@ -28,6 +28,8 @@ LABEL org.opencontainers.image.title="centralbank-data" \
       org.opencontainers.image.created="${BUILD_DATE}"
 
 ENV PYTHONUNBUFFERED=1 PATH=/app/.venv/bin:$PATH
+# Fewer allocator pools: threads otherwise each keep the memory of a large answer.
+ENV MALLOC_ARENA_MAX=2
 USER 1000:1000
 EXPOSE 8080
 ENTRYPOINT ["centralbank-data-mcp"]

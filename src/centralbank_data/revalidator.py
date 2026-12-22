@@ -35,6 +35,8 @@ RATE_LIMITED_RETRY_SECONDS = 3600.0
 # asking for each country separately would use up by itself.
 BATCHED_PROVIDERS: frozenset[str] = frozenset({"bis", "ecb", "estat", "imf", "oecd"})
 CATALOG_CHECK_INTERVAL_SECONDS = 3600.0
+# All series of a batch are held in memory at once, and annual IMF figures alone are 280 series.
+MAX_BATCH = 50
 _PATIENCE = 2.5
 _FAST_FREQUENCIES = frozenset({"D", "B", "W"})
 _EXTENDED_SERIES = frozenset(
@@ -139,7 +141,7 @@ class BackgroundRevalidator:
                 continue
             together = provider in BATCHED_PROVIDERS and freq.upper() not in _FAST_FREQUENCIES
             batches.setdefault(":".join(sid.split(":")[:2]) if together else sid, []).append(target)
-        return list(batches.values())
+        return [b[i : i + MAX_BATCH] for b in batches.values() for i in range(0, len(b), MAX_BATCH)]
 
     def _check_batch(self, svc: CentralBankService, batch: list[tuple[str, str, str]]) -> None:
         outcomes = (
