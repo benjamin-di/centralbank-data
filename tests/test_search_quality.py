@@ -283,6 +283,7 @@ def test_a_question_in_capitals_is_not_about_iceland(svc: CentralBankService, qu
         ("IT GDP VS DE GDP", {"Italy", "Germany"}),
         ("NO CPI VS US CPI", {"Norway", "United States"}),
         ("AT CPI VS BE CPI", {"Austria", "Belgium"}),
+        ("How does IS GDP compare against DE GDP?", {"Iceland", "Germany"}),
         ("IT, DE, FR GDP", {"Italy", "Germany", "France"}),
         ("WHAT IS THE INFLATION IN GERMANY AND IT", {"Germany", "Italy"}),
     ],
@@ -295,6 +296,60 @@ def test_every_country_of_a_comparison_in_capitals_is_kept(
     for hit in hits:
         assert wanted & set(hit.not_covered) == {c for c in wanted if c not in hit.title}, hit
     assert {c for c in wanted for h in hits if c in h.title} == wanted
+
+
+def _read(query: str) -> tuple[set[str | None], set[str]]:
+    """Return the countries a query was taken to name and the parts it could not decide."""
+    groups = parse_query(query)
+    return (
+        {g.country for g in groups if g.kind == "country"},
+        {g.label for g in groups if g.kind == "qualifier" and not g.alternatives},
+    )
+
+
+@pytest.mark.parametrize("query", [q for q, _ in EXAM])
+def test_a_question_means_the_same_in_capitals(query: str) -> None:
+    countries, _ = _read(query)
+    shouted, undecided = _read(query.upper())
+    assert shouted <= countries | undecided and countries <= shouted | undecided
+
+
+@pytest.mark.parametrize(
+    ("query", "word"),
+    [
+        ("GDP IS GOING UP?", "IS"),
+        ("GDP IS GROWING", "IS"),
+        ("CURRENT INFLATION RATE IN %", "IN"),
+        ("INFLATION NO LONGER RISING", "NO"),
+        ("INFLATION MAY BE FALLING", "BE"),
+        ("MY MORTGAGE RATE", "MY"),
+        ("RATES AT RECORD HIGH", "AT"),
+        ("WHY IS IT RISING", "IT"),
+        ("HOUSE PRICES IN DECEMBER", "IN"),
+    ],
+)
+def test_a_word_in_capitals_is_not_taken_for_a_country(query: str, word: str) -> None:
+    countries, undecided = _read(query)
+    assert not countries and word in undecided
+
+
+@pytest.mark.parametrize("first", ["IT", "NO", "AT", "BE", "DE", "FR"])
+@pytest.mark.parametrize("second", ["IT", "NO", "AT", "BE", "DE", "FR"])
+@pytest.mark.parametrize(
+    "template",
+    [
+        "{} GDP VS {} GDP",
+        "{} AND {} CPI",
+        "CPI {} {}",
+        "GDP OF {} VS GDP OF {}",
+        "{} GDP AGAINST {} GDP",
+        "How does {} GDP compare against {} GDP?",
+        "CPI DE {} FR {}",
+    ],
+)
+def test_no_code_in_a_comparison_disappears(first: str, second: str, template: str) -> None:
+    countries, undecided = _read(template.format(first, second))
+    assert {first, second} <= countries | undecided
 
 
 def test_a_code_left_out_of_a_list_is_reported(svc: CentralBankService) -> None:
