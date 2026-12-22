@@ -22,6 +22,8 @@ class SeedSeriesDef:
     keywords: str = ""
     # Where the publisher keeps the series, when that cannot be derived from the key.
     path: str = ""
+    # The figure people mean by the bare name; it wins ties against its own components.
+    headline: bool = False
 
     def series_id(self, provider: str) -> str:
         return f"{provider}:{self.dataset}:{self.key}"

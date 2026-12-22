@@ -248,6 +248,11 @@ _CONCEPTS: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
         ),
         ("policy rate", "bank rate", "deposit facility rate"),
     ),
+    # What a bank pays savers, which is not the share of income households save
+    (
+        ("bank savings rate", "savings account rate", "savings account", "bank savings"),
+        ("savings account", "household deposit rate"),
+    ),
     (("deposit rate", "dfr"), ("deposit facility", "deposit rate")),
     (("refi rate", "refinancing rate", "mro"), ("main refinancing",)),
     (
@@ -411,6 +416,7 @@ _QUALIFIERS: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
     (("number of", "numbers of", "number"), ("number",)),
     (("index",), ("index",)),
     (("level",), ("level",)),
+    (("public sector banks",), ("including public sector banks",)),
 )
 
 _CURRENCY_CODES = frozenset(
@@ -724,16 +730,27 @@ def _find_near(tokens: tuple[str, ...], phrase: tuple[str, ...]) -> bool:
     return False
 
 
+_LEFT_OUT_WORDS = frozenset(
+    _stem(w) for w in ("and", "energy", "food", "alcohol", "tobacco", "fuel", "housing", "banks")
+)
+
+
 def _without_exclusions(tokens: tuple[str, ...]) -> tuple[str, ...]:
     """Drop what a title says it leaves out: "excluding energy and food" is not about food."""
     kept: list[str] = []
     skipping = 0
+    listing = False  # inside a list such as "excluding energy, food, alcohol and tobacco"
     for token in tokens:
         if token in {"excluding", "excl", "except", "without"}:
-            skipping = 3
+            skipping, listing = 3, True
+        elif token == "non":  # "non-alcoholic"
+            skipping = max(skipping, 1)
         elif skipping:
             skipping -= 1
+        elif listing and token in _LEFT_OUT_WORDS:
+            continue
         else:
+            listing = False
             kept.append(token)
     return tuple(kept)
 

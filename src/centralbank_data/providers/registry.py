@@ -74,6 +74,7 @@ def _parse_provider_toml(raw: dict[str, Any]) -> ProviderConfig:
             unit=str(s["unit"]) if s.get("unit") is not None else None,
             keywords=str(s.get("keywords", "")),
             path=str(s.get("path", "")),
+            headline=bool(s.get("headline", False)),
         )
         for s in raw.get("seed_series", [])
     ) + tuple(_expand_families(raw))

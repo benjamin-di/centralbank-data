@@ -68,6 +68,14 @@ EXAM = [
     ("UK government debt to GDP", "ons:PUSF:HF6X.M"),
     ("UK budget deficit", "ons:PUSF:J5II.M"),
     ("UK trade balance", "ons:MRET:IKBJ.M"),
+    ("UK services trade balance", "ons:MRET:IKBD.M"),
+    ("UK exports", "ons:MRET:IKBH.M"),
+    ("UK alcohol inflation", "ons:MM23:D7GM.M"),
+    ("UK tobacco inflation", "ons:MM23:D7GN.M"),
+    ("UK rent inflation", "ons:MM23:D7GQ.M"),
+    ("UK consumer spending", "ons:QNA:ABJR.Q"),
+    ("UK average weekly earnings", "ons:LMS:KAB9.M"),
+    ("UK GDP per capita", "ons:QNA:N3Y8.Q"),
     ("US inflation", "bis:WS_LONG_CPI:M.US.771"),
     ("Swiss inflation", "snb:plkopr:D0=VVP"),
     ("eurozone inflation", HICP.format("U2")),
@@ -383,6 +391,27 @@ def test_two_kinds_of_rate_in_a_comparison_both_appear(svc: CentralBankService) 
 
 def test_an_undecidable_code_is_reported(svc: CentralBankService) -> None:
     assert "IS" in svc.search("WHAT IS CORE INFLATION NOW", limit=1)[0].not_covered
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "How much are bonuses in the UK?",
+        "UK bank savings rate",
+        "UK public sector banks net borrowing",
+    ],
+)
+def test_a_neighbouring_subject_is_never_an_exact_answer(
+    svc: CentralBankService, query: str
+) -> None:
+    """Regression: total pay, household saving and debt without banks were given as the answer."""
+    assert all(h.not_covered for h in svc.search(query, limit=5))
+
+
+def test_what_a_title_leaves_out_does_not_match(svc: CentralBankService) -> None:
+    for word in ("energy", "food", "alcohol", "tobacco"):
+        for hit in svc.search(f"UK {word} inflation", limit=50):
+            assert hit.id != "ons:MM23:DKO8.M" or word in hit.not_covered, word
 
 
 def test_narrow_and_broad_money_are_different_things(svc: CentralBankService) -> None:

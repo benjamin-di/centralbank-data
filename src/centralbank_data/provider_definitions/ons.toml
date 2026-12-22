@@ -24,7 +24,7 @@ keywords = "consumer prices"
 [[seed_series]]
 dataset = "MM23"
 key = "DKO8.M"
-title = "UK CPI core inflation excluding energy, food, alcohol and tobacco (YoY)"
+title = "UK CPI core inflation (YoY), excluding energy, food, alcohol and tobacco"
 frequency = "M"
 unit = "PCCH"
 max_age_days = 75
@@ -51,7 +51,7 @@ path = "/economy/inflationandpriceindices/timeseries/d7nm/mm23"
 [[seed_series]]
 dataset = "MM23"
 key = "D7G8.M"
-title = "UK CPI food inflation, food and non-alcoholic beverages (YoY)"
+title = "UK CPI food inflation, food and soft drinks (YoY)"
 frequency = "M"
 unit = "PCCH"
 max_age_days = 75
@@ -61,7 +61,7 @@ keywords = "food prices"
 [[seed_series]]
 dataset = "MM23"
 key = "L55O.M"
-title = "UK CPIH inflation including owner occupiers' housing costs (YoY)"
+title = "UK CPIH inflation, all items (YoY)"
 frequency = "M"
 unit = "PCCH"
 max_age_days = 75
@@ -136,22 +136,23 @@ keywords = "labour market"
 [[seed_series]]
 dataset = "LMS"
 key = "KAI9.M"
-title = "UK wage growth, regular pay (YoY, three-month average)"
+headline = true
+title = "Great Britain wage growth, regular pay (YoY, average of three months to the stated month)"
 frequency = "M"
 unit = "PCCH"
 max_age_days = 100
 path = "/employmentandlabourmarket/peopleinwork/earningsandworkinghours/timeseries/kai9/lms"
-keywords = "average weekly earnings salaries pay"
+keywords = "earnings salaries pay"
 
 [[seed_series]]
 dataset = "LMS"
 key = "KAC3.M"
-title = "UK wage growth, total pay including bonuses (YoY, three-month average)"
+title = "Great Britain wage growth, total pay (YoY, average of three months to the stated month)"
 frequency = "M"
 unit = "PCCH"
 max_age_days = 100
 path = "/employmentandlabourmarket/peopleinwork/earningsandworkinghours/timeseries/kac3/lms"
-keywords = "average weekly earnings salaries pay"
+keywords = "earnings salaries pay"
 
 [[seed_series]]
 dataset = "QNA"
@@ -194,17 +195,16 @@ path = "/economy/grossdomesticproductgdp/timeseries/ecyx/mgdp"
 [[seed_series]]
 dataset = "DRSI"
 key = "J5EB.M"
-title = "UK retail sales volume growth (YoY)"
+title = "Great Britain retail sales volume growth (YoY)"
 frequency = "M"
 unit = "PCCH"
 max_age_days = 75
 path = "/businessindustryandtrade/retailindustry/timeseries/j5eb/drsi"
-keywords = "consumer spending"
 
 [[seed_series]]
 dataset = "DRSI"
 key = "J5EK.M"
-title = "UK retail sales volume index (seasonally adjusted)"
+title = "Great Britain retail sales volume index (seasonally adjusted)"
 frequency = "M"
 unit = "INDEX"
 max_age_days = 75
@@ -213,7 +213,7 @@ path = "/businessindustryandtrade/retailindustry/timeseries/j5ek/drsi"
 [[seed_series]]
 dataset = "PUSF"
 key = "HF6X.M"
-title = "UK public sector net debt (% of GDP)"
+title = "UK public sector net debt (% of GDP), excluding public sector banks"
 frequency = "M"
 unit = "PC_GDP"
 max_age_days = 75
@@ -223,7 +223,7 @@ keywords = "government debt national debt"
 [[seed_series]]
 dataset = "PUSF"
 key = "J5II.M"
-title = "UK public sector net borrowing (negative = borrowing)"
+title = "UK public sector net borrowing (negative = borrowing), excluding public sector banks"
 frequency = "M"
 unit = "GBP"
 max_age_days = 75
@@ -243,12 +243,13 @@ keywords = "balance of payments"
 [[seed_series]]
 dataset = "MRET"
 key = "IKBJ.M"
-title = "UK trade balance, goods and services"
+headline = true
+title = "UK total trade balance"
 frequency = "M"
 unit = "GBP"
 max_age_days = 100
 path = "/economy/nationalaccounts/balanceofpayments/timeseries/ikbj/mret"
-keywords = "exports imports trade deficit"
+keywords = "trade deficit"
 
 [[seed_series]]
 dataset = "PRDY"
@@ -267,7 +268,6 @@ frequency = "Q"
 unit = "PC"
 max_age_days = 200
 path = "/economy/grossdomesticproductgdp/timeseries/dgd8/ukea"
-keywords = "savings rate"
 
 [[seed_series]]
 dataset = "POP"
@@ -277,3 +277,132 @@ frequency = "A"
 unit = "COUNT"
 max_age_days = 800
 path = "/peoplepopulationandcommunity/populationandmigration/populationestimates/timeseries/ukpop/pop"
+
+[[seed_series]]
+dataset = "MM23"
+key = "D7GM.M"
+title = "UK CPI alcohol inflation, alcoholic drinks (YoY)"
+frequency = "M"
+unit = "PCCH"
+max_age_days = 75
+path = "/economy/inflationandpriceindices/timeseries/d7gm/mm23"
+
+[[seed_series]]
+dataset = "MM23"
+key = "D7GN.M"
+title = "UK CPI tobacco inflation (YoY)"
+frequency = "M"
+unit = "PCCH"
+max_age_days = 75
+path = "/economy/inflationandpriceindices/timeseries/d7gn/mm23"
+keywords = "cigarettes"
+
+[[seed_series]]
+dataset = "MM23"
+key = "D7GQ.M"
+title = "UK CPI rent inflation, actual rents for housing (YoY)"
+frequency = "M"
+unit = "PCCH"
+max_age_days = 75
+path = "/economy/inflationandpriceindices/timeseries/d7gq/mm23"
+keywords = "rental prices"
+
+[[seed_series]]
+dataset = "MM23"
+key = "D7GB.M"
+title = "UK CPI housing costs inflation including utilities (YoY)"
+frequency = "M"
+unit = "PCCH"
+max_age_days = 75
+path = "/economy/inflationandpriceindices/timeseries/d7gb/mm23"
+
+[[seed_series]]
+dataset = "MM23"
+key = "D7GT.M"
+title = "UK CPI household energy inflation, electricity, gas and other fuels (YoY)"
+frequency = "M"
+unit = "PCCH"
+max_age_days = 75
+path = "/economy/inflationandpriceindices/timeseries/d7gt/mm23"
+keywords = "energy prices bills"
+
+[[seed_series]]
+dataset = "MRET"
+key = "IKBH.M"
+title = "UK exports of goods and services"
+frequency = "M"
+unit = "GBP"
+max_age_days = 100
+path = "/economy/nationalaccounts/balanceofpayments/timeseries/ikbh/mret"
+keywords = "total trade"
+
+[[seed_series]]
+dataset = "MRET"
+key = "IKBI.M"
+title = "UK imports of goods and services"
+frequency = "M"
+unit = "GBP"
+max_age_days = 100
+path = "/economy/nationalaccounts/balanceofpayments/timeseries/ikbi/mret"
+keywords = "total trade"
+
+[[seed_series]]
+dataset = "MRET"
+key = "BOKI.M"
+title = "UK goods trade balance"
+frequency = "M"
+unit = "GBP"
+max_age_days = 100
+path = "/economy/nationalaccounts/balanceofpayments/timeseries/boki/mret"
+keywords = "trade deficit"
+
+[[seed_series]]
+dataset = "MRET"
+key = "IKBD.M"
+title = "UK services trade balance"
+frequency = "M"
+unit = "GBP"
+max_age_days = 100
+path = "/economy/nationalaccounts/balanceofpayments/timeseries/ikbd/mret"
+keywords = "trade surplus"
+
+[[seed_series]]
+dataset = "LMS"
+key = "KAB9.M"
+headline = true
+title = "Great Britain average weekly earnings, total pay"
+frequency = "M"
+unit = "GBP"
+max_age_days = 100
+path = "/employmentandlabourmarket/peopleinwork/earningsandworkinghours/timeseries/kab9/lms"
+keywords = "average pay wages salary"
+
+[[seed_series]]
+dataset = "LMS"
+key = "KAI7.M"
+title = "Great Britain average weekly earnings, regular pay"
+frequency = "M"
+unit = "GBP"
+max_age_days = 100
+path = "/employmentandlabourmarket/peopleinwork/earningsandworkinghours/timeseries/kai7/lms"
+keywords = "average pay wages salary"
+
+[[seed_series]]
+dataset = "QNA"
+key = "ABJR.Q"
+title = "UK consumer spending, real household consumption"
+frequency = "Q"
+unit = "GBP"
+max_age_days = 160
+path = "/economy/nationalaccounts/satelliteaccounts/timeseries/abjr/qna"
+keywords = "household spending expenditure"
+
+[[seed_series]]
+dataset = "QNA"
+key = "N3Y8.Q"
+title = "UK real GDP per head growth (YoY)"
+frequency = "Q"
+unit = "PCCH"
+max_age_days = 160
+path = "/economy/grossdomesticproductgdp/timeseries/n3y8/qna"
+keywords = "per capita"

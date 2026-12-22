@@ -29,6 +29,11 @@ from centralbank_data.transport import HttpResponse, Transport
 _KEY_RE = re.compile(r"([A-Z0-9]{2,10})\.([MQA])")
 _PATH_RE = re.compile(r"/[a-z0-9/]+/timeseries/([a-z0-9]+)/([a-z0-9]+)")
 _LISTS = {"M": "months", "Q": "quarters", "A": "years"}
+_PERIODS = {
+    "M": re.compile(r"\d{4}-\d{2}"),
+    "Q": re.compile(r"\d{4}-Q[1-4]"),
+    "A": re.compile(r"\d{4}"),
+}
 _MONTHS = {
     name: number
     for number, name in enumerate(
@@ -40,11 +45,12 @@ _UNITS = {
     ("", "%"): ("PC", 0),
     ("£", "m"): ("GBP", 6),
     ("£", "bn"): ("GBP", 9),
+    ("£", ""): ("GBP", 0),
     ("", "000's"): ("COUNT", 3),
     ("", "Index, base year = 100"): ("INDEX", 0),
 }
 _DATASETS = {
-    "DRSI": "UK retail sales index",
+    "DRSI": "Great Britain retail sales index",
     "LMS": "UK labour market statistics (employment, unemployment, earnings, vacancies)",
     "MGDP": "UK monthly GDP",
     "MM23": "UK consumer price inflation (CPI, CPIH, RPI)",
@@ -64,6 +70,11 @@ def _iso_period(raw: str) -> str:
     if rest.upper() in _MONTHS:
         return f"{year}-{_MONTHS[rest.upper()]:02d}"
     return f"{year}-{rest}" if rest else year
+
+
+def _records(raw: Any) -> list[dict[str, Any]]:
+    """Return the JSON objects of a list, whatever ONS put there."""
+    return [item for item in raw if isinstance(item, dict)] if isinstance(raw, list) else []
 
 
 def _number(raw: Any) -> float | None:
@@ -145,9 +156,10 @@ class OnsProvider:
         found = self._search(**params)
         codes = tuple(
             (str(i.get("cdid", "")).upper(), sanitize_text(str(i.get("title", ""))))
-            for i in found.get("items") or []
+            for i in _records(found.get("items"))
         )
-        total = int(found.get("count") or 0)
+        count = found.get("count")
+        total = count if isinstance(count, int) else offset + len(codes)
         return [
             DimensionInfo(
                 dimension_id="CDID",
@@ -161,7 +173,7 @@ class OnsProvider:
 
     def _path(self, dataset: str, cdid: str) -> str:
         """Find where ONS keeps this series: its address contains a topic we cannot derive."""
-        for item in self._search(cdids=cdid, limit="50").get("items") or []:
+        for item in _records(self._search(cdids=cdid, limit="50").get("items")):
             path = str(item.get("uri", "")).lower()
             match = _PATH_RE.fullmatch(path)
             if match and match.groups() == (cdid.lower(), dataset.lower()):
@@ -191,26 +203,32 @@ class OnsProvider:
         if resp.status_code == 404:
             raise CentralBankError(ErrorCode.NOT_FOUND, f"Series not found: {series_id}.")
         payload = self._json(resp, str(series_id))
-        about = payload.get("description") or {}
+        about = payload.get("description")
+        about = about if isinstance(about, dict) else {}
         stated = (str(about.get("datasetId", "")).upper(), str(about.get("cdid", "")).upper())
         if stated != (series_id.dataset.upper(), cdid):
             raise CentralBankError(
                 ErrorCode.PROVIDER_UNAVAILABLE, f"ONS answered {series_id} with another series."
             )
-        rows = payload.get(_LISTS[freq]) or []
+        rows = _records(payload.get(_LISTS[freq]))
         if not rows:
             available = [f"{cdid}.{f}" for f, name in _LISTS.items() if payload.get(name)]
             raise CentralBankError(
                 ErrorCode.NOT_FOUND,
                 f"ONS does not publish {series_id} at this frequency; available: {available}.",
             )
-        observations = []
+        dated = []
         for row in rows:
-            period, date = normalize_period(_iso_period(str(row.get("date", ""))), freq)
-            observations.append(
-                Observation(period=period, date=date, value=_number(row.get("value")))
-            )
-        observations.sort(key=lambda o: (o.date, o.period))
+            stated_period = _iso_period(str(row.get("date", "")))
+            if not _PERIODS[freq].fullmatch(stated_period):
+                raise CentralBankError(
+                    ErrorCode.PROVIDER_UNAVAILABLE,
+                    f"ONS returned an unexpected period {row.get('date')!r} for {series_id}.",
+                )
+            period, date = normalize_period(stated_period, freq)
+            dated.append((date, Observation(period, date, _number(row.get("value"))), row))
+        dated.sort(key=lambda entry: entry[0])
+        observations = [observation for _, observation, _ in dated]
 
         raw_unit = (
             str(about.get("preUnit") or "").strip(),
@@ -218,7 +236,7 @@ class OnsProvider:
         )
         unit, multiplier = _UNITS.get(raw_unit, ("".join(raw_unit) or None, 0))
         attributes = {}
-        last = rows[-1]
+        last = dated[-1][2]
         if last.get("label") and last["label"] != last.get("date"):
             attributes["period_note"] = (
                 f"Three-month averages filed under the middle month: {observations[-1].period} "

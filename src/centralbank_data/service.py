@@ -180,9 +180,12 @@ class CentralBankService:
         )
         self._max_age_days: dict[str, int] = {}
         self._curated: list[tuple[SearchHit, tuple[str, ...]]] = []
+        self._headline = set(_HEADLINE_SERIES)
         for key, prov in self._providers.items():
             for seed, hit in zip(prov.config.seed_series, prov.seed_hits(), strict=True):
                 self._max_age_days[seed.series_id(key)] = seed.max_age_days
+                if seed.headline:
+                    self._headline.add(seed.series_id(key))
                 self._curated.append((hit, tokenize(f"{hit.title} {seed.keywords}")))
 
     @property
@@ -302,7 +305,7 @@ class CentralBankService:
             points, missing = score(groups, tokens, multi_country=False)
             if points >= _MIN_SEARCH_SCORE:
                 hit = replace(hit, not_covered=missing)
-                headline = 0 if hit.id in _HEADLINE_SERIES else 1
+                headline = 0 if hit.id in self._headline else 1
                 elsewhere = int(any_country and bool(countries_in(tokens) - {"EA"}))
                 original = 0 if hit.provider == "ecb" else 1  # others republish euro reference data
                 ranked.append(

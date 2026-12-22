@@ -158,6 +158,10 @@ def parse_iso_date(value: str | datetime.date, *, field_name: str = "date") -> d
         ) from exc
 
 
+# Publishers whose codes ignore case; one spelling keeps one cache entry and publishing cycle.
+_UPPER_CASE_PROVIDERS = frozenset({"ons"})
+
+
 @dataclass(frozen=True, slots=True)
 class SeriesID:
     """Exact canonical series identifier `<provider>:<dataset>:<key>` (no wildcards)."""
@@ -177,6 +181,8 @@ class SeriesID:
                 f"Invalid series_id {raw!r}; expected '<provider>:<dataset>:<key>'.",
             )
         provider, dataset, key = parts[0].lower(), parts[1].strip(), parts[2].strip()
+        if provider in _UPPER_CASE_PROVIDERS:
+            dataset, key = dataset.upper(), key.upper()
         if not _PROVIDER_RE.match(provider):
             raise CentralBankError(
                 ErrorCode.INVALID_ARGUMENT,

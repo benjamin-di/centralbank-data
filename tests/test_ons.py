@@ -114,6 +114,27 @@ def test_units_keep_their_scale(
     assert (series.unit, series.unit_multiplier) == expected
 
 
+def test_case_does_not_change_the_answer(tmp_path: Path) -> None:
+    """Regression: 'ons:lms:mgsx.m' missed the publishing cycle and was called overdue."""
+    seen: list[httpx.Request] = []
+    svc = _service(tmp_path, {LABOUR: _document("MGSX", "LMS")}, seen)
+    upper, lower = svc.get_series("ons:LMS:MGSX.M"), svc.get_series("ons:lms:mgsx.m")
+    assert len(seen) == 1 and lower.series_id == upper.series_id
+    assert lower.freshness == upper.freshness
+
+
+def test_the_newest_month_keeps_its_own_label(tmp_path: Path) -> None:
+    months = [
+        {"date": "2026 SEP", "value": "4.7", "label": "2026 AUG-OCT"},
+        {"date": "2026 AUG", "value": "4.6", "label": "2026 JUL-SEP"},
+        None,
+    ]
+    svc = _service(tmp_path, {LABOUR: _document("MGSX", "LMS", months=months)})
+    series = svc.get_series("ons:LMS:MGSX.M")
+    assert [o.period for o in series.observations] == ["2026-08", "2026-09"]
+    assert "2026-09 covers 2026 AUG-OCT" in series.attributes["period_note"]
+
+
 @pytest.mark.parametrize(
     ("series_id", "answers", "code", "says"),
     [
@@ -125,6 +146,21 @@ def test_units_keep_their_scale(
         (
             "ons:LMS:MGSX.M",
             {LABOUR: _document("MGSX", "UNEM")},
+            ErrorCode.PROVIDER_UNAVAILABLE,
+            "another series",
+        ),
+        *(
+            (
+                "ons:LMS:MGSX.M",
+                {LABOUR: _document("MGSX", "LMS", months=[{"date": odd, "value": "4.7"}])},
+                ErrorCode.PROVIDER_UNAVAILABLE,
+                "unexpected period",
+            )
+            for odd in ("2026 Q3", "2026", "", None)
+        ),
+        (
+            "ons:LMS:MGSX.M",
+            {LABOUR: _document("MGSX", "LMS", description="x")},
             ErrorCode.PROVIDER_UNAVAILABLE,
             "another series",
         ),
