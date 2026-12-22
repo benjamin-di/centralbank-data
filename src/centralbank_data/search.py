@@ -21,75 +21,157 @@ _TENOR_RE = re.compile(r"\b(\d{1,2})\s*-?\s*(y|yr|yrs|m|mo)\b")
 _MAX_GROUPS = 12
 _MAX_QUERY_CHARS = 300
 
+# Function words and words for movement or measurement: they never name a statistic.
 _STOPWORDS = frozenset(
     [
         "a",
+        "about",
+        "against",
+        "all",
         "an",
         "and",
+        "any",
         "are",
+        "as",
         "at",
+        "be",
+        "been",
+        "being",
         "between",
+        "by",
+        "can",
         "compare",
         "compared",
-        "current",
-        "currently",
-        "data",
+        "comparison",
+        "did",
         "do",
         "does",
+        "each",
+        "every",
         "fast",
-        "figure",
-        "figures",
         "for",
         "from",
+        "get",
         "give",
+        "had",
+        "has",
+        "have",
         "high",
         "how",
+        "i",
+        "if",
         "in",
+        "into",
         "is",
-        "latest",
-        "level",
+        "it",
+        "its",
         "low",
+        "make",
+        "many",
         "me",
-        "mom",
         "most",
         "much",
-        "now",
-        "number",
-        "numbers",
+        "my",
+        "no",
+        "not",
         "of",
+        "off",
         "on",
+        "one",
+        "or",
         "our",
+        "out",
         "over",
         "per",
-        "percent",
-        "percentage",
         "please",
-        "qoq",
-        "real",
-        "recent",
         "right",
-        "series",
-        "show",
-        "statistics",
-        "target",
-        "terms",
+        "set",
+        "so",
+        "some",
+        "such",
+        "than",
+        "that",
         "the",
         "their",
+        "them",
+        "then",
         "there",
         "these",
+        "they",
         "this",
-        "time",
+        "those",
         "to",
-        "today",
-        "versus",
+        "under",
+        "up",
         "vs",
+        "versus",
+        "was",
+        "we",
+        "were",
         "what",
         "whats",
+        "when",
+        "where",
         "which",
+        "while",
+        "who",
+        "why",
+        "will",
         "with",
-        "yoy",
         "you",
         "your",
+        "change",
+        "changed",
+        "changes",
+        "changing",
+        "climbing",
+        "data",
+        "decline",
+        "declining",
+        "dropping",
+        "expanding",
+        "fall",
+        "falling",
+        "figure",
+        "figures",
+        "going",
+        "grow",
+        "growing",
+        "increase",
+        "increasing",
+        "level",
+        "mom",
+        "move",
+        "moving",
+        "number",
+        "numbers",
+        "percent",
+        "percentage",
+        "pct",
+        "qoq",
+        "rise",
+        "rising",
+        "series",
+        "shrinking",
+        "show",
+        "statistic",
+        "statistics",
+        "stats",
+        "terms",
+        "trend",
+        "yoy",
+        "current",
+        "currently",
+        "latest",
+        "newest",
+        "now",
+        "recent",
+        "recently",
+        "today",
+        "benchmark",
+        "headline",
+        "real",
+        "target",
     ]
 )
 # Words that appear in most titles and therefore say little about relevance.
@@ -117,6 +199,22 @@ _WEAK_TOKENS = frozenset(
 
 # Each entry: phrases people type -> phrases that satisfy them in a title or keyword list.
 _CONCEPTS: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
+    # Before inflation, so "home price growth" is about homes
+    (
+        (
+            "real estate price",
+            "real estate",
+            "residential property",
+            "housing market",
+            "property market",
+            "house price",
+            "housing price",
+            "home price",
+            "property price",
+            "dwelling price",
+        ),
+        ("house price", "property price", "dwelling price"),
+    ),
     (
         (
             "core inflation rate",
@@ -183,21 +281,6 @@ _CONCEPTS: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
     ),
     (
         (
-            "real estate price",
-            "real estate",
-            "residential property",
-            "housing market",
-            "property market",
-            "house price",
-            "housing price",
-            "home price",
-            "property price",
-            "dwelling price",
-        ),
-        ("house price", "property price", "dwelling price"),
-    ),
-    (
-        (
             "jobless rate",
             "unemployment rate",
             "out of work",
@@ -229,6 +312,9 @@ _CONCEPTS: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
     ),
     (
         (
+            "sovereign borrowing cost",
+            "government borrowing cost",
+            "borrowing cost",
             "sovereign bond yield",
             "government bond yield",
             "sovereign yield",
@@ -250,7 +336,10 @@ _CONCEPTS: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
     ),
     (("estr", "ester"), ("str", "short term rate")),
     (("foreign exchange", "exchange rate", "fx rate", "forex", "fx"), ("exchange rate",)),
-    (("money supply", "broad money"), ("broad money", "money supply")),
+    (
+        ("money supply", "broad money", "narrow money"),
+        ("broad money", "money supply", "narrow money"),
+    ),
     (
         ("non performing loan ratio", "non performing loan", "npl ratio", "npl"),
         ("npl", "non performing"),
@@ -268,9 +357,9 @@ _CONCEPTS: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
     (("japanese yen", "yen", "jpy"), ("jpy",)),
     (("swiss franc", "franc", "chf"), ("chf",)),
     (("chinese yuan", "renminbi", "yuan", "rmb", "cny"), ("cny",)),
-    (("swedish krona", "krona", "sek"), ("sek",)),
-    (("norwegian krone", "norwegian crown", "nok"), ("nok",)),
-    (("danish krone", "danish crown", "dkk"), ("dkk",)),
+    (("swedish krona", "swedish kronor", "kronor", "krona", "sek"), ("sek",)),
+    (("norwegian krone", "norwegian kroner", "norwegian crown", "nok"), ("nok",)),
+    (("danish krone", "danish kroner", "danish crown", "dkk"), ("dkk",)),
     (("polish zloty", "zloty", "pln"), ("pln",)),
     (("hungarian forint", "forint", "huf"), ("huf",)),
     (("czech koruna", "koruna", "czk"), ("czk",)),
@@ -292,7 +381,7 @@ _CONCEPTS: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
     (("thai baht", "baht", "thb"), ("thb",)),
     (("malaysian ringgit", "ringgit", "myr"), ("myr",)),
     (("philippine peso", "php"), ("php",)),
-    (("krone", "crown"), ("nok", "dkk")),
+    (("krone", "kroner", "crown"), ("nok", "dkk")),
 )
 
 
@@ -365,7 +454,7 @@ _COUNTRY_TABLE = {iso: _phrases(names) for iso, names in (COUNTRIES | UNCURATED_
 _POLICY_MEANINGS = frozenset(
     meant
     for typed, meant in _CONCEPT_TABLE
-    if set(_phrases(("policy rate", "overnight", "deposit rate"))) & set(typed)
+    if set(_phrases(("policy rate", "overnight", "deposit rate", "refi rate"))) & set(typed)
 )
 _STEMMED_WEAK = frozenset(_stem(t) for t in _WEAK_TOKENS)
 _STEMMED_STOP = frozenset(_stem(t) for t in _STOPWORDS)
@@ -466,6 +555,10 @@ def parse_query(raw_query: str) -> tuple[QueryGroup, ...]:
     for iso in EURO_AREA_MEMBERS & set(countries):
         countries[iso] = replace(countries[iso], monetary_union=_COUNTRY_TABLE["EA"])
 
+    # "Mortgage interest rate" asks about mortgages, not about the policy rate.
+    if len(concepts) > 1:
+        concepts = [g for g in concepts if g.label != "interest rate"]
+
     groups = [*concepts, *countries.values()]
     typed = {_stem(t): t for t in _TOKEN_RE.findall(raw_query.lower())}
     words = [t for t in tokens if t is not None and t not in _STEMMED_STOP]
@@ -528,7 +621,11 @@ def score(
     country alone is not enough: at least half of the subject must match too.
     """
     total = sum(g.weight for g in groups)
-    topic_total = sum(g.weight for g in groups if g.kind != "country")
+    # With a recognised measure, leftover words are reported but cannot outvote it.
+    has_concept = any(g.kind == "concept" for g in groups)
+    topic_total = sum(
+        g.weight for g in groups if g.kind == "concept" or (g.kind == "word" and not has_concept)
+    )
     asked = [g for g in groups if g.kind == "country"]
     got = topic_got = 0.0
     missing: list[str] = []
@@ -545,7 +642,7 @@ def score(
         if group.kind == "country":
             country_found = country_found or quality > 0
         else:
-            topic_got += group.weight * quality
+            topic_got += group.weight * quality if group.kind == "concept" or not has_concept else 0
         got += group.weight * quality
     if total <= 0 or topic_got < topic_total / 2:
         return 0.0, ()
@@ -553,7 +650,11 @@ def score(
         if not multi_country or countries_in(tokens):
             return 0.0, ()
         got += 0.5 * sum(g.weight for g in asked)
-    return got / total, tuple(missing)
+    covered = got / total
+    if has_concept and topic_got >= topic_total and (country_found or not asked):
+        # An exact series beats any dataset name; more matched words still rank it higher.
+        covered = max(covered, 0.6) if multi_country else 0.9 + covered / 10
+    return covered, tuple(missing)
 
 
 def fts_expression(groups: Sequence[QueryGroup], *, require_all: bool) -> str:

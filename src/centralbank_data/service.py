@@ -303,7 +303,7 @@ class CentralBankService:
                 original = 0 if hit.provider == "ecb" else 1  # others republish euro reference data
                 ranked.append(
                     (
-                        (-round(points, 2), 0, elsewhere, headline, original, len(tokens), hit.id),
+                        (-round(points, 3), 0, elsewhere, headline, original, len(tokens), hit.id),
                         hit,
                     )
                 )
@@ -327,7 +327,7 @@ class CentralBankService:
                 if points < _MIN_SEARCH_SCORE:
                     continue
                 hit = replace(_dataset_hit(ds), not_covered=missing)
-                ranked.append(((-round(points, 2), 1, 0, 1, 1, len(tokens), hit.id), hit))
+                ranked.append(((-round(points, 3), 1, 0, 1, 1, len(tokens), hit.id), hit))
         ranked.sort(key=lambda item: item[0])
         kept = ranked[:limit]
         # A broad query matches dozens of curated series; still show the datasets behind them.

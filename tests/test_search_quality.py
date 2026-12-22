@@ -129,6 +129,19 @@ EXAM = [
     ("What are mortgage interest rates in the UK right now?", "boe:IADB:IUMBV34"),
     ("Swiss M3", "snb:snbmonagg:D0=VV,D1=GM3"),
     ("Italian banking sector ROE", "ecb:SUP:Q.IT.W0._Z.I2003._T.SII._Z._Z._Z.PCT.C"),
+    # Second blind exam: phrasing that a synonym list alone does not survive
+    ("official ECB main refinancing rate for Austria", "ecb:FM:D.U2.EUR.4F.KR.MRR_FR.LEV"),
+    ("long-term sovereign borrowing cost in Greece", ECB_YIELD.format("GR")),
+    ("Poland core CPI excluding volatile items", "ecb:HICP:M.PL.N.XEF000.4D0.ANR"),
+    ("How many people are unemployed in Latvia, as a percentage?", JOBLESS.format("LV")),
+    ("constant-price GDP growth in Denmark", GDP.format("DK")),
+    ("Compare home price growth in Germany and France", HOMES.format("DE")),
+    ("how many Norwegian kroner to one euro?", "ecb:EXR:D.NOK.EUR.SP00.A"),
+    (
+        "how fast is M1 money supply growing in the eurozone?",
+        "ecb:BSI:M.U2.Y.V.M10.X.I.U2.2300.Z01.A",
+    ),
+    ("housing loan interest rate for households in the Netherlands", MORTGAGE.format("NL")),
     ("bank lending survey", "ecb:BLS"),
     ("government debt", "estat:GOV_10DD_EDPT1"),
     ("industrial production", "estat:STS_INPR_M"),
@@ -196,6 +209,12 @@ def test_parts_of_a_question_without_an_answer_are_reported(svc: CentralBankServ
     assert svc.search("UK house prices", limit=1)[0].not_covered == ()
     pair = {h.id: h.not_covered for h in svc.search("Germany and France inflation", limit=5)}
     assert pair[HICP.format("DE")] == ("France",) and pair[HICP.format("FR")] == ("Germany",)
+
+
+def test_property_prices_are_never_answered_with_consumer_prices(svc: CentralBankService) -> None:
+    """Regression: a tuned synonym turned Japanese property prices into consumer inflation."""
+    for hit in svc.search("property price growth in Japan", limit=10):
+        assert "inflation" not in hit.title.lower(), hit.title
 
 
 def test_filler_words_are_not_reported_as_gaps(svc: CentralBankService) -> None:
