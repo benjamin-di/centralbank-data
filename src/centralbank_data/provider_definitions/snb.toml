@@ -71,3 +71,11 @@ frequency = "D"
 unit = "PCPA"
 max_age_days = 50
 keywords = "government bond"
+
+[[seed_series]]
+dataset = "snbmonagg"
+key = "D0=VV,D1=GM3"
+title = "Switzerland M3 broad money annual growth rate"
+frequency = "M"
+unit = "PCCH"
+max_age_days = 75

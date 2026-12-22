@@ -78,7 +78,7 @@ max_age_days = 10
 dataset = "FM"
 key = "M.U2.EUR.RT.MM.EURIBOR3MD_.HSTA"
 title = "EURIBOR 3-month (monthly average)"
-keywords = "Euro Area"
+keywords = "Euro Area interbank rate"
 frequency = "M"
 unit = "PCPA"
 max_age_days = 75
@@ -87,7 +87,7 @@ max_age_days = 75
 dataset = "FM"
 key = "M.U2.EUR.RT.MM.EURIBOR1YD_.HSTA"
 title = "EURIBOR 12-month (monthly average)"
-keywords = "Euro Area"
+keywords = "Euro Area interbank rate"
 frequency = "M"
 unit = "PCPA"
 max_age_days = 75
@@ -859,3 +859,31 @@ frequency = "D"
 unit = "{code}"
 max_age_days = 10
 countries = { AU = "AUD", BR = "BRL", CA = "CAD", CZ = "CZK", HK = "HKD", HU = "HUF", ID = "IDR", IL = "ILS", IN = "INR", IS = "ISK", KR = "KRW", MX = "MXN", MY = "MYR", NZ = "NZD", PH = "PHP", PL = "PLN", RO = "RON", SG = "SGD", TH = "THB", TR = "TRY", ZA = "ZAR" }
+
+[[seed_family]]
+dataset = "HICP"
+key = "M.{code}.N.XEF000.4D0.ANR"
+title = "{country} HICP core inflation excluding energy and food (YoY)"
+frequency = "M"
+unit = "PCCH"
+max_age_days = 75
+keywords = "underlying"
+countries = { AT = "AT", BE = "BE", BG = "BG", CY = "CY", CZ = "CZ", DE = "DE", DK = "DK", EE = "EE", ES = "ES", FI = "FI", FR = "FR", GR = "GR", HR = "HR", HU = "HU", IE = "IE", IT = "IT", LT = "LT", LU = "LU", LV = "LV", MT = "MT", NL = "NL", PL = "PL", PT = "PT", RO = "RO", SE = "SE", SI = "SI", SK = "SK" }
+
+[[seed_family]]
+dataset = "SUP"
+key = "Q.{code}.W0._Z.I4008._T.SII._Z._Z._Z.PCT.C"
+title = "{country} Significant Institutions CET1 ratio (ECB SUP quarterly)"
+frequency = "Q"
+unit = "PCT"
+max_age_days = 200
+countries = { BE = "BE", EE = "EE", FI = "FI", LT = "LT", LV = "LV", SI = "SI" }
+
+[[seed_family]]
+dataset = "SUP"
+key = "Q.{code}.W0._Z.I7005._T.SII._Z._Z._Z.PCT.C"
+title = "{country} Significant Institutions NPL ratio excl. cash balances (ECB SUP quarterly)"
+frequency = "Q"
+unit = "PCT"
+max_age_days = 200
+countries = { BE = "BE", EE = "EE", FI = "FI", LT = "LT", LV = "LV", SI = "SI" }

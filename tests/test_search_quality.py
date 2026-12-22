@@ -119,6 +119,16 @@ EXAM = [
     ("US unemployment rate", JOBLESS.format("US")),
     ("German mortgage rates", MORTGAGE.format("DE")),
     ("German policy rate", "ecb:FM:D.U2.EUR.4F.KR.DFR.LEV"),
+    # Misses from a blind exam written by someone who had not seen the product
+    ("What is the Fed funds target rate?", "bis:WS_CBPOL:D.US"),
+    ("ESTR overnight rate", "ecb:EST:B.EU000A2X2A25.WT"),
+    ("Czech 3m PRIBOR", "estat:irt_st_m:M.IRT_M3.CZ"),
+    ("core inflation in France", "ecb:HICP:M.FR.N.XEF000.4D0.ANR"),
+    ("How fast is the German economy growing in real terms?", GDP.format("DE")),
+    ("German mortgage interest rate", MORTGAGE.format("DE")),
+    ("What are mortgage interest rates in the UK right now?", "boe:IADB:IUMBV34"),
+    ("Swiss M3", "snb:snbmonagg:D0=VV,D1=GM3"),
+    ("Italian banking sector ROE", "ecb:SUP:Q.IT.W0._Z.I2003._T.SII._Z._Z._Z.PCT.C"),
     ("bank lending survey", "ecb:BLS"),
     ("government debt", "estat:GOV_10DD_EDPT1"),
     ("industrial production", "estat:STS_INPR_M"),
@@ -150,7 +160,8 @@ def test_everyday_question_finds_the_right_series(
 def test_a_named_country_never_returns_another_country(svc: CentralBankService) -> None:
     hits = svc.search("Germany inflation", limit=50)
     series = [h for h in hits if h.kind == "series"]
-    assert [h.id for h in series] == [HICP.format("DE")]
+    assert series[0].id == HICP.format("DE")
+    assert all(countries_in(tokenize(h.title)) == {"DE"} for h in series)
 
 
 MEASURES = (
@@ -185,6 +196,16 @@ def test_parts_of_a_question_without_an_answer_are_reported(svc: CentralBankServ
     assert svc.search("UK house prices", limit=1)[0].not_covered == ()
     pair = {h.id: h.not_covered for h in svc.search("Germany and France inflation", limit=5)}
     assert pair[HICP.format("DE")] == ("France",) and pair[HICP.format("FR")] == ("Germany",)
+
+
+def test_filler_words_are_not_reported_as_gaps(svc: CentralBankService) -> None:
+    for query in ("How high is unemployment in Spain?", "German CPI inflation YoY", "UK bank rate"):
+        assert svc.search(query, limit=1)[0].not_covered == (), query
+
+
+def test_benchmark_names_do_not_match_inside_each_other(svc: CentralBankService) -> None:
+    """ESTR is part of the spelling of SWESTR, which is the Swedish benchmark."""
+    assert not [h for h in svc.search("ESTR overnight rate", limit=10) if h.provider == "riksbank"]
 
 
 def test_capitals_are_not_mistaken_for_country_codes(svc: CentralBankService) -> None:

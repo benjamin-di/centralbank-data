@@ -28,22 +28,29 @@ _STOPWORDS = frozenset(
         "and",
         "are",
         "at",
+        "between",
+        "compare",
+        "compared",
         "current",
         "currently",
         "data",
         "do",
         "does",
+        "fast",
         "figure",
         "figures",
         "for",
         "from",
         "give",
+        "high",
         "how",
         "in",
         "is",
         "latest",
         "level",
+        "low",
         "me",
+        "mom",
         "most",
         "much",
         "now",
@@ -51,30 +58,73 @@ _STOPWORDS = frozenset(
         "numbers",
         "of",
         "on",
+        "our",
         "over",
+        "per",
+        "percent",
+        "percentage",
+        "please",
+        "qoq",
+        "real",
         "recent",
+        "right",
         "series",
         "show",
         "statistics",
+        "target",
+        "terms",
         "the",
+        "their",
+        "there",
+        "these",
+        "this",
         "time",
         "to",
         "today",
-        "vs",
         "versus",
+        "vs",
         "what",
         "whats",
         "which",
         "with",
+        "yoy",
+        "you",
+        "your",
     ]
 )
 # Words that appear in most titles and therefore say little about relevance.
-_WEAK_TOKENS = frozenset({"rate", "year", "month", "index", "total", "bank", "level", "annual"})
+_WEAK_TOKENS = frozenset(
+    [
+        "rate",
+        "year",
+        "month",
+        "index",
+        "total",
+        "bank",
+        "banks",
+        "banking",
+        "sector",
+        "level",
+        "annual",
+        "monthly",
+        "quarterly",
+        "daily",
+        "average",
+        "official",
+        "national",
+    ]
+)
 
 # Each entry: phrases people type -> phrases that satisfy them in a title or keyword list.
 _CONCEPTS: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
     (
-        ("core inflation", "core cpi", "core hicp", "underlying inflation"),
+        (
+            "core inflation rate",
+            "core inflation",
+            "core cpi",
+            "core hicp",
+            "underlying inflation",
+        ),
         ("core inflation", "excluding energy"),
     ),
     (
@@ -119,7 +169,16 @@ _CONCEPTS: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
     (("deposit rate", "dfr"), ("deposit facility", "deposit rate")),
     (("refi rate", "refinancing rate", "mro"), ("main refinancing",)),
     (
-        ("home loan", "house loan", "housing loan", "mortgage"),
+        ("mortgage interest rate", "mortgage lending rate", "home loan rate", "mortgage rate"),
+        ("mortgage rate", "mortgage lending rate", "mortgage standard variable rate"),
+    ),
+    (
+        (
+            "home loan",
+            "house loan",
+            "housing loan",
+            "mortgage",
+        ),
         ("mortgage", "house purchase"),
     ),
     (
@@ -157,6 +216,9 @@ _CONCEPTS: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
             "economic growth",
             "economic output",
             "economy growth",
+            "economy growing",
+            "economy grow",
+            "economy shrinking",
             "growth rate",
             "gdp growth",
             "recession",
@@ -317,6 +379,16 @@ _IMPLIED_COUNTRY: tuple[tuple[tuple[str, ...], str], ...] = (
     (("bund",), "DE"),
     (("btp",), "IT"),
     (("oat",), "FR"),
+    (("estr",), "EA"),
+    (("ester",), "EA"),
+    (("euribor",), "EA"),
+    (("sonia",), "GB"),
+    (("saron",), "CH"),
+    (("swestr",), "SE"),
+    (("nowa",), "NO"),
+    (("pribor",), "CZ"),
+    (("wibor",), "PL"),
+    (("bubor",), "HU"),
 )
 
 
@@ -446,7 +518,7 @@ def score(
     country_found = False
     for group in groups:
         quality = _group_quality(group, tokens)
-        if quality == 0.0:
+        if quality == 0.0 and group.weight >= 1.0:  # filler such as "rate" is not a gap
             missing.append(group.label)
         if group.kind == "country":
             country_found = country_found or quality > 0
