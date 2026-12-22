@@ -41,7 +41,7 @@ max_age_days = 10
 [[seed_series]]
 dataset = "IADB"
 key = "XUDLUSS"
-title = "Spot exchange rate, US dollar into Sterling (USD/GBP)"
+title = "Spot exchange rate, US dollars per pound sterling (GBP/USD)"
 frequency = "B"
 unit = "USD"
 max_age_days = 10
@@ -49,7 +49,7 @@ max_age_days = 10
 [[seed_series]]
 dataset = "IADB"
 key = "XUDLERS"
-title = "Spot exchange rate, Euro into Sterling (EUR/GBP)"
+title = "Spot exchange rate, euros per pound sterling (GBP/EUR)"
 frequency = "B"
 unit = "EUR"
 max_age_days = 10

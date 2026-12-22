@@ -144,9 +144,9 @@ def _make_phase2_transport() -> _Phase2Transport:
             "/structure/dataflow/BIS": HttpResponse(
                 200, "https://stats.bis.org/api/v2/structure/dataflow/BIS", {}, BIS_DATAFLOW_JSON
             ),
-            "/data/dataflow/BIS/WS_CBPOL/1.0/D.XM": HttpResponse(
+            "/data/dataflow/BIS/WS_CBPOL/+/D.XM": HttpResponse(
                 200,
-                "https://stats.bis.org/api/v2/data/dataflow/BIS/WS_CBPOL/1.0/D.XM",
+                "https://stats.bis.org/api/v2/data/dataflow/BIS/WS_CBPOL/+/D.XM",
                 {},
                 BIS_CBPOL_CSV.encode(),
             ),

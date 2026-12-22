@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime
+import re
 from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import nullcontext
@@ -32,7 +33,14 @@ from centralbank_data.models import (
 )
 from centralbank_data.providers.base import Provider
 from centralbank_data.providers.registry import build_providers
-from centralbank_data.search import countries_in, fts_expression, parse_query, score, tokenize
+from centralbank_data.search import (
+    countries_in,
+    fts_expression,
+    parse_query,
+    reversed_pair,
+    score,
+    tokenize,
+)
 from centralbank_data.supervisory.service import SupervisoryService
 from centralbank_data.telemetry import current_metrics, map_with_context
 from centralbank_data.transport import Transport, quick_fail
@@ -48,6 +56,8 @@ _CATALOG_CANDIDATES = 200
 _UNBOUNDED_SCHEMA_LIMIT = 100_000
 _LIVE_PAGINATED_PROVIDERS = frozenset({"bdp", "ons"})
 _MULTI_COUNTRY_PROVIDERS = frozenset({"bis", "ecb", "estat"})
+_HORIZON_RE = re.compile(r"\b(?:YoY|QoQ|MoM)\b|annual rate|growth|change", re.IGNORECASE)
+_FREQUENCY_WORDS = {"D": "daily", "B": "daily", "M": "monthly", "Q": "quarterly", "A": "annual"}
 _HEADLINE_SERIES = frozenset(
     m.series_id for d in CANONICAL_INDICATORS.values() for m in d.members if m.default_member
 ) | {"ecb:BSI:M.U2.Y.V.M30.X.I.U2.2300.Z01.A"}  # M3 growth, the ECB's reference aggregate
@@ -186,7 +196,12 @@ class CentralBankService:
                 self._max_age_days[seed.series_id(key)] = seed.max_age_days
                 if seed.headline:
                     self._headline.add(seed.series_id(key))
-                self._curated.append((hit, tokenize(f"{hit.title} {seed.keywords}")))
+                words = f"{hit.title} {seed.keywords}"
+                # "Monthly unemployment" is a monthly series; "monthly inflation" is a change
+                # on the month, which a year-on-year title must not claim to be.
+                if not _HORIZON_RE.search(hit.title):
+                    words += f" {_FREQUENCY_WORDS.get(seed.frequency, '')}"
+                self._curated.append((hit, tokenize(words)))
 
     @property
     def supervisory(self) -> SupervisoryService:
@@ -303,6 +318,9 @@ class CentralBankService:
         ranked: list[tuple[tuple[float, int, int, int, int, int, str], SearchHit]] = []
         for hit, tokens in curated:
             points, missing = score(groups, tokens, multi_country=False)
+            other_way = reversed_pair(query, hit.title)
+            if other_way is not None:
+                points, missing = points - 0.05, (*missing, other_way)
             if points >= _MIN_SEARCH_SCORE:
                 hit = replace(hit, not_covered=missing)
                 headline = 0 if hit.id in self._headline else 1

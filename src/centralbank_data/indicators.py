@@ -76,9 +76,16 @@ def _family(
     )
 
 
+# OECD area codes for countries it covers sooner, or more fully, than the other sources.
+_OECD_CODES = {
+    "AU": "AUS", "BR": "BRA", "CA": "CAN", "CL": "CHL", "CN": "CHN", "CO": "COL", "ID": "IDN",
+    "IL": "ISR", "IN": "IND", "JP": "JPN", "KR": "KOR", "MX": "MEX", "NZ": "NZL", "TR": "TUR",
+    "US": "USA", "ZA": "ZAF",
+}  # fmt: skip
+
 # Non-European central banks and national CPIs that BIS republishes on schedule.
 _BIS_POLICY = "US JP CN AU BR CA CL CO HK ID KR KW MK MX MY NZ PE RS RU SA TH TR ZA"
-_BIS_CPI = "US JP CN AU BR CA CL CO DZ HK ID IL IN KR MK MX MY NZ PE PH RS RU SA SG TH TR ZA"
+_BIS_CPI = "JP CN AU CL CO DZ HK ID IL IN MK MX MY NZ PE PH RS RU SA SG TH TR ZA"
 
 _POLICY_RATE = (
     _member("EA", "ecb:FM:D.U2.EUR.4F.KR.DFR.LEV", "Deposit Facility Rate", unit="PCPA"),
@@ -149,6 +156,14 @@ _GOV_YIELD_10Y = (
         unit="PCPA",
         freq="M",
     ),
+    *_family(
+        "oecd:KEI:{code}.M.IRLT.PA._Z._Z._Z",
+        "US JP CA AU NZ KR CN IN BR MX CL CO IL ZA",
+        "10Y government yield (OECD monthly avg)",
+        unit="PCPA",
+        freq="M",
+        codes=_OECD_CODES,
+    ),
     _member(
         "PL",
         "ecb:IRS:M.PL.L.L40.CI.0000.PLN.N.Z",
@@ -193,6 +208,14 @@ _CPI_YOY = (
         unit="PCCH",
         freq="M",
     ),
+    *_family(
+        "oecd:KEI:{code}.M.CP.GR._Z._Z.GY",
+        "US CA KR BR",
+        "national CPI YoY (OECD)",
+        unit="PCCH",
+        freq="M",
+        codes=_OECD_CODES,
+    ),
     _member(
         "NO",
         "estat:prc_hicp_minr:M.RCH_A.TOTAL.NO",
@@ -215,6 +238,7 @@ _EUROSTAT_AREAS = (
     "SI SK TR"
 )
 _EUROSTAT_CODES = {"EA": "EA21", "GR": "EL"}
+_DEBT_CODES = {"EA": "EA21", "GR": "EL"}
 _CORE_COUNTRIES = "EA DE FR IT ES CH SE NO DK"
 
 _UNEMPLOYMENT = (
@@ -226,6 +250,14 @@ _UNEMPLOYMENT = (
         freq="M",
         defaults=_CORE_COUNTRIES,
         codes=_EUROSTAT_CODES,
+    ),
+    *_family(
+        "oecd:KEI:{code}.M.UNEMP.PT_LF._T.Y._Z",
+        "CA AU KR MX CL CO IL",
+        "unemployment rate (OECD)",
+        unit="PC_ACT",
+        freq="M",
+        codes=_OECD_CODES,
     ),
     _member(
         "GB",
@@ -246,6 +278,14 @@ _GDP_YOY = (
         defaults=_CORE_COUNTRIES,
         codes=_EUROSTAT_CODES,
     ),
+    *_family(
+        "oecd:KEI:{code}.Q.B1GQ_Q.GR._T.Y.GY",
+        "US JP CA AU NZ KR CN IN BR MX ID CL CO IL ZA",
+        "real GDP YoY (OECD)",
+        unit="PCCH",
+        freq="Q",
+        codes=_OECD_CODES,
+    ),
     _member("GB", "ons:QNA:IHYR.Q", "United Kingdom real GDP YoY (ONS)", unit="PCCH", freq="Q"),
 )
 
@@ -258,6 +298,57 @@ _HOUSE_PRICES_YOY = _family(
     freq="Q",
     defaults=f"{_CORE_COUNTRIES} GB",
     codes={"EA": "XM"},
+)
+
+_CORE_CPI_YOY = (
+    _member(
+        "EA", "ecb:HICP:M.U2.N.XEF000.4D0.ANR", "Euro Area core HICP YoY", unit="PCCH", freq="M"
+    ),
+    _member("GB", "ons:MM23:DKO8.M", "United Kingdom core CPI YoY (ONS)", unit="PCCH", freq="M"),
+    *_family(
+        "ecb:HICP:M.{code}.N.XEF000.4D0.ANR",
+        "DE FR IT ES SE DK PT IE GR NL AT BE FI PL CZ HU CY BG EE HR LT LU LV MT RO SI SK",
+        "core HICP YoY",
+        unit="PCCH",
+        freq="M",
+        defaults="DE FR IT ES SE DK",
+    ),
+    *_family(
+        "oecd:PRICES2018:{code}.M.N.CPI.PA._TXCP01_NRG.N.GY",
+        "JP CA MX CL TR",
+        "core CPI YoY (OECD)",
+        unit="PCCH",
+        freq="M",
+        codes=_OECD_CODES,
+    ),
+    *_family(
+        "oecd:PRICES:{code}.M.N.CPI.PA._TXCP01_NRG.N.GY",
+        "AU KR CO IL",
+        "core CPI YoY (OECD)",
+        unit="PCCH",
+        freq="M",
+        codes=_OECD_CODES,
+    ),
+)
+
+_GOVERNMENT_DEBT = (
+    *_family(
+        "estat:gov_10q_ggdebt:Q.GD.S13.PC_GDP.{code}",
+        "EA DE FR IT ES SE NO DK NL AT BE FI IE PT GR PL CZ HU CY BG EE HR LT LU LV MT RO SI SK",
+        "general government gross debt",
+        unit="PC_GDP",
+        freq="Q",
+        defaults="EA DE FR IT ES SE DK",
+        codes=_DEBT_CODES,
+    ),
+    *_family(
+        "bis:WS_TC:Q.{code}.G.A.N.770.A",
+        "GB US JP CA AU NZ CN IN BR MX ID CL CO HK IL MY RU SA SG TH ZA",
+        "credit to general government at nominal value (BIS)",
+        unit="PC_GDP",
+        freq="Q",
+        defaults="GB",
+    ),
 )
 
 
@@ -334,6 +425,24 @@ CANONICAL_INDICATORS: dict[str, IndicatorDef] = {
             "PCCH",
             "Nominal residential property prices, % change on a year earlier (BIS).",
             _HOUSE_PRICES_YOY,
+            step_fill=False,
+        ),
+        _define(
+            "core_cpi_yoy",
+            "Core Consumer Price Inflation (YoY)",
+            "PCCH",
+            "Inflation without food and energy, % on a year earlier (HICP; ONS for the UK, which "
+            "also leaves out alcohol and tobacco; OECD elsewhere, no US coverage).",
+            _CORE_CPI_YOY,
+            step_fill=False,
+        ),
+        _define(
+            "government_debt",
+            "Government Debt",
+            "PC_GDP",
+            "General government gross debt, % of GDP (Eurostat Maastricht debt; BIS credit to "
+            "general government at nominal value outside the EU).",
+            _GOVERNMENT_DEBT,
             step_fill=False,
         ),
     )

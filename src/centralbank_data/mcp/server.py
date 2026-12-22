@@ -48,6 +48,7 @@ from centralbank_data.telemetry import (
     set_caller_hash,
     start_call_metrics,
 )
+from centralbank_data.units import unit_label
 
 READ_ONLY_ANNOTATIONS = ToolAnnotations(
     read_only_hint=True,
@@ -71,7 +72,7 @@ SERVER_INSTRUCTIONS = (
     "views. A search hit's 'not_covered' lists parts of the question it does not answer: never "
     "present such a hit as the answer to them. Check 'freshness': 'overdue' or 'inactive' means the publisher has not updated the "
     "series on schedule, so say how old the value is. Values are in 'unit' times "
-    "10^unit_multiplier."
+    "10^unit_multiplier; 'unit_label' says both in words."
 )
 
 
@@ -277,6 +278,7 @@ def create_mcp_server(
                     title=h.title,
                     frequency=h.frequency,
                     unit=h.unit,
+                    unit_label=unit_label(h.unit, 0, h.title),
                     not_covered=list(h.not_covered) or None,
                 )
                 line = f"[{h.kind}] {h.id} — {h.title}"
@@ -286,6 +288,7 @@ def create_mcp_server(
                     item.frequency = found.frequency
                     item.unit = found.unit
                     item.unit_multiplier = found.unit_multiplier
+                    item.unit_label = found.unit_label
                     item.latest_period = found.latest_period
                     item.latest_value = found.latest_value
                     item.fetched_at = found.fetched_at
@@ -293,10 +296,9 @@ def create_mcp_server(
                     item.age_days = found.age_days
                     item.freshness = found.freshness
                     if found.latest_period is not None:
-                        u_part = f" {found.unit}" if found.unit else ""
-                        m_part = f" ×10^{found.unit_multiplier}" if found.unit_multiplier else ""
+                        u_part = f" {found.unit_label}" if found.unit_label else ""
                         line += (
-                            f" → {found.latest_value}{u_part}{m_part} ({found.latest_period})"
+                            f" → {found.latest_value}{u_part} ({found.latest_period})"
                             f"{_stale_tag(found.stale, found.fetched_at)}"
                             f"{_freshness_tag(found.freshness, found.age_days)}"
                         )
@@ -475,6 +477,7 @@ def create_mcp_server(
                         frequency=series.frequency,
                         unit=series.unit,
                         unit_multiplier=series.unit_multiplier,
+                        unit_label=series.unit_label,
                         source_url=series.source_url,
                         fetched_at=series.fetched_at,
                         last_updated=series.last_updated,
@@ -542,10 +545,8 @@ def create_mcp_server(
                         if item.latest_period
                         else "no values"
                     )
-                    if item.unit:
-                        latest_str += f" {item.unit}"
-                    if item.unit_multiplier:
-                        latest_str += f" ×10^{item.unit_multiplier}"
+                    if item.unit_label:
+                        latest_str += f" {item.unit_label}"
                     trunc = " [truncated]" if item.truncated else ""
                     stale = _stale_tag(item.stale, item.fetched_at)
                     lines.append(
@@ -574,6 +575,8 @@ def create_mcp_server(
                 "unemployment_rate",
                 "gdp_yoy",
                 "house_prices_yoy",
+                "core_cpi_yoy",
+                "government_debt",
             ],
             Field(description="Canonical macro indicator to compare across central banks."),
         ],
@@ -626,6 +629,7 @@ def create_mcp_server(
                     series_id=e.series_id,
                     ok=e.ok,
                     unit=e.unit,
+                    unit_label=unit_label(e.unit),
                     notes=e.notes,
                     country=e.country,
                     frequency=e.frequency,

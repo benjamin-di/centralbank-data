@@ -887,3 +887,13 @@ frequency = "Q"
 unit = "PCT"
 max_age_days = 200
 countries = { BE = "BE", EE = "EE", FI = "FI", LT = "LT", LV = "LV", SI = "SI" }
+
+[[seed_family]]
+dataset = "HICP"
+key = "M.{code}.N.FOOD00.4D0.ANR"
+title = "{country} HICP food inflation, food including alcohol and tobacco (YoY)"
+frequency = "M"
+unit = "PCCH"
+max_age_days = 75
+keywords = "food prices"
+countries = { EA = "U2", AT = "AT", BE = "BE", BG = "BG", CY = "CY", CZ = "CZ", DE = "DE", DK = "DK", EE = "EE", ES = "ES", FI = "FI", FR = "FR", GR = "GR", HR = "HR", HU = "HU", IE = "IE", IT = "IT", LT = "LT", LU = "LU", LV = "LV", MT = "MT", NL = "NL", PL = "PL", PT = "PT", RO = "RO", SE = "SE", SI = "SI", SK = "SK" }

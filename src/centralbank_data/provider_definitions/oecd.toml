@@ -1,0 +1,235 @@
+# OECD key short-term indicators and consumer prices (keyless SDMX REST)
+# Live-verified 2026-12-22 against https://sdmx.oecd.org/public/rest
+
+[provider]
+key = "oecd"
+name = "OECD"
+protocol = "sdmx-2.1"
+base_url = "https://sdmx.oecd.org/public/rest"
+allowed_hosts = ["sdmx.oecd.org"]
+lazy_catalog = false
+min_interval_seconds = 1.0
+canary_series_id = "oecd:KEI:USA.M.UNEMP.PT_LF._T.Y._Z"
+source_url_template = "https://data-explorer.oecd.org/"
+
+[sdmx]
+dataflow_path = ""
+dsd_path_template = "/datastructure/{agency}/{structure_id}/"
+data_path_template = "/data/{dataset}/{key}"
+data_format_params = { format = "csvfile" }
+headers = {}
+delimiter = ","
+has_key_col = false
+key_layout = "plain"
+missing_tokens = ["", ".", "..", "NaN"]
+# Every answer claims it was last modified on 2023-11-08.
+trust_last_modified = false
+
+[column_map]
+period = ["TIME_PERIOD"]
+value = ["OBS_VALUE"]
+status = ["OBS_STATUS"]
+unit = ["UNIT_MEASURE"]
+freq = ["FREQ"]
+
+[dataset_aliases]
+KEI = "OECD.SDD.STES,DSD_KEI@DF_KEI,"
+PRICES = "OECD.SDD.TPS,DSD_PRICES@DF_PRICES_ALL,"
+PRICES2018 = "OECD.SDD.TPS,DSD_PRICES_COICOP2018@DF_PRICES_C2018_ALL,"
+
+[dataset_names]
+KEI = "Key short-term economic indicators for OECD and G20 countries"
+PRICES = "Consumer price indices by expenditure, countries still on COICOP 1999"
+PRICES2018 = "Consumer price indices by expenditure, countries that moved to COICOP 2018"
+
+[unit_code_map]
+GR = "PCCH"
+PA = "PCPA"
+PT_LF = "PC_ACT"
+PT_B1GQ = "PC_GDP"
+IX = "INDEX"
+PB = "BALANCE"
+
+# Trade is in billions of dollars although every row states a multiplier of zero.
+[unit_multipliers]
+"KEI:USD" = 9
+
+# Equal to BIS over 320 months; India, China and Australia differ in definition and stay with BIS
+[[seed_family]]
+dataset = "KEI"
+key = "{code}.M.CP.GR._Z._Z.GY"
+title = "{country} CPI headline inflation (YoY, OECD)"
+frequency = "M"
+unit = "PCCH"
+max_age_days = 75
+keywords = "consumer prices"
+countries = { BR = "BRA", CA = "CAN", KR = "KOR", US = "USA" }
+
+[[seed_family]]
+dataset = "PRICES"
+key = "{code}.M.N.CPI.PA._TXCP01_NRG.N.GY"
+title = "{country} CPI core inflation excluding food and energy (YoY, OECD)"
+frequency = "M"
+unit = "PCPA"
+max_age_days = 75
+countries = { AU = "AUS", CO = "COL", IL = "ISR", KR = "KOR" }
+
+[[seed_family]]
+dataset = "PRICES"
+key = "{code}.M.N.CPI.PA.CP01.N.GY"
+title = "{country} CPI food inflation, food and soft drinks (YoY, OECD)"
+frequency = "M"
+unit = "PCPA"
+max_age_days = 75
+keywords = "food prices"
+countries = { AU = "AUS", CN = "CHN", CO = "COL", IL = "ISR", KR = "KOR" }
+
+# Countries leave PRICES for this table one by one; their old series simply stop
+[[seed_family]]
+dataset = "PRICES2018"
+key = "{code}.M.N.CPI.PA._TXCP01_NRG.N.GY"
+title = "{country} CPI core inflation excluding food and energy (YoY, OECD)"
+frequency = "M"
+unit = "PCPA"
+max_age_days = 75
+countries = { CA = "CAN", CL = "CHL", JP = "JPN", MX = "MEX", TR = "TUR" }
+
+[[seed_family]]
+dataset = "PRICES2018"
+key = "{code}.M.N.CPI.PA.CP01.N.GY"
+title = "{country} CPI food inflation, food and soft drinks (YoY, OECD)"
+frequency = "M"
+unit = "PCPA"
+max_age_days = 75
+keywords = "food prices"
+countries = { CA = "CAN", CL = "CHL", JP = "JPN", MX = "MEX", SA = "SAU", TR = "TUR", ZA = "ZAF" }
+
+[[seed_family]]
+dataset = "KEI"
+key = "{code}.M.UNEMP.PT_LF._T.Y._Z"
+title = "{country} unemployment rate (seasonally adjusted, OECD)"
+frequency = "M"
+unit = "PC_ACT"
+max_age_days = 115
+keywords = "jobless labour market"
+countries = { AU = "AUS", CA = "CAN", CL = "CHL", CO = "COL", IL = "ISR", JP = "JPN", KR = "KOR", MX = "MEX", TR = "TUR", US = "USA" }
+
+[[seed_family]]
+dataset = "KEI"
+key = "{code}.Q.B1GQ_Q.GR._T.Y.GY"
+title = "{country} real GDP growth (YoY, seasonally adjusted, OECD)"
+frequency = "Q"
+unit = "PCCH"
+max_age_days = 200
+keywords = "gross domestic product economic growth output"
+countries = { AU = "AUS", BR = "BRA", CA = "CAN", CL = "CHL", CN = "CHN", CO = "COL", ID = "IDN", IL = "ISR", IN = "IND", JP = "JPN", KR = "KOR", MX = "MEX", NZ = "NZL", TR = "TUR", US = "USA", ZA = "ZAF" }
+
+[[seed_family]]
+dataset = "KEI"
+key = "{code}.Q.B1GQ_Q.GR._T.Y.G1"
+title = "{country} real GDP growth on the previous quarter (QoQ, seasonally adjusted, OECD)"
+frequency = "Q"
+unit = "PCCH"
+max_age_days = 200
+keywords = "gross domestic product economic growth quarterly recession"
+countries = { AU = "AUS", BR = "BRA", CA = "CAN", CL = "CHL", CN = "CHN", CO = "COL", ID = "IDN", IL = "ISR", IN = "IND", JP = "JPN", KR = "KOR", MX = "MEX", NZ = "NZL", TR = "TUR", US = "USA", ZA = "ZAF" }
+
+[[seed_family]]
+dataset = "KEI"
+key = "{code}.M.IRLT.PA._Z._Z._Z"
+title = "{country} 10-year government bond yield (monthly average, OECD)"
+frequency = "M"
+unit = "PCPA"
+max_age_days = 85
+keywords = "long-term interest rate sovereign treasury"
+countries = { AU = "AUS", BR = "BRA", CA = "CAN", CL = "CHL", CN = "CHN", CO = "COL", IL = "ISR", IN = "IND", JP = "JPN", KR = "KOR", MX = "MEX", NZ = "NZL", US = "USA", ZA = "ZAF" }
+
+[[seed_family]]
+dataset = "KEI"
+key = "{code}.M.IR3TIB.PA._Z._Z._Z"
+title = "{country} 3-month interbank rate (monthly average, OECD)"
+frequency = "M"
+unit = "PCPA"
+max_age_days = 85
+keywords = "money market short-term"
+countries = { AU = "AUS", CA = "CAN", CL = "CHL", CN = "CHN", CO = "COL", IL = "ISR", IN = "IND", JP = "JPN", KR = "KOR", MX = "MEX", NZ = "NZL", US = "USA", ZA = "ZAF" }
+
+[[seed_family]]
+dataset = "KEI"
+key = "{code}.M.TOVM.GR.G47.Y.G1"
+title = "{country} retail sales volume growth on the previous month (MoM, OECD)"
+frequency = "M"
+unit = "PCCH"
+max_age_days = 130
+keywords = "retail trade monthly"
+countries = { BR = "BRA", CA = "CAN", CO = "COL", IL = "ISR", JP = "JPN", KR = "KOR", MX = "MEX", TR = "TUR", US = "USA", ZA = "ZAF" }
+
+[[seed_family]]
+dataset = "KEI"
+key = "{code}.M.TOVM.GR.G47.Y.GY"
+title = "{country} retail sales volume growth (YoY, OECD)"
+frequency = "M"
+unit = "PCCH"
+max_age_days = 130
+keywords = "retail trade"
+countries = { BR = "BRA", CA = "CAN", CO = "COL", IL = "ISR", JP = "JPN", KR = "KOR", MX = "MEX", TR = "TUR", US = "USA", ZA = "ZAF" }
+
+[[seed_family]]
+dataset = "KEI"
+key = "{code}.M.EX.USD._T.Y._Z"
+title = "{country} goods exports (seasonally adjusted, US dollars, OECD)"
+frequency = "M"
+unit = "USD"
+max_age_days = 130
+keywords = "merchandise trade"
+countries = { AU = "AUS", BR = "BRA", CA = "CAN", CL = "CHL", CN = "CHN", CO = "COL", GB = "GBR", ID = "IDN", IL = "ISR", IN = "IND", JP = "JPN", KR = "KOR", MX = "MEX", NZ = "NZL", SA = "SAU", TR = "TUR", US = "USA", ZA = "ZAF" }
+
+[[seed_family]]
+dataset = "KEI"
+key = "{code}.M.IM.USD._T.Y._Z"
+title = "{country} goods imports (seasonally adjusted, US dollars, OECD)"
+frequency = "M"
+unit = "USD"
+max_age_days = 130
+keywords = "merchandise trade"
+countries = { AU = "AUS", BR = "BRA", CA = "CAN", CL = "CHL", CN = "CHN", CO = "COL", GB = "GBR", ID = "IDN", IL = "ISR", IN = "IND", JP = "JPN", KR = "KOR", MX = "MEX", NZ = "NZL", SA = "SAU", TR = "TUR", US = "USA", ZA = "ZAF" }
+
+[[seed_family]]
+dataset = "KEI"
+key = "{code}.Q.CA_GDP.PT_B1GQ._T.Y._Z"
+title = "{country} current account balance (% of GDP, OECD)"
+frequency = "Q"
+unit = "PC_GDP"
+max_age_days = 290
+keywords = "balance of payments"
+countries = { AU = "AUS", BR = "BRA", CA = "CAN", CL = "CHL", CN = "CHN", CO = "COL", ID = "IDN", IL = "ISR", IN = "IND", JP = "JPN", KR = "KOR", MX = "MEX", NZ = "NZL", SA = "SAU", TR = "TUR", US = "USA", ZA = "ZAF" }
+
+[[seed_family]]
+dataset = "KEI"
+key = "{code}.M.MABM.GR._Z.Y.GY"
+title = "{country} broad money M3 growth (YoY, OECD)"
+frequency = "M"
+unit = "PCCH"
+max_age_days = 130
+keywords = "money supply"
+countries = { AU = "AUS", CA = "CAN", JP = "JPN", KR = "KOR", US = "USA", ZA = "ZAF" }
+
+[[seed_family]]
+dataset = "KEI"
+key = "{code}.M.SHARE.GR._Z._Z.GY"
+title = "{country} share prices (YoY, monthly average, OECD)"
+frequency = "M"
+unit = "PCCH"
+max_age_days = 85
+keywords = "stock market equity index"
+countries = { AU = "AUS", BR = "BRA", CA = "CAN", CL = "CHL", CN = "CHN", CO = "COL", GB = "GBR", ID = "IDN", IL = "ISR", IN = "IND", JP = "JPN", KR = "KOR", MX = "MEX", NZ = "NZL", TR = "TUR", US = "USA", ZA = "ZAF" }
+
+[[seed_family]]
+dataset = "KEI"
+key = "{code}.M.CCICP.PB._Z.Y._Z"
+title = "{country} consumer confidence (OECD composite)"
+frequency = "M"
+unit = "BALANCE"
+max_age_days = 85
+keywords = "sentiment"
+countries = { AU = "AUS", BR = "BRA", CL = "CHL", CN = "CHN", CO = "COL", ID = "IDN", IL = "ISR", JP = "JPN", KR = "KOR", MX = "MEX", TR = "TUR", US = "USA" }

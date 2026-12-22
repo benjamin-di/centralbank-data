@@ -6,7 +6,7 @@ import pytest
 
 from centralbank_data.countries import COUNTRIES, EURO_AREA_MEMBERS, UNCURATED_COUNTRIES
 from centralbank_data.models import DatasetInfo
-from centralbank_data.search import countries_in, parse_query, tokenize
+from centralbank_data.search import countries_in, parse_query, reversed_pair, tokenize
 from centralbank_data.service import CentralBankService
 from tests.conftest import FakeTransport
 
@@ -42,6 +42,7 @@ HICP = "ecb:HICP:M.{}.N.000000.4D0.ANR"
 JOBLESS = "estat:une_rt_m:M.SA.TOTAL.PC_ACT.T.{}"
 GDP = "estat:namq_10_gdp:Q.CLV_PCH_SM.SCA.B1GQ.{}"
 HOMES = "bis:WS_SPP:Q.{}.N.771"
+DEBT = "estat:gov_10q_ggdebt:Q.GD.S13.PC_GDP.{}"
 MORTGAGE = "ecb:MIR:M.{}.B.A2C.AM.R.A.2250.EUR.N"
 
 EXAM = [
@@ -161,7 +162,17 @@ EXAM = [
     ),
     ("housing loan interest rate for households in the Netherlands", MORTGAGE.format("NL")),
     ("bank lending survey", "ecb:BLS"),
-    ("government debt", "estat:GOV_10DD_EDPT1"),
+    ("government debt", DEBT.format("EA21")),
+    ("Greece government debt to GDP ratio", DEBT.format("EL")),
+    ("Brazil public debt", "bis:WS_TC:Q.BR.G.A.N.770.A"),
+    ("Italy food inflation", "ecb:HICP:M.IT.N.FOOD00.4D0.ANR"),
+    ("Spain real GDP growth QoQ", "estat:namq_10_gdp:Q.CLV_PCH_PRE.SCA.B1GQ.ES"),
+    ("How fast are wages growing in Czechia?", "estat:lc_lci_r2_q:Q.CA.PCH_SM.B-S.D11.CZ"),
+    ("Denmark retail sales volume YoY", "estat:sts_trtu_m:M.VOL_SLS.G47.CA.PCH_SM.DK"),
+    ("Canada real GDP growth", "oecd:KEI:CAN.Q.B1GQ_Q.GR._T.Y.GY"),
+    ("Japan 10-year government bond yield", "oecd:KEI:JPN.M.IRLT.PA._Z._Z._Z"),
+    ("Japan core inflation", "oecd:PRICES2018:JPN.M.N.CPI.PA._TXCP01_NRG.N.GY"),
+    ("USD KRW exchange rate", "bis:WS_XRU:D.KR.KRW.A"),
     ("industrial production", "estat:STS_INPR_M"),
     ("systemic stress indicator", "ecb:CISS"),
 ]
@@ -234,16 +245,13 @@ def test_parts_of_a_question_without_an_answer_are_reported(svc: CentralBankServ
     [
         ("German CPI MoM", "mom"),
         ("Germany month on month inflation", "month on month"),
-        ("Germany GDP QoQ", "qoq"),
         ("Germany real house prices", "real"),
         ("Germany house price index", "index"),
         ("UK inflation target", "target"),
         ("Germany unemployment forecast", "forecast"),
         ("Germany 5 year yield", "5"),
-        ("food inflation France", "food"),
         ("energy inflation Germany", "energy"),
         ("Germany monthly inflation", "monthly"),
-        ("euro area GDP quarterly growth", "quarterly"),
         ("EUR/USD monthly average", "monthly"),
         ("total number of unemployed Germany", "number of"),
         ("youth unemployment Germany", "youth"),
@@ -255,6 +263,31 @@ def test_a_word_that_changes_the_measure_is_matched_or_reported(
     """Regression: these returned annual, nominal or observed values as a complete answer."""
     series = [h for h in svc.search(query, limit=10) if h.kind == "series"]
     assert series and gap in series[0].not_covered, series[:1]
+
+
+@pytest.mark.parametrize("country", ["Germany", "France", "Canada", "Greece"])
+def test_a_share_of_gdp_is_not_gdp(svc: CentralBankService, country: str) -> None:
+    """Regression: 'Germany GDP growth' returned debt, whose title says '% of GDP'."""
+    for hit in svc.search(f"{country} GDP growth", limit=3):
+        assert "debt" not in hit.title and "balance" not in hit.title, hit
+
+
+@pytest.mark.parametrize(
+    ("query", "title", "note"),
+    [
+        ("CHF to EUR", "EUR/CHF rate", "CHF to EUR (this is CHF per EUR)"),
+        ("Swiss franc to euro exchange rate", "EUR/CHF rate", "CHF to EUR (this is CHF per EUR)"),
+        ("EUR/CHF", "EUR/CHF rate", None),
+        ("francs per euro", "EUR/CHF rate", None),
+        ("euros per franc", "EUR/CHF rate", "CHF to EUR (this is CHF per EUR)"),
+        ("euro", "EUR/CHF rate", None),
+        ("USD KRW exchange rate", "USD/KRW exchange rate", None),
+        ("hong kong dollar to us dollar", "USD/HKD rate", "HKD to USD (this is HKD per USD)"),
+    ],
+)
+def test_a_pair_quoted_the_other_way_says_so(query: str, title: str, note: str | None) -> None:
+    """Regression: 0.93 francs per euro was given for 'Swiss franc to euro'."""
+    assert reversed_pair(query, title) == note
 
 
 def test_matching_qualifiers_are_not_reported(svc: CentralBankService) -> None:

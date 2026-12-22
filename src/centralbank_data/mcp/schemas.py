@@ -40,6 +40,7 @@ class SearchHitItem(OpenModel):
     frequency: str | None = None
     unit: str | None = None
     unit_multiplier: int | None = None
+    unit_label: str | None = None
     latest_period: str | None = None
     latest_value: float | None = None
     fetched_at: str | None = None
@@ -93,6 +94,7 @@ class SeriesResultItem(OpenModel):
     frequency: str | None = None
     unit: str | None = None
     unit_multiplier: int | None = None
+    unit_label: str | None = None
     source_url: str | None = None
     fetched_at: str | None = None
     last_updated: str | None = None
@@ -121,6 +123,7 @@ class CompareEntryItem(OpenModel):
     series_id: str
     ok: bool
     unit: str
+    unit_label: str | None = None
     notes: str = ""
     country: str | None = None
     frequency: str | None = None

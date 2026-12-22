@@ -587,7 +587,28 @@ class SdmxEngine:
             f"{s.dataset}:{s.key}": s.unit for s in config.seed_series if s.unit
         }
 
+    def _named_datasets(self) -> list[DatasetInfo]:
+        """Describe the short-named datasets of a publisher whose catalog is not listed."""
+        found = []
+        for dataset, reference in self._config.dataset_aliases.items():
+            agency, dataflow, _ = reference.split(",")
+            structure = dataflow.split("@", 1)[0]
+            name = self._config.dataset_names.get(dataset, dataset)
+            found.append(
+                DatasetInfo(
+                    provider=self._config.key,
+                    dataset_id=dataset,
+                    agency_id=agency,
+                    name=name,
+                    structure_id=structure,
+                    structure_agency=agency,
+                )
+            )
+        return found
+
     def list_dataflows(self) -> list[DatasetInfo]:
+        if self._config.dataset_aliases:
+            return self._named_datasets()
         url = f"{self._config.base_url.rstrip('/')}/{self._config.dataflow_path.lstrip('/')}"
         accept = (
             "application/json" if self._config.structure_format == "json20" else "application/xml"
@@ -790,12 +811,12 @@ class SdmxEngine:
         etag: str | None = None,
     ) -> tuple[SeriesData | None, str | None, str | None]:
         path = self._config.data_path_template.format(
-            dataset=series_id.dataset,
+            dataset=self._dataset_ref(series_id.dataset),
             key=series_id.key,
         )
         url = f"{self._config.base_url.rstrip('/')}/{path.lstrip('/')}"
         headers = dict(self._config.headers)
-        if if_modified_since:
+        if if_modified_since and self._config.trust_last_modified:
             headers["If-Modified-Since"] = if_modified_since
         if etag:
             headers["If-None-Match"] = etag
@@ -809,7 +830,7 @@ class SdmxEngine:
             )
 
         self._handle_data_status(resp.status_code, str(series_id))
-        last_mod = resp.headers.get("last-modified")
+        last_mod = self._last_modified(resp)
         resp_etag = resp.headers.get("etag")
         fetched_at = datetime.datetime.now(datetime.UTC).isoformat()
         source_url = self._config.source_url(
@@ -839,8 +860,27 @@ class SdmxEngine:
             parsed = [self._restore_metadata(parsed[0], metadata)]
         return self._with_curated_unit(parsed[0]), last_mod, resp_etag
 
+    def _last_modified(self, resp: HttpResponse) -> str | None:
+        return resp.headers.get("last-modified") if self._config.trust_last_modified else None
+
+    def _dataset_ref(self, dataset: str) -> str:
+        """Return the identifier the publisher expects in a data request."""
+        aliases = self._config.dataset_aliases
+        if not aliases or "," in dataset:  # a full `agency,dataflow,version` is used as it is
+            return dataset
+        if dataset not in aliases:
+            raise CentralBankError(
+                ErrorCode.NOT_FOUND,
+                f"Unknown dataset {dataset!r} for {self._config.key!r}; use one of "
+                f"{sorted(aliases)} or a full 'agency,dataflow,version'.",
+            )
+        return aliases[dataset]
+
     def _with_curated_unit(self, series: SeriesData) -> SeriesData:
-        """Fill a unit the response omitted from the curated definition."""
+        """Correct a multiplier known to be wrong and fill a unit the response omitted."""
+        scale = self._config.unit_multipliers.get(f"{series.dataset}:{series.unit}")
+        if scale is not None:
+            series = replace(series, unit_multiplier=scale)
         if series.unit is not None:
             return series
         unit = self._seed_units.get(f"{series.dataset}:{series.key}")
@@ -852,11 +892,13 @@ class SdmxEngine:
         union_key: str,
     ) -> tuple[dict[str, SeriesData], str | None, str | None]:
         """Fetch multiple exact series sharing a single-dimension '+' union in one HTTP call."""
-        path = self._config.data_path_template.format(dataset=dataset, key=union_key)
+        path = self._config.data_path_template.format(
+            dataset=self._dataset_ref(dataset), key=union_key
+        )
         url = f"{self._config.base_url.rstrip('/')}/{path.lstrip('/')}"
         resp, metadata = self._get_full_series(url, dict(self._config.headers))
         self._handle_data_status(resp.status_code, f"{self._config.key}:{dataset}:{union_key}")
-        last_mod = resp.headers.get("last-modified")
+        last_mod = self._last_modified(resp)
         resp_etag = resp.headers.get("etag")
         fetched_at = datetime.datetime.now(datetime.UTC).isoformat()
 
@@ -905,7 +947,9 @@ class SdmxEngine:
                 ErrorCode.INVALID_ARGUMENT,
                 f"{self._config.key!r} needs one key segment per dimension, for example 'M..771'.",
             )
-        path = self._config.data_path_template.format(dataset=dataset, key=key_pattern)
+        path = self._config.data_path_template.format(
+            dataset=self._dataset_ref(dataset), key=key_pattern
+        )
         url = f"{self._config.base_url.rstrip('/')}/{path.lstrip('/')}"
         params = dict(self._config.data_format_params)
         if start is not None:
@@ -923,7 +967,7 @@ class SdmxEngine:
             params=params,
         )
         self._handle_data_status(resp.status_code, f"{self._config.key}:{dataset}:{key_pattern}")
-        last_mod = resp.headers.get("last-modified")
+        last_mod = self._last_modified(resp)
         fetched_at = datetime.datetime.now(datetime.UTC).isoformat()
         source_url = self._config.source_url(dataset=dataset, key=key_pattern)
         is_exact_key = (

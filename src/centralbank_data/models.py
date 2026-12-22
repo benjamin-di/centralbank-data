@@ -10,6 +10,7 @@ from typing import Any, Literal
 
 from centralbank_data.errors import CentralBankError, ErrorCode
 from centralbank_data.freshness import Freshness
+from centralbank_data.units import unit_label
 
 _ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
 _CTRL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
@@ -248,6 +249,11 @@ class SeriesData:
     latest_value: float | None = None
     age_days: int | None = None
     freshness: Freshness = "unknown"
+
+    @property
+    def unit_label(self) -> str | None:
+        """The unit and its scale in words, for example 'million pounds sterling'."""
+        return unit_label(self.unit, self.unit_multiplier, self.title)
 
     def to_pandas(self) -> Any:
         """Convert observations to a pandas DataFrame (imports pandas lazily)."""

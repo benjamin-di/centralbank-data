@@ -16,7 +16,8 @@ source_url_template = "https://data.bis.org/"
 structure_format = "json20"
 dataflow_path = "/structure/dataflow/BIS"
 dsd_path_template = "/structure/datastructure/{agency}/{structure_id}"
-data_path_template = "/data/dataflow/BIS/{dataset}/1.0/{key}"
+# "+" is the newest version; WS_TC and others are no longer served as 1.0
+data_path_template = "/data/dataflow/BIS/{dataset}/+/{key}"
 data_format_params = { format = "csv" }
 headers = {}
 delimiter = ","
@@ -37,6 +38,7 @@ freq = ["FREQ"]
 
 [unit_code_map]
 # BIS CL_BIS_UNIT numeric code resolution
+"367" = "Percentage of GDP"
 "368" = "Per cent per year"
 "628" = "Index, 2010 = 100"
 "770" = "Percentage of GDP"
@@ -139,5 +141,26 @@ title = "{country} residential property prices (nominal, YoY, BIS)"
 frequency = "Q"
 unit = "Year-on-year changes, in per cent"
 max_age_days = 270
-keywords = "house price housing"
+keywords = "house price housing growth"
 countries = { AT = "AT", AU = "AU", BE = "BE", BG = "BG", BR = "BR", CA = "CA", CH = "CH", CL = "CL", CN = "CN", CO = "CO", CY = "CY", CZ = "CZ", DE = "DE", DK = "DK", EA = "XM", EE = "EE", ES = "ES", FI = "FI", FR = "FR", GB = "GB", GR = "GR", HK = "HK", HR = "HR", HU = "HU", ID = "ID", IE = "IE", IL = "IL", IN = "IN", IS = "IS", IT = "IT", KR = "KR", LT = "LT", LU = "LU", LV = "LV", MA = "MA", MK = "MK", MT = "MT", MX = "MX", MY = "MY", NL = "NL", NO = "NO", NZ = "NZ", PE = "PE", PH = "PH", PL = "PL", PT = "PT", RO = "RO", RS = "RS", RU = "RU", SE = "SE", SG = "SG", SI = "SI", SK = "SK", TH = "TH", TR = "TR", US = "US", ZA = "ZA" }
+
+# Total credit to general government; EU countries use Eurostat
+[[seed_family]]
+dataset = "WS_TC"
+key = "Q.{code}.G.A.N.770.A"
+title = "{country} government debt (% of GDP, nominal value, BIS)"
+frequency = "Q"
+unit = "Percentage of GDP"
+max_age_days = 290
+keywords = "public debt national debt credit to government"
+countries = { AU = "AU", BR = "BR", CA = "CA", CL = "CL", CN = "CN", CO = "CO", GB = "GB", HK = "HK", ID = "ID", IL = "IL", IN = "IN", JP = "JP", MX = "MX", MY = "MY", NZ = "NZ", RU = "RU", SA = "SA", SG = "SG", TH = "TH", US = "US", ZA = "ZA" }
+
+# Daily rates against the US dollar, published weekly
+[[seed_family]]
+dataset = "WS_XRU"
+key = "D.{code}.A"
+title = "USD/{last} exchange rate, {country} (daily average, BIS)"
+frequency = "D"
+unit = "{last}"
+max_age_days = 21
+countries = { AU = "AU.AUD", BR = "BR.BRL", CA = "CA.CAD", CH = "CH.CHF", CL = "CL.CLP", CN = "CN.CNY", CO = "CO.COP", CZ = "CZ.CZK", DK = "DK.DKK", DZ = "DZ.DZD", GB = "GB.GBP", HK = "HK.HKD", HU = "HU.HUF", ID = "ID.IDR", IL = "IL.ILS", IN = "IN.INR", IS = "IS.ISK", JP = "JP.JPY", KR = "KR.KRW", KW = "KW.KWD", MK = "MK.MKD", MX = "MX.MXN", MY = "MY.MYR", NO = "NO.NOK", NZ = "NZ.NZD", PE = "PE.PEN", PH = "PH.PHP", PL = "PL.PLN", RO = "RO.RON", RS = "RS.RSD", RU = "RU.RUB", SA = "SA.SAR", SE = "SE.SEK", SG = "SG.SGD", TH = "TH.THB", TR = "TR.TRY", ZA = "ZA.ZAR" }

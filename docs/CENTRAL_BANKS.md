@@ -127,6 +127,13 @@ Live-verified technical reference for the supported European & UK central bank /
   - `GET /search?content_type=timeseries&cdids=<code>` finds the address; `dataset_ids=` and `q=` search one dataset.
   - `D7G7` (CPI) agrees with BIS `WS_LONG_CPI:M.GB.771` over 454 months to within rounding and appears about a month earlier.
 
+### 12. OECD (`oecd`)
+- **Warehouse:** OECD Data Explorer · Docs: <https://www.oecd.org/en/data/insights/data-explainers/2024/09/api.html>
+- **Protocol:** SDMX 2.1 REST · **Base URL:** `https://sdmx.oecd.org/public/rest` · **Auth:** None
+- **Live-verified (2026-12-22):**
+  - `KEI` is `OECD.SDD.STES,DSD_KEI@DF_KEI,`; an empty version means the newest. Keys start with an ISO-3 area code.
+  - Curated countries are exactly those whose series was up to date on that day.
+
 ---
 
 ## Parked / Out-of-Scope European Central Banks

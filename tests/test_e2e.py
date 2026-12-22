@@ -223,7 +223,7 @@ def test_e2e_stdio_mcp_real_subprocess(tmp_path: Path) -> None:
             r_prov = await client.call_tool("cb_list_providers", {})
             assert not r_prov.is_error
             providers = [p["provider"] for p in r_prov.structured_content["providers"]]
-            assert len(providers) == 13
+            assert len(providers) == 14
             assert {"ecb", "boe", "snb", "riksbank", "nationalbanken"}.issubset(providers)
 
             r_search = await client.call_tool("cb_search_series", {"query": "SARON"})
@@ -234,7 +234,7 @@ def test_e2e_stdio_mcp_real_subprocess(tmp_path: Path) -> None:
 
             r_status = await client.call_tool("cb_status", {"check": False})
             assert not r_status.is_error
-            assert len(r_status.structured_content["providers"]) == 13
+            assert len(r_status.structured_content["providers"]) == 14
             assert all(p["breaker_open"] is False for p in r_status.structured_content["providers"])
 
     asyncio.run(run_stdio())
@@ -255,7 +255,7 @@ def test_e2e_cli_real_subprocess_and_cross_process_cache(tmp_path: Path) -> None
     assert p1.returncode == 0, p1.stderr
     assert p1.stderr == ""
     prov_payload: list[dict[str, Any]] = json.loads(p1.stdout)
-    assert len(prov_payload) == 13
+    assert len(prov_payload) == 14
 
     # 2. search FTS5 across seeded catalog -> exit 0, empty stderr
     p2 = subprocess.run(
@@ -620,17 +620,17 @@ def test_e2e_30_complex_agent_queries_over_mcp(tmp_path: Path) -> None:
                 return HttpResponse(200, url, {}, bis_dataflows)
             if "stats.bis.org/api/v2/structure/datastructure/BIS/BIS_CBPOL" in url:
                 return HttpResponse(200, url, {}, bis_dsd_json)
-            if "stats.bis.org/api/v2/data/dataflow/BIS/WS_CBPOL/1.0/D.US" in url:
+            if "stats.bis.org/api/v2/data/dataflow/BIS/WS_CBPOL/+/D.US" in url:
                 return HttpResponse(
                     200, url, {}, b"FREQ,TIME_PERIOD,OBS_VALUE\nD,2026-11-24,3.875\n"
                 )
-            if "stats.bis.org/api/v2/data/dataflow/BIS/WS_CBPOL/1.0/D.JP" in url:
+            if "stats.bis.org/api/v2/data/dataflow/BIS/WS_CBPOL/+/D.JP" in url:
                 if "lastNObservations" not in prms and "startPeriod" not in prms:
                     raise CentralBankError(ErrorCode.RESPONSE_TOO_LARGE, "D.JP unwindowed > 20 MB")
                 return HttpResponse(
                     200, url, {}, b"FREQ,TIME_PERIOD,OBS_VALUE\nD,2026-11-24,1.25\n"
                 )
-            if "stats.bis.org/api/v2/data/dataflow/BIS/WS_CBPOL/1.0/D.XM" in url:
+            if "stats.bis.org/api/v2/data/dataflow/BIS/WS_CBPOL/+/D.XM" in url:
                 return HttpResponse(
                     200,
                     url,

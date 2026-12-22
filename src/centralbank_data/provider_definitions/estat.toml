@@ -104,3 +104,54 @@ frequency = "M"
 unit = "IRT_M3"
 max_age_days = 75
 keywords = "money market"
+
+# Added 2026-12-22 from what each country publishes on schedule
+[[seed_family]]
+dataset = "namq_10_gdp"
+key = "Q.CLV_PCH_PRE.SCA.B1GQ.{code}"
+title = "{country} real GDP growth on the previous quarter (QoQ, seasonally adjusted)"
+frequency = "Q"
+unit = "CLV_PCH_PRE"
+max_age_days = 200
+keywords = "gross domestic product economic growth quarterly recession"
+countries = { AT = "AT", BE = "BE", BG = "BG", CH = "CH", CY = "CY", CZ = "CZ", DE = "DE", DK = "DK", EA = "EA21", EE = "EE", ES = "ES", FI = "FI", FR = "FR", GR = "EL", HR = "HR", HU = "HU", IE = "IE", IS = "IS", IT = "IT", LT = "LT", LU = "LU", LV = "LV", MK = "MK", MT = "MT", NL = "NL", NO = "NO", PL = "PL", PT = "PT", RO = "RO", RS = "RS", SE = "SE", SI = "SI", SK = "SK", TR = "TR" }
+
+[[seed_family]]
+dataset = "gov_10q_ggdebt"
+key = "Q.GD.S13.PC_GDP.{code}"
+title = "{country} government debt (% of GDP)"
+frequency = "Q"
+unit = "PC_GDP"
+max_age_days = 300
+keywords = "public debt national debt"
+countries = { AT = "AT", BE = "BE", BG = "BG", CY = "CY", CZ = "CZ", DE = "DE", DK = "DK", EA = "EA21", EE = "EE", ES = "ES", FI = "FI", FR = "FR", GR = "EL", HR = "HR", HU = "HU", IE = "IE", IT = "IT", LT = "LT", LU = "LU", LV = "LV", MT = "MT", NL = "NL", NO = "NO", PL = "PL", PT = "PT", RO = "RO", SE = "SE", SI = "SI", SK = "SK" }
+
+[[seed_family]]
+dataset = "sts_trtu_m"
+key = "M.VOL_SLS.G47.CA.PCH_SM.{code}"
+title = "{country} retail sales volume growth (YoY, calendar adjusted)"
+frequency = "M"
+unit = "PCH_SM"
+max_age_days = 110
+keywords = "retail trade"
+countries = { AT = "AT", BE = "BE", BG = "BG", CH = "CH", CY = "CY", CZ = "CZ", DE = "DE", DK = "DK", EA = "EA21", EE = "EE", ES = "ES", FI = "FI", FR = "FR", GR = "EL", HR = "HR", HU = "HU", IE = "IE", IT = "IT", LT = "LT", LU = "LU", LV = "LV", MK = "MK", MT = "MT", NL = "NL", NO = "NO", PL = "PL", PT = "PT", RO = "RO", RS = "RS", SE = "SE", SI = "SI", SK = "SK", TR = "TR" }
+
+[[seed_family]]
+dataset = "sts_trtu_m"
+key = "M.VOL_SLS.G47.SCA.PCH_PRE.{code}"
+title = "{country} retail sales volume growth on the previous month (MoM, seasonally adjusted)"
+frequency = "M"
+unit = "PCH_PRE"
+max_age_days = 110
+keywords = "retail trade monthly"
+countries = { AT = "AT", BE = "BE", BG = "BG", CH = "CH", CY = "CY", CZ = "CZ", DE = "DE", DK = "DK", EA = "EA21", EE = "EE", ES = "ES", FI = "FI", FR = "FR", GR = "EL", HR = "HR", HU = "HU", IE = "IE", IT = "IT", LT = "LT", LU = "LU", LV = "LV", MK = "MK", MT = "MT", NL = "NL", NO = "NO", PL = "PL", PT = "PT", RO = "RO", RS = "RS", SE = "SE", SI = "SI", SK = "SK", TR = "TR" }
+
+[[seed_family]]
+dataset = "lc_lci_r2_q"
+key = "Q.CA.PCH_SM.B-S.D11.{code}"
+title = "{country} wage growth, hourly wages and salaries (YoY, calendar adjusted)"
+frequency = "Q"
+unit = "PCH_SM"
+max_age_days = 200
+keywords = "earnings pay salaries labour cost"
+countries = { AT = "AT", BG = "BG", CY = "CY", CZ = "CZ", DE = "DE", DK = "DK", EA = "EA21", EE = "EE", ES = "ES", FI = "FI", FR = "FR", GR = "EL", HR = "HR", HU = "HU", IE = "IE", IS = "IS", IT = "IT", LT = "LT", LU = "LU", LV = "LV", MT = "MT", NL = "NL", NO = "NO", PL = "PL", PT = "PT", RO = "RO", RS = "RS", SE = "SE", SI = "SI", SK = "SK" }

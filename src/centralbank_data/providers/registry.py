@@ -33,6 +33,7 @@ PROVIDER_FACTORIES: dict[str, ProviderFactory] = {
     "nationalbanken": NationalbankenProvider,
     "nb": EcbProvider,
     "nbb": EcbProvider,
+    "oecd": EcbProvider,
     "ons": OnsProvider,
     "riksbank": RiksbankProvider,
     "snb": SnbProvider,
@@ -44,14 +45,17 @@ def _expand_families(raw: dict[str, Any]) -> list[SeedSeriesDef]:
     out: list[SeedSeriesDef] = []
     for fam in raw.get("seed_family", []):
         for iso, code in fam["countries"].items():
+            last = str(code).rsplit(".", 1)[-1]  # the currency in "KR.KRW"
             out.append(
                 SeedSeriesDef(
                     dataset=str(fam["dataset"]),
                     key=str(fam["key"]).format(code=code),
-                    title=str(fam["title"]).format(country=country_name(str(iso)), code=code),
+                    title=str(fam["title"]).format(
+                        country=country_name(str(iso)), code=code, last=last
+                    ),
                     frequency=str(fam["frequency"]),
                     max_age_days=int(fam["max_age_days"]),
-                    unit=str(fam["unit"]).format(code=code),
+                    unit=str(fam["unit"]).format(code=code, last=last),
                     keywords=str(fam.get("keywords", "")),
                 )
             )
@@ -114,6 +118,10 @@ def _parse_provider_toml(raw: dict[str, Any]) -> ProviderConfig:
         key_layout=str(sdmx_sec.get("key_layout", "")),
         compact_params={str(k): str(v) for k, v in sdmx_sec.get("compact_params", {}).items()},
         source_urls={str(k): str(v) for k, v in raw.get("source_urls", {}).items()},
+        dataset_aliases={str(k): str(v) for k, v in raw.get("dataset_aliases", {}).items()},
+        dataset_names={str(k): str(v) for k, v in raw.get("dataset_names", {}).items()},
+        unit_multipliers={str(k): int(v) for k, v in raw.get("unit_multipliers", {}).items()},
+        trust_last_modified=bool(sdmx_sec.get("trust_last_modified", True)),
     )
 
 

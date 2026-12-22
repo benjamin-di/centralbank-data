@@ -15,6 +15,7 @@ from dataclasses import dataclass, replace
 from typing import Literal
 
 from centralbank_data.countries import COUNTRIES, EURO_AREA_MEMBERS, UNCURATED_COUNTRIES
+from centralbank_data.units import PAIR_RE
 
 _TOKEN_RE = re.compile(r"[a-z0-9]+")
 _TENOR_RE = re.compile(r"\b(\d{1,2})\s*-?\s*(y|yr|yrs|m|mo)\b")
@@ -443,8 +444,20 @@ def _plain(text: str) -> str:
     )
 
 
+# "Debt (% of GDP)" and "debt to GDP ratio" are about debt; GDP is only the yardstick.
+_GDP_SHARE_RE = re.compile(
+    r"(?:%|\bper ?cent|\bpercentage|\bshare|\bproportion) of gdp\b"
+    r"|(?<=debt)(?: ?/ ?| to | as a share of | )gdp\b"
+    r"|(?<=deficit)(?: ?/ ?| to | )gdp\b"
+    r"|(?<=balance)(?: ?/ ?| to | )gdp\b"
+)
+_AFTER_GDP_SHARE_RE = re.compile(r"\bgdpshare\b[ )]*ratio\b")
+
+
 def tokenize(text: str) -> tuple[str, ...]:
     """Lower-case, split 'EURSEK', expand tenors ('10y' -> '10 year') and fold plurals."""
+    shares = _GDP_SHARE_RE.sub(" gdpshare ", text.lower())
+    text = _AFTER_GDP_SHARE_RE.sub("gdpshare", shares) if shares != text.lower() else text
     lowered = _CURRENCY_PAIR_RE.sub(_split_currency_pair, _plain(text).lower())
     lowered = _TENOR_RE.sub(_expand_tenors, lowered)
     return tuple(_stem(t) for t in _TOKEN_RE.findall(lowered))
@@ -703,6 +716,35 @@ def parse_query(raw_query: str) -> tuple[QueryGroup, ...]:
         for tok in dict.fromkeys(words)
     ]
     return tuple(groups[:_MAX_GROUPS])
+
+
+_CURRENCY_PHRASES = tuple(
+    (phrase, meant[0][0]) for phrase, meant, _ in _CONCEPT_PHRASES if meant[0][0] in _CURRENCY_CODES
+)
+
+
+def reversed_pair(query: str, title: str) -> str | None:
+    """Say so when a title quotes a currency pair the other way round from the question.
+
+    "CHF to EUR" asks for euros per franc; "EUR/CHF" gives francs per euro.
+    """
+    pair = PAIR_RE.search(title)
+    if pair is None:
+        return None
+    base, quote = pair.groups()
+    tokens: list[str | None] = list(tokenize(query))
+    asked: dict[str, int] = {}
+    for phrase, code in _CURRENCY_PHRASES:
+        at = _find(tokens, phrase)
+        if at >= 0:
+            tokens[at : at + len(phrase)] = [None] * len(phrase)
+            asked.setdefault(code, at)
+    first, second = asked.get(base.lower()), asked.get(quote.lower())
+    if first is None or second is None:
+        return None
+    if ("per" in _TOKEN_RE.findall(query.lower())) == (second < first):
+        return None
+    return f"{quote} to {base} (this is {quote} per {base})"
 
 
 def countries_in(tokens: tuple[str, ...]) -> frozenset[str]:

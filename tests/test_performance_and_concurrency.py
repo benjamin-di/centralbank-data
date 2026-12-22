@@ -669,7 +669,7 @@ def test_search_series_include_latest_read_through_with_units(tmp_path: Path) ->
             assert hit["unit_multiplier"] == 6
             assert hit["stale"] is False
             txt = getattr(r1.content[0], "text", "")
-            assert "16500.5 EUR ×10^6 (2026-10)" in txt
+            assert "16500.5 million euros (2026-10)" in txt
 
     try:
         asyncio.run(run())

@@ -63,6 +63,14 @@ class ProviderConfig:
     compact_params: dict[str, str] = field(default_factory=dict)
     # Dataset-specific human-readable pages; other datasets use source_url_template.
     source_urls: dict[str, str] = field(default_factory=dict)
+    # Short dataset names for publishers whose own identifiers need an agency and a structure.
+    dataset_aliases: dict[str, str] = field(default_factory=dict)
+    # Names of those datasets, for a publisher whose full catalog is not listed.
+    dataset_names: dict[str, str] = field(default_factory=dict)
+    # Power of ten per `dataset:unit` where the publisher's own multiplier is wrong.
+    unit_multipliers: dict[str, int] = field(default_factory=dict)
+    # False when the publisher sends a meaningless Last-Modified date.
+    trust_last_modified: bool = True
 
     def source_url(self, dataset: str, key: str) -> str:
         """Return the page a person can open to verify this series."""
