@@ -57,6 +57,7 @@ def _expand_families(raw: dict[str, Any]) -> list[SeedSeriesDef]:
                     max_age_days=int(fam["max_age_days"]),
                     unit=str(fam["unit"]).format(code=code, last=last),
                     keywords=str(fam.get("keywords", "")),
+                    headline=bool(fam.get("headline", False)),
                 )
             )
     return out

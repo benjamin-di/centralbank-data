@@ -9,6 +9,7 @@ import json
 import sqlite3
 import subprocess
 import sys
+import time
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -527,6 +528,40 @@ def test_a_comparison_names_the_countries_it_has_no_data_for(
     assert "No series for: GB, XX" in result.content[0].text
     assert main(["compare", "unemployment_rate", "--countries", "DE,GB"], service=svc) == 0
     assert "No series for: GB" in capsys.readouterr().out
+
+
+def test_the_refresher_asks_once_per_group_and_waits_when_told_to(tmp_path: Path) -> None:
+    """One request per country would exceed the OECD's hourly allowance on its own."""
+    seen: list[str] = []
+    limited = True
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        areas, rest = request.url.path.rsplit("/", 1)[-1].split(".", 1)
+        seen.append(areas)
+        if limited:
+            return httpx.Response(429, request=request)
+        head = (
+            "REF_AREA,FREQ,MEASURE,UNIT_MEASURE,ACTIVITY,ADJUSTMENT,TRANSFORMATION,"
+            "TIME_PERIOD,OBS_VALUE\n"
+        )
+        rows = "".join(f"{a},{rest.replace('.', ',')},2026-11,4.0\n" for a in areas.split("+"))
+        return httpx.Response(200, content=(head + rows).encode(), request=request)
+
+    ids = [f"oecd:KEI:{a}.M.UNEMP.PT_LF._T.Y._Z" for a in ("USA", "JPN", "CAN")]
+    refresher = BackgroundRevalidator(series_targets=[(i, "oecd", "M") for i in ids])
+    svc = _service(tmp_path, handler, ["oecd"])
+    (batch,) = refresher._due_batches()
+    refresher._check_batch(svc, batch)
+    wait = min(refresher._next_due.values()) - time.monotonic()
+    assert 3500 < wait <= 3600 and set(seen) == {"USA+JPN+CAN"}
+    assert refresher._due_batches() == []
+
+    limited = False
+    seen.clear()
+    refresher._next_due.clear()
+    refresher._check_batch(_service(tmp_path / "later", handler, ["oecd"]), batch)
+    assert seen == ["USA+JPN+CAN"]
+    assert min(refresher._next_due.values()) - time.monotonic() > 4 * 3600
 
 
 def test_oversized_response_keeps_the_scale_of_its_values(tmp_path: Path) -> None:

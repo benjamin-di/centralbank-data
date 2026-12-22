@@ -58,6 +58,7 @@ PB = "BALANCE"
 [[seed_family]]
 dataset = "KEI"
 key = "{code}.M.CP.GR._Z._Z.GY"
+headline = true
 title = "{country} CPI headline inflation (YoY, OECD)"
 frequency = "M"
 unit = "PCCH"
