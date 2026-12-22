@@ -20,6 +20,8 @@ class SeedSeriesDef:
     max_age_days: int
     unit: str | None = None
     keywords: str = ""
+    # Where the publisher keeps the series, when that cannot be derived from the key.
+    path: str = ""
 
     def series_id(self, provider: str) -> str:
         return f"{provider}:{self.dataset}:{self.key}"

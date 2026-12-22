@@ -78,7 +78,7 @@ def _family(
 
 # Non-European central banks and national CPIs that BIS republishes on schedule.
 _BIS_POLICY = "US JP CN AU BR CA CL CO HK ID KR KW MK MX MY NZ PE RS RU SA TH TR ZA"
-_BIS_CPI = "GB US JP CN AU BR CA CL CO DZ HK ID IL IN KR MK MX MY NZ PE PH RS RU SA SG TH TR ZA"
+_BIS_CPI = "US JP CN AU BR CA CL CO DZ HK ID IL IN KR MK MX MY NZ PE PH RS RU SA SG TH TR ZA"
 
 _POLICY_RATE = (
     _member("EA", "ecb:FM:D.U2.EUR.4F.KR.DFR.LEV", "Deposit Facility Rate", unit="PCPA"),
@@ -185,13 +185,13 @@ _CPI_YOY = (
         freq="M",
     ),
     _member("CH", "snb:plkopr:D0=VVP", "Switzerland CPI YoY", unit="PCCH", freq="M"),
+    _member("GB", "ons:MM23:D7G7.M", "United Kingdom CPI YoY (ONS)", unit="PCCH", freq="M"),
     *_family(
         "bis:WS_LONG_CPI:M.{code}.771",
         _BIS_CPI,
         "national CPI YoY (BIS)",
         unit="PCCH",
         freq="M",
-        defaults="GB",
     ),
     _member(
         "NO",
@@ -215,26 +215,38 @@ _EUROSTAT_AREAS = (
     "SI SK TR"
 )
 _EUROSTAT_CODES = {"EA": "EA21", "GR": "EL"}
-_CORE_COUNTRIES = "EA GB DE FR IT ES CH SE NO DK"
+_CORE_COUNTRIES = "EA DE FR IT ES CH SE NO DK"
 
-_UNEMPLOYMENT = _family(
-    "estat:une_rt_m:M.SA.TOTAL.PC_ACT.T.{code}",
-    f"{_EUROSTAT_AREAS} JP US",
-    "unemployment rate",
-    unit="PC_ACT",
-    freq="M",
-    defaults=_CORE_COUNTRIES,
-    codes=_EUROSTAT_CODES,
+_UNEMPLOYMENT = (
+    *_family(
+        "estat:une_rt_m:M.SA.TOTAL.PC_ACT.T.{code}",
+        f"{_EUROSTAT_AREAS} JP US",
+        "unemployment rate",
+        unit="PC_ACT",
+        freq="M",
+        defaults=_CORE_COUNTRIES,
+        codes=_EUROSTAT_CODES,
+    ),
+    _member(
+        "GB",
+        "ons:LMS:MGSX.M",
+        "United Kingdom unemployment rate (ONS, three-month average centred on the month)",
+        unit="PC_ACT",
+        freq="M",
+    ),
 )
 
-_GDP_YOY = _family(
-    "estat:namq_10_gdp:Q.CLV_PCH_SM.SCA.B1GQ.{code}",
-    f"{_EUROSTAT_AREAS} RS",
-    "real GDP YoY",
-    unit="PCCH",
-    freq="Q",
-    defaults=_CORE_COUNTRIES,
-    codes=_EUROSTAT_CODES,
+_GDP_YOY = (
+    *_family(
+        "estat:namq_10_gdp:Q.CLV_PCH_SM.SCA.B1GQ.{code}",
+        f"{_EUROSTAT_AREAS} RS",
+        "real GDP YoY",
+        unit="PCCH",
+        freq="Q",
+        defaults=_CORE_COUNTRIES,
+        codes=_EUROSTAT_CODES,
+    ),
+    _member("GB", "ons:QNA:IHYR.Q", "United Kingdom real GDP YoY (ONS)", unit="PCCH", freq="Q"),
 )
 
 _HOUSE_PRICES_YOY = _family(
@@ -244,7 +256,7 @@ _HOUSE_PRICES_YOY = _family(
     "nominal residential property prices YoY",
     unit="PCCH",
     freq="Q",
-    defaults=_CORE_COUNTRIES,
+    defaults=f"{_CORE_COUNTRIES} GB",
     codes={"EA": "XM"},
 )
 
@@ -302,8 +314,8 @@ CANONICAL_INDICATORS: dict[str, IndicatorDef] = {
             "unemployment_rate",
             "Unemployment Rate",
             "PC_ACT",
-            "Seasonally adjusted unemployment, % of labour force (Eurostat, plus US and JP; no UK "
-            "coverage).",
+            "Seasonally adjusted unemployment, % of labour force (Eurostat, plus US and JP; "
+            "ONS for the UK, as three-month averages).",
             _UNEMPLOYMENT,
             step_fill=False,
         ),
@@ -311,8 +323,8 @@ CANONICAL_INDICATORS: dict[str, IndicatorDef] = {
             "gdp_yoy",
             "Real GDP Growth (YoY)",
             "PCCH",
-            "Real GDP, % change on the same quarter of the previous year (Eurostat; no UK "
-            "coverage).",
+            "Real GDP, % change on the same quarter of the previous year (Eurostat; ONS "
+            "for the UK).",
             _GDP_YOY,
             step_fill=False,
         ),

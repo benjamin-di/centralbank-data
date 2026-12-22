@@ -26,6 +26,7 @@ def test_sdk_list_providers(tmp_path: Path) -> None:
         "nationalbanken",
         "nb",
         "nbb",
+        "ons",
         "riksbank",
         "snb",
     }

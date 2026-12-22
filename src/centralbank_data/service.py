@@ -46,7 +46,7 @@ _MIN_SEARCH_SCORE = 0.5
 _BEST_DATASET_SCORE = 0.89
 _CATALOG_CANDIDATES = 200
 _UNBOUNDED_SCHEMA_LIMIT = 100_000
-_LIVE_PAGINATED_PROVIDERS = frozenset({"bdp"})
+_LIVE_PAGINATED_PROVIDERS = frozenset({"bdp", "ons"})
 _MULTI_COUNTRY_PROVIDERS = frozenset({"bis", "ecb", "estat"})
 _HEADLINE_SERIES = frozenset(
     m.series_id for d in CANONICAL_INDICATORS.values() for m in d.members if m.default_member

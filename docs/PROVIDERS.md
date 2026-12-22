@@ -18,6 +18,7 @@ Scope, phase, protocol, catalog size, and live-verified limits (as of **2026-12-
 | `nationalbanken` | Danmarks Nationalbank | 3 (`v0.3.0`) | Full warehouse | StatBank v1 REST | None | **107** `DN*` tables on `api.statbank.dk/v1/` | Full-series replace (`POST /v1/data`) | Must select every variable explicitly; `YYYYMmmDdd` dates; `tableinfo/DNRENTD` is `439 KiB` |
 | `bde` | Banco de España | 4 (`v0.4.0`) | Interest-rate tables | BIEST CSV (ISO-8859-15) | None | `catalogo_ti.csv` tables | Full-table replace with `If-Modified-Since` | Spanish month names; `_`/`...` missing tokens; `FUENTE` ends the table |
 | `bdp` | Banco de Portugal | 4 (`v0.4.0`) | BPstat domains | JSON-stat 2.0 | None | **63** domains with series | Full-series replace | 1-indexed pagination; dataset codes are scanned live |
+| `ons` | UK Office for National Statistics | 5 (`v0.11.0`) | All time series | REST JSON | None | ~**58,800** series, searched live through `cb_describe_dataset` | Full-series replace | Key is `CDID.M`, `.Q` or `.A`; the same code can survive in an abandoned dataset; labour figures are three-month averages |
 
 ### Behaviour verified on 2026-12-22
 
@@ -27,7 +28,8 @@ Scope, phase, protocol, catalog size, and live-verified limits (as of **2026-12-
 - **SNB** stopped updating `rendoblid` and `rendoblim` after July 2025. `rendeiduebd` (`D0=CHF,D1=10J`) replaces them; it holds daily values published monthly.
 - **Danmarks Nationalbank**: the key policy rate is the certificates of deposit rate (`OIBNAA`). Full daily history takes 20-40 s, so interactive calls return the most recent 500 observations (marked in `attributes.history`) and the background refresher loads the rest.
 - **Bank of England**: the third character of an IADB code is its frequency (`IUD…` daily, `IUM…`/`LPM…` monthly).
-- **Eurostat**: Greece is `EL`; the current euro area is `EA21` in `une_rt_m` and `namq_10_gdp`. There is no UK data after Brexit.
+- **Eurostat**: Greece is `EL`; the current euro area is `EA21` in `une_rt_m` and `namq_10_gdp`. It has no UK data after Brexit; `ons` covers the UK.
+- **ONS** files a three-month average under its middle month: `2026-09` covers August to October. The range is in `attributes.period_note`. GDP comes from `QNA`, which is updated with the first estimate; `PGDP` stopped in 2018.
 
 ## Parked / Out of Scope
 

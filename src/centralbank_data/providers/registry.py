@@ -15,6 +15,7 @@ from centralbank_data.providers.bdp import BdpProvider
 from centralbank_data.providers.boe import BoeProvider
 from centralbank_data.providers.ecb import EcbProvider
 from centralbank_data.providers.nationalbanken import NationalbankenProvider
+from centralbank_data.providers.ons import OnsProvider
 from centralbank_data.providers.riksbank import RiksbankProvider
 from centralbank_data.providers.snb import SnbProvider
 from centralbank_data.transport import Transport
@@ -32,6 +33,7 @@ PROVIDER_FACTORIES: dict[str, ProviderFactory] = {
     "nationalbanken": NationalbankenProvider,
     "nb": EcbProvider,
     "nbb": EcbProvider,
+    "ons": OnsProvider,
     "riksbank": RiksbankProvider,
     "snb": SnbProvider,
 }
@@ -71,6 +73,7 @@ def _parse_provider_toml(raw: dict[str, Any]) -> ProviderConfig:
             max_age_days=int(s["max_age_days"]),
             unit=str(s["unit"]) if s.get("unit") is not None else None,
             keywords=str(s.get("keywords", "")),
+            path=str(s.get("path", "")),
         )
         for s in raw.get("seed_series", [])
     ) + tuple(_expand_families(raw))

@@ -1,0 +1,279 @@
+# UK Office for National Statistics time series
+# Live-verified 2026-12-22 against https://api.beta.ons.gov.uk/v1 (keyless, Open Government Licence)
+
+[provider]
+key = "ons"
+name = "UK Office for National Statistics"
+protocol = "ons-json"
+base_url = "https://api.beta.ons.gov.uk/v1"
+allowed_hosts = ["api.beta.ons.gov.uk"]
+lazy_catalog = false
+canary_series_id = "ons:MM23:D7G7.M"
+source_url_template = "https://www.ons.gov.uk/timeseriestool"
+
+[[seed_series]]
+dataset = "MM23"
+key = "D7G7.M"
+title = "UK CPI inflation, headline (YoY)"
+frequency = "M"
+unit = "PCCH"
+max_age_days = 75
+path = "/economy/inflationandpriceindices/timeseries/d7g7/mm23"
+keywords = "consumer prices"
+
+[[seed_series]]
+dataset = "MM23"
+key = "DKO8.M"
+title = "UK CPI core inflation excluding energy, food, alcohol and tobacco (YoY)"
+frequency = "M"
+unit = "PCCH"
+max_age_days = 75
+path = "/economy/inflationandpriceindices/timeseries/dko8/mm23"
+
+[[seed_series]]
+dataset = "MM23"
+key = "D7NN.M"
+title = "UK CPI services inflation (YoY)"
+frequency = "M"
+unit = "PCCH"
+max_age_days = 75
+path = "/economy/inflationandpriceindices/timeseries/d7nn/mm23"
+
+[[seed_series]]
+dataset = "MM23"
+key = "D7NM.M"
+title = "UK CPI goods inflation (YoY)"
+frequency = "M"
+unit = "PCCH"
+max_age_days = 75
+path = "/economy/inflationandpriceindices/timeseries/d7nm/mm23"
+
+[[seed_series]]
+dataset = "MM23"
+key = "D7G8.M"
+title = "UK CPI food inflation, food and non-alcoholic beverages (YoY)"
+frequency = "M"
+unit = "PCCH"
+max_age_days = 75
+path = "/economy/inflationandpriceindices/timeseries/d7g8/mm23"
+keywords = "food prices"
+
+[[seed_series]]
+dataset = "MM23"
+key = "L55O.M"
+title = "UK CPIH inflation including owner occupiers' housing costs (YoY)"
+frequency = "M"
+unit = "PCCH"
+max_age_days = 75
+path = "/economy/inflationandpriceindices/timeseries/l55o/mm23"
+
+[[seed_series]]
+dataset = "MM23"
+key = "CZBH.M"
+title = "UK RPI inflation, retail prices index (YoY)"
+frequency = "M"
+unit = "PCCH"
+max_age_days = 75
+path = "/economy/inflationandpriceindices/timeseries/czbh/mm23"
+
+[[seed_series]]
+dataset = "MM23"
+key = "D7OE.M"
+title = "UK CPI inflation, change on the month (MoM)"
+frequency = "M"
+unit = "PCCH"
+max_age_days = 75
+path = "/economy/inflationandpriceindices/timeseries/d7oe/mm23"
+keywords = "monthly inflation"
+
+[[seed_series]]
+dataset = "MM23"
+key = "D7BT.M"
+title = "UK CPI index level (2015=100)"
+frequency = "M"
+unit = "INDEX"
+max_age_days = 75
+path = "/economy/inflationandpriceindices/timeseries/d7bt/mm23"
+
+[[seed_series]]
+dataset = "LMS"
+key = "MGSX.M"
+title = "UK unemployment rate (aged 16 and over, three-month average)"
+frequency = "M"
+unit = "PC_ACT"
+max_age_days = 125
+path = "/employmentandlabourmarket/peoplenotinwork/unemployment/timeseries/mgsx/lms"
+keywords = "jobless"
+
+[[seed_series]]
+dataset = "LMS"
+key = "LF24.M"
+title = "UK employment rate (aged 16 to 64, three-month average)"
+frequency = "M"
+unit = "PC_POP"
+max_age_days = 125
+path = "/employmentandlabourmarket/peopleinwork/employmentandemployeetypes/timeseries/lf24/lms"
+
+[[seed_series]]
+dataset = "LMS"
+key = "LF2S.M"
+title = "UK economic inactivity rate (aged 16 to 64, three-month average)"
+frequency = "M"
+unit = "PC_POP"
+max_age_days = 125
+path = "/employmentandlabourmarket/peoplenotinwork/economicinactivity/timeseries/lf2s/lms"
+
+[[seed_series]]
+dataset = "LMS"
+key = "AP2Y.M"
+title = "UK job vacancies (thousands, three-month average)"
+frequency = "M"
+unit = "THOUSANDS"
+max_age_days = 100
+path = "/employmentandlabourmarket/peopleinwork/employmentandemployeetypes/timeseries/ap2y/lms"
+keywords = "labour market"
+
+[[seed_series]]
+dataset = "LMS"
+key = "KAI9.M"
+title = "UK wage growth, regular pay (YoY, three-month average)"
+frequency = "M"
+unit = "PCCH"
+max_age_days = 100
+path = "/employmentandlabourmarket/peopleinwork/earningsandworkinghours/timeseries/kai9/lms"
+keywords = "average weekly earnings salaries pay"
+
+[[seed_series]]
+dataset = "LMS"
+key = "KAC3.M"
+title = "UK wage growth, total pay including bonuses (YoY, three-month average)"
+frequency = "M"
+unit = "PCCH"
+max_age_days = 100
+path = "/employmentandlabourmarket/peopleinwork/earningsandworkinghours/timeseries/kac3/lms"
+keywords = "average weekly earnings salaries pay"
+
+[[seed_series]]
+dataset = "QNA"
+key = "IHYR.Q"
+title = "UK real GDP growth (YoY, seasonally adjusted)"
+frequency = "Q"
+unit = "PCCH"
+max_age_days = 160
+path = "/economy/grossdomesticproductgdp/timeseries/ihyr/qna"
+keywords = "economic growth"
+
+[[seed_series]]
+dataset = "QNA"
+key = "IHYQ.Q"
+title = "UK real GDP growth (QoQ, seasonally adjusted)"
+frequency = "Q"
+unit = "PCCH"
+max_age_days = 160
+path = "/economy/grossdomesticproductgdp/timeseries/ihyq/qna"
+keywords = "economic growth recession quarterly"
+
+[[seed_series]]
+dataset = "QNA"
+key = "ABMI.Q"
+title = "UK real GDP level (chained volume measure)"
+frequency = "Q"
+unit = "GBP"
+max_age_days = 160
+path = "/economy/grossdomesticproductgdp/timeseries/abmi/qna"
+
+[[seed_series]]
+dataset = "MGDP"
+key = "ECYX.M"
+title = "UK monthly GDP growth (MoM, gross value added)"
+frequency = "M"
+unit = "PCCH"
+max_age_days = 100
+path = "/economy/grossdomesticproductgdp/timeseries/ecyx/mgdp"
+
+[[seed_series]]
+dataset = "DRSI"
+key = "J5EB.M"
+title = "UK retail sales volume growth (YoY)"
+frequency = "M"
+unit = "PCCH"
+max_age_days = 75
+path = "/businessindustryandtrade/retailindustry/timeseries/j5eb/drsi"
+keywords = "consumer spending"
+
+[[seed_series]]
+dataset = "DRSI"
+key = "J5EK.M"
+title = "UK retail sales volume index (seasonally adjusted)"
+frequency = "M"
+unit = "INDEX"
+max_age_days = 75
+path = "/businessindustryandtrade/retailindustry/timeseries/j5ek/drsi"
+
+[[seed_series]]
+dataset = "PUSF"
+key = "HF6X.M"
+title = "UK public sector net debt (% of GDP)"
+frequency = "M"
+unit = "PC_GDP"
+max_age_days = 75
+path = "/economy/governmentpublicsectorandtaxes/publicsectorfinance/timeseries/hf6x/pusf"
+keywords = "government debt national debt"
+
+[[seed_series]]
+dataset = "PUSF"
+key = "J5II.M"
+title = "UK public sector net borrowing (negative = borrowing)"
+frequency = "M"
+unit = "GBP"
+max_age_days = 75
+path = "/economy/governmentpublicsectorandtaxes/publicsectorfinance/timeseries/j5ii/pusf"
+keywords = "government deficit budget deficit"
+
+[[seed_series]]
+dataset = "PNBP"
+key = "AA6H.Q"
+title = "UK current account balance (% of GDP)"
+frequency = "Q"
+unit = "PC_GDP"
+max_age_days = 200
+path = "/economy/nationalaccounts/balanceofpayments/timeseries/aa6h/pnbp"
+keywords = "balance of payments"
+
+[[seed_series]]
+dataset = "MRET"
+key = "IKBJ.M"
+title = "UK trade balance, goods and services"
+frequency = "M"
+unit = "GBP"
+max_age_days = 100
+path = "/economy/nationalaccounts/balanceofpayments/timeseries/ikbj/mret"
+keywords = "exports imports trade deficit"
+
+[[seed_series]]
+dataset = "PRDY"
+key = "LZVB.Q"
+title = "UK labour productivity, output per hour worked (index)"
+frequency = "Q"
+unit = "INDEX"
+max_age_days = 200
+path = "/employmentandlabourmarket/peopleinwork/labourproductivity/timeseries/lzvb/prdy"
+
+[[seed_series]]
+dataset = "UKEA"
+key = "DGD8.Q"
+title = "UK household saving ratio (%)"
+frequency = "Q"
+unit = "PC"
+max_age_days = 200
+path = "/economy/grossdomesticproductgdp/timeseries/dgd8/ukea"
+keywords = "savings rate"
+
+[[seed_series]]
+dataset = "POP"
+key = "UKPOP.A"
+title = "UK population (mid-year estimate)"
+frequency = "A"
+unit = "COUNT"
+max_age_days = 800
+path = "/peoplepopulationandcommunity/populationandmigration/populationestimates/timeseries/ukpop/pop"

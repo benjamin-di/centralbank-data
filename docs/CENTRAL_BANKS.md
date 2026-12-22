@@ -119,6 +119,14 @@ Live-verified technical reference for the supported European & UK central bank /
   - `107` `DN*` tables of 2,325 (`DNRENTD`, `DNVALD`, `DNBOPM`, `DNIIP`, etc.). `tableinfo/DNRENTD` is `439 KiB`.
   - Requires `POST /v1/data` selecting every variable explicitly (`400 EXTRACT-NOTALLOWED` otherwise) and returns `YYYYMmmDdd` dates.
 
+### 11. UK Office for National Statistics (`ons`)
+- **Warehouse:** ~58,800 time series (licence: Open Government Licence v3.0) · Docs: <https://developer.ons.gov.uk/>
+- **Protocol:** REST JSON · **Base URL:** `https://api.beta.ons.gov.uk/v1` · **Auth:** None
+- **Live-verified (2026-12-22):**
+  - `GET /data?uri=<address>` returns monthly, quarterly and annual values of one series in one document. The address contains a topic path that cannot be derived from the code, so curated series store it and others are looked up.
+  - `GET /search?content_type=timeseries&cdids=<code>` finds the address; `dataset_ids=` and `q=` search one dataset.
+  - `D7G7` (CPI) agrees with BIS `WS_LONG_CPI:M.GB.771` over 454 months to within rounding and appears about a month earlier.
+
 ---
 
 ## Parked / Out-of-Scope European Central Banks
