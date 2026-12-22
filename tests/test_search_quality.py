@@ -217,6 +217,14 @@ def test_property_prices_are_never_answered_with_consumer_prices(svc: CentralBan
         assert "inflation" not in hit.title.lower(), hit.title
 
 
+def test_comparisons_list_both_series_before_any_dataset(svc: CentralBankService) -> None:
+    svc._cache.put_catalog(
+        "nbb", [DatasetInfo("nbb", "BOTH", "NBB", "Inflation: Estonia, Latvia and Lithuania")]
+    )
+    hits = svc.search("headline inflation in Estonia vs Latvia", limit=3)
+    assert {h.id for h in hits[:2]} == {HICP.format("EE"), HICP.format("LV")}
+
+
 def test_filler_words_are_not_reported_as_gaps(svc: CentralBankService) -> None:
     for query in ("How high is unemployment in Spain?", "German CPI inflation YoY", "UK bank rate"):
         assert svc.search(query, limit=1)[0].not_covered == (), query

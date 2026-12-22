@@ -42,6 +42,8 @@ _MAX_CONCURRENT_WORKERS = 6
 _STALE_FALLBACK_TIMEOUT_SECONDS = 12.0
 _TRANSIENT_CODES = frozenset({ErrorCode.PROVIDER_UNAVAILABLE, ErrorCode.RATE_LIMITED})
 _MIN_SEARCH_SCORE = 0.5
+# Below the 0.9 an exact series scores: a dataset name is a lead, not an answer.
+_BEST_DATASET_SCORE = 0.89
 _CATALOG_CANDIDATES = 200
 _UNBOUNDED_SCHEMA_LIMIT = 100_000
 _LIVE_PAGINATED_PROVIDERS = frozenset({"bdp"})
@@ -327,6 +329,7 @@ class CentralBankService:
                 if points < _MIN_SEARCH_SCORE:
                     continue
                 hit = replace(_dataset_hit(ds), not_covered=missing)
+                points = min(points, _BEST_DATASET_SCORE)
                 ranked.append(((-round(points, 3), 1, 0, 1, 1, len(tokens), hit.id), hit))
         ranked.sort(key=lambda item: item[0])
         kept = ranked[:limit]
