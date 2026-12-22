@@ -2,6 +2,24 @@
 
 All notable changes to `centralbank-data` will be documented in this file.
 
+## [0.13.0] - 2026-12-23
+
+### Changed
+
+- "Core CPI" for the US finds the core CPI index instead of nothing. The OECD has no yearly rate after August 2026, because the October 2025 survey never took place.
+- An employment rate is told apart from the number of people in work.
+
+### Added
+
+- US core CPI (index and monthly change), headline CPI index, housing starts, hourly earnings, manufacturing wage growth and employment, all from the OECD and without a key.
+- Industrial and manufacturing production growth, CPI on the previous month, employment, wage growth and housing starts for up to 12 more countries outside the Eurostat area, including Japan, Canada, South Korea, India and the UK.
+- Short names `EARNINGS` and `ACTIVITY` for the OECD datasets on hourly earnings and on production, sales and dwellings started.
+
+### Upgrade
+
+- Action required: none.
+- Rollback: compatible with 0.12.0; the new series are then not found by search.
+
 ## [0.12.0] - 2026-12-23
 
 ### Changed
