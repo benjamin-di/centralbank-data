@@ -8,6 +8,7 @@ protocol = "bde-csv"
 base_url = "https://www.bde.es/webbe/es/estadisticas/compartido/datos/csv"
 allowed_hosts = ["www.bde.es"]
 lazy_catalog = false
+supports_conditional_304 = true
 canary_series_id = "bde:ti_1_3:D_G0B1F0ZP"
 source_url_template = "https://www.bde.es/webbe/es/estadisticas/compartido/datos/csv/{dataset}.csv"
 

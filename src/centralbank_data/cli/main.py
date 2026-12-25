@@ -9,12 +9,13 @@ import json
 import sys
 from collections.abc import Sequence
 from pathlib import Path
-from typing import Any
+from typing import Any, get_args
 
 from centralbank_data.cache import PARTIAL_HISTORY
 from centralbank_data.errors import CentralBankError, ErrorCode
 from centralbank_data.indicators import CANONICAL_INDICATORS
 from centralbank_data.service import CentralBankService
+from centralbank_data.supervisory.models import BreakdownPreset
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -120,13 +121,7 @@ def _build_parser() -> argparse.ArgumentParser:
     pb_fetch.add_argument("--scenario", default=None)
     pb_fetch.add_argument(
         "--breakdown",
-        choices=[
-            "sovereign_by_country",
-            "credit_by_exposure",
-            "npe_by_status",
-            "nace",
-            "st_credit_by_stage",
-        ],
+        choices=list(get_args(BreakdownPreset)),
         default=None,
         help="Preset Tier 2 breakdown query.",
     )

@@ -8,6 +8,8 @@ protocol = "bpstat-jsonstat"
 base_url = "https://bpstat.bportugal.pt"
 allowed_hosts = ["bpstat.bportugal.pt"]
 lazy_catalog = false
+live_paginated_schema = true
+supports_conditional_304 = true
 canary_series_id = "bdp:26:12099459"
 source_url_template = "https://bpstat.bportugal.pt/serie/{key}"
 

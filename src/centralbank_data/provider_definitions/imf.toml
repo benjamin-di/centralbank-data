@@ -10,6 +10,8 @@ protocol = "sdmx-2.1"
 base_url = "https://api.imf.org/external/sdmx/2.1"
 allowed_hosts = ["api.imf.org"]
 lazy_catalog = false
+multi_country = true
+batch_revalidation = true
 canary_series_id = "imf:CPI:SGP.CPI._T.YOY_PCH_PA_PT.M"
 source_url_template = "https://data.imf.org/en/datasets"
 

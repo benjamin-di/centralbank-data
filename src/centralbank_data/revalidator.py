@@ -18,11 +18,14 @@ from pathlib import Path
 from centralbank_data.cache import ttl_for_frequency
 from centralbank_data.errors import CentralBankError, ErrorCode
 from centralbank_data.indicators import CANONICAL_INDICATORS
+from centralbank_data.providers.registry import load_provider_configs
 from centralbank_data.service import CentralBankService
 from centralbank_data.transport import Transport
 
 # Providers verified to honor conditional HTTP 304 (If-Modified-Since / If-None-Match)
-CONDITIONAL_304_PROVIDERS: frozenset[str] = frozenset({"ecb", "bis", "snb", "bde"})
+CONDITIONAL_304_PROVIDERS: frozenset[str] = frozenset(
+    k for k, cfg in load_provider_configs().items() if cfg.supports_conditional_304
+)
 DEFAULT_304_INTERVAL_SECONDS = 20 * 60.0  # 20 min fast 304 check
 DEFAULT_NON_304_TTL_FRACTION = 0.8
 DEFAULT_POLL_TICK_SECONDS = 30.0
@@ -33,7 +36,9 @@ RETRY_INTERVAL_SECONDS = 10 * 60.0
 RATE_LIMITED_RETRY_SECONDS = 3600.0
 # These answer one request for many countries. The OECD allows about 60 downloads an hour, which
 # asking for each country separately would use up by itself.
-BATCHED_PROVIDERS: frozenset[str] = frozenset({"bis", "ecb", "estat", "imf", "oecd"})
+BATCHED_PROVIDERS: frozenset[str] = frozenset(
+    k for k, cfg in load_provider_configs().items() if cfg.batch_revalidation
+)
 CATALOG_CHECK_INTERVAL_SECONDS = 3600.0
 # All series of a batch are held in memory at once, and annual IMF figures alone are 280 series.
 MAX_BATCH = 50

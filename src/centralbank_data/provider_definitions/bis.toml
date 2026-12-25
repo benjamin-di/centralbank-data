@@ -9,6 +9,9 @@ base_url = "https://stats.bis.org/api/v2"
 allowed_hosts = ["stats.bis.org"]
 min_interval_seconds = 0.05
 lazy_catalog = false
+multi_country = true
+supports_conditional_304 = true
+batch_revalidation = true
 canary_series_id = "bis:WS_CBPOL:D.XM"
 source_url_template = "https://data.bis.org/"
 

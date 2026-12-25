@@ -84,6 +84,14 @@ class ProviderConfig:
     hidden_datasets: str = ""
     # False when the publisher sends a meaningless Last-Modified date.
     trust_last_modified: bool = True
+    # True when dataset names span many countries (dimensions hold the country code).
+    multi_country: bool = False
+    # True when describe_dataset paginates live upstream instead of caching the full schema.
+    live_paginated_schema: bool = False
+    # True when the provider honors conditional HTTP 304 (If-Modified-Since / If-None-Match).
+    supports_conditional_304: bool = False
+    # True when slow series of one dataset can be refreshed together in a '+' batch.
+    batch_revalidation: bool = False
 
     def source_url(self, dataset: str, key: str) -> str:
         """Return the page a person can open to verify this series."""

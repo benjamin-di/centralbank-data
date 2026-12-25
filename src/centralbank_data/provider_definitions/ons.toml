@@ -8,6 +8,7 @@ protocol = "ons-json"
 base_url = "https://api.beta.ons.gov.uk/v1"
 allowed_hosts = ["api.beta.ons.gov.uk"]
 lazy_catalog = false
+live_paginated_schema = true
 canary_series_id = "ons:MM23:D7G7.M"
 source_url_template = "https://www.ons.gov.uk/timeseriestool"
 

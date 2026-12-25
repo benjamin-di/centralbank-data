@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import datetime
 import hashlib
+import tempfile
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
@@ -143,48 +144,51 @@ class SupervisoryService:
             else:
                 plan.append((ex_key, need_tier1, tier1_files, tier2_to_fetch))
 
-        if plan:
-            with self._store.atomic_staging() as stg_conn:
-                for ex_key, need_tier1, tier1_files, tier2_to_fetch in plan:
-                    spec = self._manifest.exercises[ex_key]
-                    file_count = 0
-                    rows_loaded = 0
+        for ex_key, need_tier1, tier1_files, tier2_to_fetch in plan:
+            spec = self._manifest.exercises[ex_key]
+            file_count = 0
+            rows_loaded = 0
 
-                    if need_tier1:
-                        payloads: dict[str, tuple[bytes, str]] = {}
-                        for fspec in tier1_files:
-                            resp = self._transport.get(
-                                fspec.url,
-                                provider="supervisory",
-                                allowed_hosts=self._manifest.allowed_hosts,
-                                max_bytes=fspec.max_bytes,
-                            )
-                            if resp.status_code != 200:
-                                raise CentralBankError(
-                                    ErrorCode.PROVIDER_UNAVAILABLE,
-                                    f"Supervisory release fetch failed with HTTP {resp.status_code} "
-                                    f"for {fspec.url}",
-                                )
-                            digest = hashlib.sha256(resp.body).hexdigest()
-                            if verify_sha256 and fspec.sha256 and digest != fspec.sha256:
-                                raise CentralBankError(
-                                    ErrorCode.INTERNAL_ERROR,
-                                    f"SHA-256 mismatch for {fspec.url}: expected {fspec.sha256}, "
-                                    f"got {digest}",
-                                )
-                            payloads[fspec.kind] = (resp.body, digest)
-                        rows_loaded += ingest_exercise_payloads(
-                            stg_conn,
-                            spec,
-                            payloads,
-                            unit_map=self._units,
-                            synced_at=now_iso,
+            # Download and SHA-256-verify outside any SQLite write lock so concurrent
+            # writers are not blocked by network I/O and failures do not roll back prior
+            # exercises. Unique temp filenames prevent concurrent syncs from clobbering
+            # each other's .part files.
+            tier1_payloads: dict[str, tuple[bytes, str]] = {}
+            tier2_staged: list[tuple[ReleaseFileSpec, Path, str]] = []
+            try:
+                if need_tier1:
+                    for fspec in tier1_files:
+                        resp = self._transport.get(
+                            fspec.url,
+                            provider="supervisory",
+                            allowed_hosts=self._manifest.allowed_hosts,
+                            max_bytes=fspec.max_bytes,
                         )
-                        file_count += len(payloads)
-                        payloads.clear()
+                        if resp.status_code != 200:
+                            raise CentralBankError(
+                                ErrorCode.PROVIDER_UNAVAILABLE,
+                                f"Supervisory release fetch failed with HTTP {resp.status_code} "
+                                f"for {fspec.url}",
+                            )
+                        digest = hashlib.sha256(resp.body).hexdigest()
+                        if verify_sha256 and fspec.sha256 and digest != fspec.sha256:
+                            raise CentralBankError(
+                                ErrorCode.INTERNAL_ERROR,
+                                f"SHA-256 mismatch for {fspec.url}: expected {fspec.sha256}, "
+                                f"got {digest}",
+                            )
+                        tier1_payloads[fspec.kind] = (resp.body, digest)
 
+                if tier2_to_fetch:
+                    self._store.downloads_dir.mkdir(parents=True, exist_ok=True)
                     for fspec in tier2_to_fetch:
-                        dest_path = self._store.downloads_dir / f"{ex_key}_{fspec.kind}.csv.part"
+                        with tempfile.NamedTemporaryFile(
+                            dir=self._store.downloads_dir,
+                            prefix=f"{ex_key}_{fspec.kind}_",
+                            suffix=".csv.part",
+                            delete=False,
+                        ) as tmp_fp:
+                            dest_path = Path(tmp_fp.name)
                         try:
                             dl = self._transport.stream_to_file(
                                 fspec.url,
@@ -205,28 +209,46 @@ class SupervisoryService:
                                     f"SHA-256 mismatch for {fspec.url}: expected {fspec.sha256}, "
                                     f"got {dl.sha256}",
                                 )
-                            rows_loaded += ingest_tier2_file(
-                                stg_conn,
-                                spec,
-                                fspec,
-                                dest_path,
-                                digest=dl.sha256,
-                                synced_at=now_iso,
-                            )
-                            file_count += 1
-                        finally:
+                            tier2_staged.append((fspec, dest_path, dl.sha256))
+                        except BaseException:
                             dest_path.unlink(missing_ok=True)
+                            raise
 
-                    results.append(
-                        SyncResult(
-                            exercise=ex_key,
-                            dataset=spec.dataset,
-                            files_synced=file_count,
-                            rows_loaded=rows_loaded,
-                            skipped_unchanged=False,
+                with self._store.atomic_staging() as stg_conn:
+                    if tier1_payloads:
+                        rows_loaded += ingest_exercise_payloads(
+                            stg_conn,
+                            spec,
+                            tier1_payloads,
+                            unit_map=self._units,
                             synced_at=now_iso,
                         )
-                    )
+                        file_count += len(tier1_payloads)
+                        tier1_payloads.clear()
+                    for fspec, dest_path, digest in tier2_staged:
+                        rows_loaded += ingest_tier2_file(
+                            stg_conn,
+                            spec,
+                            fspec,
+                            dest_path,
+                            digest=digest,
+                            synced_at=now_iso,
+                        )
+                        file_count += 1
+            finally:
+                for _, dest_path, _ in tier2_staged:
+                    dest_path.unlink(missing_ok=True)
+
+            results.append(
+                SyncResult(
+                    exercise=ex_key,
+                    dataset=spec.dataset,
+                    files_synced=file_count,
+                    rows_loaded=rows_loaded,
+                    skipped_unchanged=False,
+                    synced_at=now_iso,
+                )
+            )
         return results
 
     def status(self) -> SupervisoryStatus:

@@ -8,6 +8,7 @@ protocol = "nipa-text"
 base_url = "https://apps.bea.gov/national/Release/TXT"
 allowed_hosts = ["apps.bea.gov"]
 lazy_catalog = false
+supports_conditional_304 = true
 canary_series_id = "bea:NIPAQ:A191RL"
 source_url_template = "https://apps.bea.gov/iTable/?reqid=19&step=2"
 

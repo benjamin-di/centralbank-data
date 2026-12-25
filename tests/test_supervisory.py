@@ -1258,3 +1258,72 @@ def test_background_supervisory_sync_and_env_parsing(tmp_path: Path) -> None:
     te_st = next(e for e in st.exercises if e.exercise == "TE2025")
     assert "tr_sov" in te_st.tier2_synced_kinds
     assert "tr_cre" in te_st.tier2_synced_kinds
+
+
+def test_supervisory_sync_does_not_hold_sqlite_write_lock_during_downloads(tmp_path: Path) -> None:
+    """Network downloads in sync() must happen outside the SQLite write transaction."""
+    import sqlite3
+
+    from centralbank_data.supervisory.service import SupervisoryService
+
+    fixtures = _make_tier2_fixtures()
+    db_path = tmp_path / "supervisory.sqlite"
+    lock_checks: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if db_path.exists():
+            # Must acquire a write lock immediately without hitting SQLITE_BUSY
+            probe = sqlite3.connect(str(db_path), timeout=0.0)
+            try:
+                probe.execute("BEGIN IMMEDIATE")
+                probe.execute("ROLLBACK")
+                lock_checks.append(str(request.url))
+            finally:
+                probe.close()
+        url = str(request.url)
+        if url in fixtures:
+            return httpx.Response(200, content=fixtures[url], request=request)
+        return httpx.Response(404, request=request)
+
+    transport = Transport(
+        min_interval_seconds=0.0,
+        client=httpx.Client(transport=httpx.MockTransport(handler)),
+    )
+    svc = SupervisoryService(cache_dir=tmp_path, transport=transport)
+    res = svc.sync(exercises=["TE2025"], include_granular=True, verify_sha256=False)
+    assert len(res) == 1 and res[0].exercise == "TE2025" and not res[0].skipped_unchanged
+    # Checked across both Tier 1 and Tier 2 downloads
+    assert len(lock_checks) >= 4
+
+
+def test_supervisory_sync_commits_per_exercise_and_cleans_part_files_on_failure(
+    tmp_path: Path,
+) -> None:
+    """A failure on exercise 2 preserves exercise 1's committed rows and leaves no .part files."""
+    from centralbank_data.supervisory.service import SupervisoryService
+
+    fixtures = _make_tier2_fixtures()
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        url = str(request.url)
+        if "/st25/" in url:
+            return httpx.Response(500, request=request)
+        if url in fixtures:
+            return httpx.Response(200, content=fixtures[url], request=request)
+        return httpx.Response(404, request=request)
+
+    transport = Transport(
+        min_interval_seconds=0.0,
+        sleeper=lambda _: None,
+        client=httpx.Client(transport=httpx.MockTransport(handler)),
+    )
+    svc = SupervisoryService(cache_dir=tmp_path, transport=transport)
+    with pytest.raises(CentralBankError):
+        svc.sync(exercises=["TE2025", "ST2025"], include_granular=True, verify_sha256=False)
+
+    st = svc.status()
+    assert "TE2025" in st.synced_exercises
+    assert "ST2025" not in st.synced_exercises
+    dl_dir = tmp_path / ".downloads"
+    leftover_parts = list(dl_dir.glob("*.part")) if dl_dir.exists() else []
+    assert leftover_parts == []

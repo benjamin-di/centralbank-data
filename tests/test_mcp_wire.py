@@ -207,3 +207,34 @@ def test_mcp_http_security_boundary_bearer_host_origin_and_body_cap(tmp_path: Pa
             assert r_big.status_code == 413
 
     asyncio.run(check_http())
+
+
+def test_mcp_tool_literals_match_canonical_registries(tmp_path: Path) -> None:
+    """MCP tool Literal schemas stay in sync with CANONICAL_INDICATORS and BreakdownPreset."""
+    from typing import get_args
+
+    from centralbank_data.indicators import CANONICAL_INDICATORS
+    from centralbank_data.supervisory.models import BreakdownPreset
+
+    svc = CentralBankService(cache_dir=tmp_path, transport=make_ecb_fake_transport())
+    mcp = create_mcp_server(service=svc)
+
+    async def inspect_schemas() -> None:
+        async with Client(mcp) as client:
+            tools = {t.name: t for t in await client.list_tools()}
+
+            cmp_schema = tools["cb_compare_indicators"].input_schema
+            ind_prop = cmp_schema["properties"]["indicator"]
+            assert set(ind_prop["enum"]) == set(CANONICAL_INDICATORS)
+
+            facts_schema = tools["cb_get_bank_facts"].input_schema
+            bd_prop = facts_schema["properties"]["breakdown"]
+            bd_enums: set[str] = set()
+            if "enum" in bd_prop:
+                bd_enums.update(bd_prop["enum"])
+            for variant in bd_prop.get("anyOf", []):
+                if "enum" in variant:
+                    bd_enums.update(variant["enum"])
+            assert bd_enums == set(get_args(BreakdownPreset))
+
+    asyncio.run(inspect_schemas())

@@ -8,6 +8,7 @@ protocol = "snb-cube"
 base_url = "https://data.snb.ch/api/cube"
 allowed_hosts = ["data.snb.ch"]
 lazy_catalog = false
+supports_conditional_304 = true
 canary_series_id = "snb:snbgwdzid:D0=LZ"
 source_url_template = "https://data.snb.ch/en/topics/ziredev/cube/{dataset}"
 

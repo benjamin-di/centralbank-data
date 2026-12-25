@@ -77,7 +77,9 @@ def _family(
     )
 
 
-_IMF_SEEDS = tuple(f"imf:{s.dataset}:{s.key}" for s in load_provider_configs()["imf"].seed_series)
+_IMF_SEEDS = frozenset(
+    f"imf:{s.dataset}:{s.key}" for s in load_provider_configs()["imf"].seed_series
+)
 
 
 def _imf(

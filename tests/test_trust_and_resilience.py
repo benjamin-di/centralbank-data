@@ -974,3 +974,38 @@ def test_every_official_item_has_a_unit_consistent_with_its_values() -> None:
 def test_version_has_one_source() -> None:
     assert f"centralbank-data/{__version__} " in DEFAULT_USER_AGENT
     assert __version__ != "0+unknown"
+
+
+def test_stream_to_file_retries_503_and_honors_provider_timeout(tmp_path: Path) -> None:
+    """stream_to_file shares retry + provider timeout logic with get()/post()."""
+    seen_timeouts: list[float] = []
+    attempts = 0
+    payload = b"col1,col2\n1,2\n"
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal attempts
+        attempts += 1
+        seen_timeouts.append(float(request.extensions["timeout"]["read"]))
+        if attempts == 1:
+            return httpx.Response(503, request=request)
+        return httpx.Response(200, content=payload, request=request)
+
+    transport = Transport(
+        min_interval_seconds=0.0,
+        sleeper=lambda _: None,
+        client=httpx.Client(transport=httpx.MockTransport(handler)),
+    )
+    transport.set_provider_timeout("eba", 17.5)
+    dest = tmp_path / "out.csv"
+    resp = transport.stream_to_file(
+        "https://example.test/file.csv",
+        dest,
+        provider="eba",
+        allowed_hosts=frozenset({"example.test"}),
+    )
+
+    assert attempts == 2
+    assert seen_timeouts == [17.5, 17.5]
+    assert dest.read_bytes() == payload
+    assert resp.bytes_written == len(payload)
+    assert transport.breaker_status("eba") == (False, None)

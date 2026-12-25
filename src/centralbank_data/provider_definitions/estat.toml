@@ -10,6 +10,8 @@ allowed_hosts = ["ec.europa.eu"]
 min_interval_seconds = 0.05
 # 7.08 MiB / 8,167 dataflows — never auto-sync on startup
 lazy_catalog = true
+multi_country = true
+batch_revalidation = true
 canary_series_id = "estat:prc_hicp_minr:M.RCH_A.TOTAL.EA"
 source_url_template = "https://ec.europa.eu/eurostat/databrowser/view/{dataset}/default/table"
 

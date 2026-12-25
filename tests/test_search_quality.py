@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from pathlib import Path
 
 import pytest
 
@@ -773,3 +774,47 @@ def test_the_rest_of_the_world_and_its_neighbours(
     top = next((h for h in svc.search(query, limit=5) if h.kind == "series"), None)
     assert (top.id if top else None) == series_id
     assert top is None or top.not_covered == ((gap,) if gap else ())
+
+
+def test_provider_capability_flags_from_toml(tmp_path: Path) -> None:
+    """Provider capability flags in TOML drive revalidator sets and multi-country dataset search."""
+    from centralbank_data.revalidator import BATCHED_PROVIDERS, CONDITIONAL_304_PROVIDERS
+
+    configs = load_provider_configs()
+    assert {"bis", "ecb", "estat", "imf", "oecd"} <= {
+        name for name, cfg in configs.items() if cfg.multi_country
+    }
+    assert {name for name, cfg in configs.items() if cfg.live_paginated_schema} == {"bdp", "ons"}
+    assert {"bdp", "bea", "bis", "bde", "ecb", "snb"} <= set(CONDITIONAL_304_PROVIDERS)
+    assert {"bis", "ecb", "estat", "imf", "oecd"} <= set(BATCHED_PROVIDERS)
+
+    # Country-qualified dataset search surfaces multi-country IMF/OECD datasets with honest gaps
+    local_svc = CentralBankService(cache_dir=tmp_path)
+    local_svc._cache.put_catalog(
+        "imf",
+        [
+            DatasetInfo(
+                provider="imf",
+                dataset_id="WEO",
+                agency_id="IMF",
+                name="World Economic Outlook",
+                description="Macroeconomic projections",
+            )
+        ],
+    )
+    local_svc._cache.put_catalog(
+        "oecd",
+        [
+            DatasetInfo(
+                provider="oecd",
+                dataset_id="ACTIVITY",
+                agency_id="OECD",
+                name="Short-term economic activity",
+                description="Car registrations and retail trade",
+            )
+        ],
+    )
+    imf_hits = local_svc.search("World Economic Outlook Nigeria", provider="imf", limit=10)
+    assert any(h.kind == "dataset" and h.id == "imf:WEO" and h.not_covered for h in imf_hits)
+    oecd_hits = local_svc.search("car registrations Japan", provider="oecd", limit=10)
+    assert any(h.kind == "dataset" and h.id == "oecd:ACTIVITY" and h.not_covered for h in oecd_hits)

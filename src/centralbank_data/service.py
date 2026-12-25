@@ -54,8 +54,6 @@ _MIN_SEARCH_SCORE = 0.5
 _BEST_DATASET_SCORE = 0.89
 _CATALOG_CANDIDATES = 200
 _UNBOUNDED_SCHEMA_LIMIT = 100_000
-_LIVE_PAGINATED_PROVIDERS = frozenset({"bdp", "ons"})
-_MULTI_COUNTRY_PROVIDERS = frozenset({"bis", "ecb", "estat"})
 _HORIZON_RE = re.compile(r"\b(?:YoY|QoQ|MoM)\b|annual rate|growth|change", re.IGNORECASE)
 _FREQUENCY_WORDS = {"D": "daily", "B": "daily", "M": "monthly", "Q": "quarterly", "A": "annual"}
 _HEADLINE_SERIES = frozenset(
@@ -353,7 +351,7 @@ class CentralBankService:
                 seen.add((ds.provider, ds.dataset_id))
                 tokens = tokenize(f"{ds.name} {ds.description} {ds.dataset_id}")
                 points, missing = score(
-                    groups, tokens, multi_country=ds.provider in _MULTI_COUNTRY_PROVIDERS
+                    groups, tokens, multi_country=self._providers[ds.provider].config.multi_country
                 )
                 if points < _MIN_SEARCH_SCORE:
                     continue
@@ -406,7 +404,7 @@ class CentralBankService:
                 f"Dataset {dataset_ref!r} not found in {prov.config.key!r} catalog.",
             )
 
-        if prov.config.key in _LIVE_PAGINATED_PROVIDERS:
+        if prov.config.live_paginated_schema:
             dims, remaining = prov.describe_dataset(
                 ds_info,
                 code_filter=code_filter,

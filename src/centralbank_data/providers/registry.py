@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import tomllib
 from collections.abc import Callable
+from functools import lru_cache
 from importlib import resources
 from typing import Any
 
@@ -140,9 +141,14 @@ def _parse_provider_toml(raw: dict[str, Any]) -> ProviderConfig:
         bad_key_status=int(sdmx_sec.get("bad_key_status", 400)),
         hidden_datasets=str(sdmx_sec.get("hidden_datasets", "")),
         trust_last_modified=bool(sdmx_sec.get("trust_last_modified", True)),
+        multi_country=bool(provider_sec.get("multi_country", False)),
+        live_paginated_schema=bool(provider_sec.get("live_paginated_schema", False)),
+        supports_conditional_304=bool(provider_sec.get("supports_conditional_304", False)),
+        batch_revalidation=bool(provider_sec.get("batch_revalidation", False)),
     )
 
 
+@lru_cache(maxsize=1)
 def load_provider_configs() -> dict[str, ProviderConfig]:
     """Load and validate all TOML definitions; fail if TOML and code registry disagree."""
     pkg = resources.files("centralbank_data.provider_definitions")
