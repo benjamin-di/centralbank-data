@@ -2,6 +2,20 @@
 
 All notable changes to `centralbank-data` will be documented in this file.
 
+## [0.13.2] - 2026-12-26
+
+### Changed
+
+- Supervisory bank data sync now downloads and verifies files before opening a database write transaction, committing one exercise at a time so concurrent reads stay unblocked and partial failures preserve earlier exercises.
+- Streaming file downloads share retry and per-provider timeout handling with regular requests.
+- Provider capability flags (multi-country search, paginated schema, conditional 304 caching, and batch revalidation) are now defined in provider TOML definitions and cached on load, surfacing IMF and OECD datasets for country-qualified searches and enabling conditional 304 caching for Banco de Portugal and BEA.
+- Supervisory fact queries and MCP HTTP server setup are split into dedicated modules, and CLI `--breakdown` choices are derived from `BreakdownPreset`.
+
+### Upgrade
+
+- Action required: none.
+- Rollback: compatible with 0.13.1.
+
 ## [0.13.1] - 2026-12-23
 
 ### Fixed
