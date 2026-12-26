@@ -76,7 +76,7 @@ def test_transport_refuses_off_allowlist_redirect() -> None:
             provider="ecb",
             allowed_hosts=frozenset({"data-api.ecb.europa.eu"}),
         )
-    assert exc_info.value.code == ErrorCode.INVALID_ARGUMENT
+    assert exc_info.value.code == ErrorCode.PROVIDER_UNAVAILABLE
 
 
 def test_transport_enforces_decoded_streaming_byte_cap() -> None:
@@ -196,7 +196,7 @@ def test_transport_stream_to_file_allowlist_redirect_cap_and_sha256(tmp_path: Pa
             provider="supervisory",
             allowed_hosts=allowed,
         )
-    assert err_redir.value.code == ErrorCode.INVALID_ARGUMENT
+    assert err_redir.value.code == ErrorCode.PROVIDER_UNAVAILABLE
     assert not dest.exists()
 
     # 3. Byte cap enforced and partial file unlinked

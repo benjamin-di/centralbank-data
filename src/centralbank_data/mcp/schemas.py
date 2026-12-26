@@ -139,10 +139,12 @@ class CompareEntryItem(OpenModel):
     age_days: int | None = None
     freshness: str | None = None
     history: str | None = None
+    fallback: str | None = None
     error: dict[str, Any] | None = None
 
 
 class CompareIndicatorsOutput(OpenModel):
+    status: Literal["complete", "partial"]
     indicator: str
     name: str
     unit: str

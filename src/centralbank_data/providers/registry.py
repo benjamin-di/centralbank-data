@@ -14,6 +14,7 @@ from centralbank_data.providers.base import Provider, ProviderConfig, SeedSeries
 from centralbank_data.providers.bde import BdeProvider
 from centralbank_data.providers.bdp import BdpProvider
 from centralbank_data.providers.bea import BeaProvider
+from centralbank_data.providers.bis import BisProvider
 from centralbank_data.providers.boe import BoeProvider
 from centralbank_data.providers.ecb import EcbProvider
 from centralbank_data.providers.fed import FedProvider
@@ -30,7 +31,7 @@ PROVIDER_FACTORIES: dict[str, ProviderFactory] = {
     "bde": BdeProvider,
     "bdp": BdpProvider,
     "bea": BeaProvider,
-    "bis": EcbProvider,
+    "bis": BisProvider,
     "boe": BoeProvider,
     "ecb": EcbProvider,
     "estat": EcbProvider,
@@ -117,6 +118,7 @@ def _parse_provider_toml(raw: dict[str, Any]) -> ProviderConfig:
         lazy_catalog=bool(provider_sec.get("lazy_catalog", False)),
         canary_series_id=str(provider_sec["canary_series_id"]),
         source_url_template=str(provider_sec["source_url_template"]),
+        fallback_host=str(provider_sec.get("fallback_host", "")),
         structure_format=str(sdmx_sec.get("structure_format", "xml21")),
         min_interval_seconds=(
             float(provider_sec["min_interval_seconds"])
@@ -125,6 +127,7 @@ def _parse_provider_toml(raw: dict[str, Any]) -> ProviderConfig:
         ),
         unit_code_map=unit_code_map,
         seed_series=seeds,
+        connect_timeout_seconds=provider_sec.get("connect_timeout_seconds"),
         timeout_seconds=(
             float(provider_sec["timeout_seconds"])
             if provider_sec.get("timeout_seconds") is not None
@@ -197,6 +200,6 @@ def build_providers(
             for host in cfg.allowed_hosts:
                 set_interval(host, cfg.min_interval_seconds)
         if cfg.timeout_seconds is not None and callable(set_timeout):
-            set_timeout(k, cfg.timeout_seconds)
+            set_timeout(k, cfg.timeout_seconds, connect=cfg.connect_timeout_seconds)
         out[k] = PROVIDER_FACTORIES[k](cfg, transport)
     return out

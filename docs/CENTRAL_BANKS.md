@@ -58,6 +58,7 @@ Live-verified technical reference for the supported European & UK central bank /
 - **Live-verified (2026-11-30):**
   - Dataflows: `GET /api/v2/structure/dataflow/BIS?detail=allstubs` (`Accept: application/json`) → **`200 OK`**, `15 KiB`, **29 dataflows**.
   - Policy rates: `GET /api/v2/data/dataflow/BIS/WS_CBPOL/1.0/D.XM?lastNObservations=2&format=csv` → **`200 OK`**, comma CSV.
+- On 2026-12-26, both API versions returned 503. The [official archives](https://data.bis.org/bulkdownload) at `/static/bulk/{dataset}_csv_col.zip` provided current values for 225 curated series across `WS_CBPOL`, `WS_LONG_CPI`, `WS_SPP` and `WS_TC`. Each row repeats its dimension codes in the `Series` column. The `WS_XRU` CSV expands to 52,351,156 bytes and is excluded.
 - **Verified quirks:** No `KEY`/`DATAFLOW` column in CSV; `UNIT_MEASURE` uses opaque numeric codes (e.g. `368` → `"Per cent per year"` via BIS's `595 KiB` JSON DSD `CL_BIS_UNIT`); `updatedAfter` returns the entire series (`5.9 MiB`), not a delta; `WS_CBPOL` can lag ~6–10 days (`max_age_days >= 14`).
 
 ### 4. Deutsche Bundesbank (`bbk`)
@@ -88,6 +89,7 @@ Live-verified technical reference for the supported European & UK central bank /
 - **Verified quirks:** Lowercase dimension columns, `OBS_FLAG` (not `OBS_STATUS`), no `KEY`/`TITLE`/`UNIT_MULT`, ignores `updatedAfter`.
 
 ### 7. National Bank of Belgium (`nbb`)
+- During scheduled maintenance on 2026-12-26, the API redirected to a page on `www.nbb.be`. The original endpoint resumed service the same day. Keep the allowlist restricted to the data host.
 - **Warehouse:** NBB.Stat (SDMX 2.1 dissemination service)
 - **Protocol:** SDMX 2.1 REST · **Base URL:** `https://nsidisseminate-stat.nbb.be/rest/` · **Auth:** None
 - **Live-verified (2026-11-30):**
@@ -119,6 +121,8 @@ Live-verified technical reference for the supported European & UK central bank /
   - `107` `DN*` tables of 2,325 (`DNRENTD`, `DNVALD`, `DNBOPM`, `DNIIP`, etc.). `tableinfo/DNRENTD` is `439 KiB`.
   - Requires `POST /v1/data` selecting every variable explicitly (`400 EXTRACT-NOTALLOWED` otherwise) and returns `YYYYMmmDdd` dates.
 
+- On 2026-12-26, StatBank timed out. The [official rate chart feed](https://webapi.nationalbanken.dk/api/interestrates?lang=en) supplied effective dates for certificates of deposit (`IND`, `OIBNAA`) and the discount rate (`DIS`, `ODKNAA`). A change date is never advanced to today.
+
 ### 11. UK Office for National Statistics (`ons`)
 - **Warehouse:** ~58,800 time series (licence: Open Government Licence v3.0) · Docs: <https://developer.ons.gov.uk/>
 - **Protocol:** REST JSON · **Base URL:** `https://api.beta.ons.gov.uk/v1` · **Auth:** None
@@ -141,6 +145,10 @@ Live-verified technical reference for the supported European & UK central bank /
 - **Live-verified (2026-12-22):** core PCE inflation 3.3% for October 2026, M2 USD 23,532.8 billion for October 2026.
 
 ---
+
+### 14. International Monetary Fund (`imf`)
+
+On 2026-12-26, the [Labour Force Statistics](https://data.imf.org/en/datasets/LS) annual ILO series `BTN.U.PT.A` reported Bhutan’s 2024 unemployment rate. The World Economic Outlook national-definition series `BTN.LUR.A` ended in 2023 despite a later last-actual-year attribute. Each ID retains its own history. Comparisons use the former.
 
 ## Parked / Out-of-Scope European Central Banks
 

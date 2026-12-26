@@ -79,6 +79,17 @@ headline = true
 countries = """
 NZ RU TH"""
 
+# The outlook stops at 2023 for Bhutan. LS publishes an annual ILO series.
+[[seed_family]]
+dataset = "LS"
+key = "{code}.U.PT.A"
+title = "{country} unemployment rate (annual, IMF Labour Force Statistics, ILO)"
+frequency = "A"
+unit = "PC_ACT"
+max_age_days = 1000
+keywords = "jobless labour market yearly"
+countries = "BT"
+
 [[seed_family]]
 dataset = "WEO"
 key = "{code}.LUR.A"
@@ -88,7 +99,7 @@ unit = "PC_ACT"
 max_age_days = 1000
 keywords = "jobless labour market yearly"
 countries = """
-AD AL AM AR AZ BA BB BH BN BO BR BS BT BY BZ CN CR CV DO EC EG GE HK HN ID IN IR JM JO KG KZ LI
+AD AL AM AR AZ BA BB BH BN BO BR BS BY BZ CN CR CV DO EC EG GE HK HN ID IN IR JM JO KG KZ LI
 LK MA MD MN MO MU MY NI PA PE PH PK PR PY RS SA SC SG SM SV TN TT TW UY UZ VN ZA"""
 
 [[seed_family]]

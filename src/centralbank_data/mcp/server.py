@@ -506,7 +506,9 @@ def create_mcp_server(
                         ),
                         attributes=(
                             series.attributes
-                            if detailed or PARTIAL_HISTORY in series.attributes
+                            if detailed
+                            or PARTIAL_HISTORY in series.attributes
+                            or "fallback" in series.attributes
                             else None
                         ),
                         observations=[
@@ -637,6 +639,20 @@ def create_mcp_server(
                 compare_to=compare_to,
                 refresh=refresh,
             )
+            status = cmp.status
+            if status == "failed":
+                # Like cb_get_series, preserve the closed error envelope. Honour the
+                # longest cooldown if several publishers asked us to wait.
+                error = max(
+                    (row.error for row in cmp.entries if row.error),
+                    key=lambda e: e.get("retry_after_seconds", 0),
+                )
+                raise CentralBankError(
+                    ErrorCode(error["code"]),
+                    error.get("message", ""),
+                    retryable=error["retryable"],
+                    retry_after_seconds=error.get("retry_after_seconds"),
+                )
             entry_items = [
                 CompareEntryItem(
                     provider=e.provider,
@@ -659,11 +675,13 @@ def create_mcp_server(
                     age_days=e.age_days,
                     freshness=e.freshness,
                     history=e.history,
+                    fallback=e.fallback,
                     error=e.error,
                 )
                 for e in cmp.entries
             ]
             out = CompareIndicatorsOutput(
+                status=status,
                 indicator=cmp.indicator,
                 name=cmp.name,
                 unit=cmp.unit,
@@ -678,6 +696,10 @@ def create_mcp_server(
             if cmp.compare_to:
                 header += f", compare_to={cmp.compare_to}"
             lines = [f"{header}):"]
+            if status == "partial":
+                lines.append(
+                    f"Comparison partial: {sum(not e.ok for e in entry_items)} of {len(entry_items)} series failed."
+                )
             for e in entry_items:
                 label = (
                     f"{e.country} ({e.provider}, {e.frequency})"
@@ -693,6 +715,8 @@ def create_mcp_server(
                     stale = _stale_tag(e.stale, e.fetched_at) + _freshness_tag(
                         e.freshness, e.age_days
                     )
+                    if e.fallback:
+                        stale += f" [{e.fallback}]"
                     if e.history:
                         stale += f" [{e.history}]"
                     if e.as_of_period is None:

@@ -67,7 +67,7 @@ Check the year-end changes behind the chart. Select the ECB and Bank of England 
 cbdata compare policy_rate --countries EA,GB --providers ecb,boe --compare-to 2024-12-31 --as-of 2025-12-31
 ```
 
-Both rows should show `change=-1` (one percentage point). Read `as_of` for the closing rate in 2025. The `latest` field follows new releases. Check each row for provider errors before using the results.
+Both rows should show `change=-1` (one percentage point). Read `as_of` for the closing rate in 2025. The `latest` field follows new releases. For scripts, add `--format json` and check `status`. A `partial` result keeps the successful rows and lists errors alongside them. If every retrieval fails, the CLI still prints the rows and exits with code 1. Check `not_covered` and each row’s dates, freshness and source before using the values.
 
 ## Coverage
 

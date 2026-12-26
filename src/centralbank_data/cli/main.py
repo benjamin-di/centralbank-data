@@ -354,6 +354,7 @@ def main(argv: Sequence[str] | None = None, *, service: CentralBankService | Non
                     json.dumps(
                         {
                             "indicator": cmp.indicator,
+                            "status": cmp.status,
                             "name": cmp.name,
                             "unit": cmp.unit,
                             "as_of": cmp.as_of,
@@ -378,6 +379,7 @@ def main(argv: Sequence[str] | None = None, *, service: CentralBankService | Non
                                     "age_days": e.age_days,
                                     "freshness": e.freshness,
                                     "history": e.history,
+                                    "fallback": e.fallback,
                                     "error": e.error,
                                 }
                                 for e in cmp.entries
@@ -399,6 +401,8 @@ def main(argv: Sequence[str] | None = None, *, service: CentralBankService | Non
                             if e.freshness in {"overdue", "inactive"}
                             else ""
                         ) + (f"  [{e.history}]" if e.history else "")
+                        if e.fallback:
+                            late += f"  [{e.fallback}]"
                         sys.stdout.write(
                             f"  {e.country or '--':2s}  {e.provider:14s}  "
                             f"as_of={e.as_of_value} ({e.as_of_period})  "
@@ -410,7 +414,12 @@ def main(argv: Sequence[str] | None = None, *, service: CentralBankService | Non
                         )
                 if cmp.not_covered:
                     sys.stdout.write(f"No series for: {', '.join(cmp.not_covered)}\n")
-            return 0
+            if cmp.status == "failed" or (cmp.status == "partial" and args.format != "json"):
+                failed = sum(not e.ok for e in cmp.entries)
+                sys.stderr.write(
+                    f"Comparison {cmp.status}: {failed} of {len(cmp.entries)} series failed.\n"
+                )
+            return 1 if cmp.status == "failed" else 0
 
         if args.command == "banks":
             sup = svc.supervisory

@@ -504,7 +504,10 @@ def test_a_comparison_names_the_countries_it_has_no_data_for(
     """Regression: asked for DE, FR and GB unemployment, the UK was missing without a word."""
 
     def handler(request: httpx.Request) -> httpx.Response:
-        body = _csv("une_rt_m.M.SA.TOTAL.PC_ACT.T.DE", [("2026-10", "4.1")])
+        body = (
+            b"freq,s_adj,age,unit,sex,geo,TIME_PERIOD,OBS_VALUE\n"
+            b"M,SA,TOTAL,PC_ACT,T,DE,2026-10,4.1\n"
+        )
         return httpx.Response(200, content=body, request=request)
 
     svc = _service(tmp_path, handler, ["ecb", "estat"])
@@ -524,6 +527,7 @@ def test_a_comparison_names_the_countries_it_has_no_data_for(
             return await client.call_tool("cb_compare_indicators", ask)
 
     result = asyncio.run(over_mcp())
+    assert result.structured_content["entries"][0]["latest_value"] == 4.1
     assert result.structured_content["not_covered"] == ["GB", "XX"]
     assert "No series for: GB, XX" in result.content[0].text
     assert main(["compare", "unemployment_rate", "--countries", "DE,GB"], service=svc) == 0
@@ -1009,3 +1013,80 @@ def test_stream_to_file_retries_503_and_honors_provider_timeout(tmp_path: Path) 
     assert dest.read_bytes() == payload
     assert resp.bytes_written == len(payload)
     assert transport.breaker_status("eba") == (False, None)
+
+
+@pytest.mark.parametrize(("working", "expected"), [(0, "failed"), (1, "partial"), (2, "complete")])
+def test_comparison_fetch_status(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], working: int, expected: str
+) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if working and request.url.host == "data-api.ecb.europa.eu":
+            return httpx.Response(
+                200, content=_csv("FM.D.U2.EUR.4F.KR.DFR.LEV", [("2026-12-21", "2")])
+            )
+        if working == 2:
+            return httpx.Response(
+                200, text="INSTRUMENT;LAND;OPGOER;TID;INDHOLD\nOIBNAA;DK;E;2026M12D21;2.35\n"
+            )
+        return httpx.Response(429, headers={"Retry-After": "45"})
+
+    svc = _service(tmp_path, handler, ["ecb", "nationalbanken"])
+    ask = {"indicator": "policy_rate", "countries": ["EA", "DK", "XX"], "as_of": "1990-01-01"}
+    comparison = svc.compare_indicators(
+        "policy_rate", countries=["EA", "DK", "XX"], as_of="1990-01-01"
+    )
+    assert comparison.status == expected
+    assert comparison.not_covered == ("XX",)
+    assert all(e.as_of_value is None for e in comparison.entries)
+    rc = main(
+        ["compare", "policy_rate", "--countries", "EA,DK,XX", "--format", "json"], service=svc
+    )
+    output = capsys.readouterr()
+    assert rc == (1 if working == 0 else 0)
+    data = json.loads(output.out)
+    assert data["status"] == expected
+    assert [row["ok"] for row in data["entries"]] == [working >= 1, working == 2]
+    if working < 2:
+        assert data["entries"][-1]["error"]["code"] == "rate_limited"
+    if working == 0:
+        assert "failed" in output.err
+
+    async def over_mcp() -> Any:
+        async with Client(create_mcp_server(service=svc)) as client:
+            return await client.call_tool("cb_compare_indicators", ask, raise_on_error=False)
+
+    result = asyncio.run(over_mcp())
+    assert result.is_error == (working == 0)
+    if not working:
+        assert result.structured_content is None
+        error = json.loads(result.content[0].text)["error"]
+        assert error["code"] == "rate_limited" and error["retry_after_seconds"] > 0
+    else:
+        assert result.structured_content["status"] == expected
+        assert len(result.structured_content["entries"]) == 2
+        if working == 1:
+            assert "partial" in result.content[0].text
+
+
+def test_maintenance_redirect_keeps_cached_data(tmp_path: Path) -> None:
+    clock = [NOW]
+    hosts = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        hosts.append(request.url.host)
+        if len(hosts) == 1:
+            return httpx.Response(
+                200,
+                text="DATAFLOW,FREQ,EXR_CURRENCY,TIME_PERIOD,OBS_VALUE\nBE2:DF_EXR(1.0),D,USD,2026-12-21,1.05\n",
+            )
+        return httpx.Response(302, headers={"Location": "https://www.nbb.be/en/maintenance"})
+
+    svc = _service(tmp_path, handler, ["nbb"], clock=lambda: clock[0])
+    sid = "nbb:DF_EXR:D.USD.EUR.SP00.A"
+    assert svc.get_series(sid).latest_value == 1.05
+    clock[0] += datetime.timedelta(days=1)
+    assert svc.get_series(sid).stale
+    with pytest.raises(CentralBankError) as err:
+        svc.get_series(sid, refresh=True)
+    assert err.value.code == ErrorCode.PROVIDER_UNAVAILABLE
+    assert hosts == ["nsidisseminate-stat.nbb.be"] * 3

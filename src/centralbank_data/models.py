@@ -363,7 +363,8 @@ class IndicatorComparisonEntry:
     error: dict[str, Any] | None = None
     age_days: int | None = None
     freshness: Freshness | None = None
-    history: str | None = None  # set when older values are missing for now
+    history: str | None = None  # set when history is incomplete
+    fallback: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -383,3 +384,11 @@ class IndicatorComparison:
     entries: tuple[IndicatorComparisonEntry, ...]
     compare_to: str | None = None
     not_covered: tuple[str, ...] = ()
+
+    @property
+    def status(self) -> Literal["complete", "partial", "failed"]:
+        """Retrieval outcome, independent of coverage, cache age and date alignment."""
+        successes = sum(row.ok for row in self.entries)
+        if not successes:
+            return "failed"
+        return "complete" if successes == len(self.entries) else "partial"

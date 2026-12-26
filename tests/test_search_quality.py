@@ -66,6 +66,7 @@ EXAM = [
     ("UK core CPI", "ons:MM23:DKO8.M"),
     ("UK food inflation", "ons:MM23:D7G8.M"),
     ("UK unemployment rate", "ons:LMS:MGSX.M"),
+    ("Bhutan unemployment rate", "imf:LS:BTN.U.PT.A"),
     ("UK employment rate", "ons:LMS:LF24.M"),
     ("UK GDP growth", "ons:QNA:IHYR.Q"),
     ("UK monthly GDP", "ons:MGDP:ECYX.M"),

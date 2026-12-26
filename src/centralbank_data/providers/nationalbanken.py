@@ -6,6 +6,7 @@ import csv
 import datetime
 import io
 import json
+import math
 from dataclasses import replace
 from typing import Any
 
@@ -22,8 +23,8 @@ from centralbank_data.models import (
     normalize_period,
     sanitize_text,
 )
-from centralbank_data.providers.base import ProviderConfig
-from centralbank_data.transport import HttpResponse, Transport
+from centralbank_data.providers.base import ProviderConfig, SeedSeriesDef
+from centralbank_data.transport import ConnectionTimeout, HttpResponse, Transport
 
 
 def _parse_statbank_key(key: str) -> list[tuple[str, str]]:
@@ -237,13 +238,19 @@ class NationalbankenProvider:
                 },
             )
 
-        try:
-            resp = _query(windows[0])
-        except CentralBankError as exc:
-            if exc.code != ErrorCode.PROVIDER_UNAVAILABLE or len(windows) == 1:
-                raise
-            windows = windows[1:]
-            resp = _query(windows[0])
+        for window in windows:
+            try:
+                resp = _query(window)
+                break
+            except CentralBankError as exc:
+                if exc.code != ErrorCode.PROVIDER_UNAVAILABLE:
+                    raise
+                # A smaller query helps a slow server only once connected.
+                if window == _FULL_DAILY and not isinstance(exc, ConnectionTimeout):
+                    continue
+                if not seed or not seed.path:
+                    raise
+                return self._rate_changes(seed), None, None
         if resp.status_code == 400:
             raise CentralBankError(
                 ErrorCode.INVALID_ARGUMENT,
@@ -271,11 +278,60 @@ class NationalbankenProvider:
             source_url=source_url,
             fetched_at=fetched_at,
         )
-        if windows[0] == _RECENT_DAILY:
+        if window == _RECENT_DAILY:
             parsed = replace(
                 parsed, attributes={PARTIAL_HISTORY: "most recent 500 observations only"}
             )
         return parsed, resp.headers.get("last-modified"), resp.headers.get("etag")
+
+    def _rate_changes(self, seed: SeedSeriesDef) -> SeriesData:
+        """Read the central bank's official rate chart, which lists effective dates only."""
+        host = self._config.fallback_host
+        url = f"https://{host}/api/interestrates?lang=en"
+        response = self._transport.get(
+            url, provider="nationalbanken-rates", allowed_hosts=frozenset({host})
+        )
+        try:
+            if response.status_code != 200:
+                raise ValueError
+            observations = {}
+            for item in json.loads(response.body)["rates"]:
+                if item["rateCode"]["code"] != seed.path:
+                    continue
+                day = datetime.datetime.fromisoformat(item["date"]).date()
+                value = item["rate"]
+                if (
+                    type(value) not in (int, float)
+                    or not math.isfinite(value)
+                    or day in observations
+                ):
+                    raise ValueError
+                observations[day] = Observation(day.isoformat(), day, float(value))
+            now = datetime.datetime.now(datetime.UTC)
+            if not 0 <= (now.date() - max(observations)).days <= seed.max_age_days:
+                raise ValueError
+        except (ValueError, KeyError, TypeError, OverflowError) as exc:
+            raise CentralBankError(
+                ErrorCode.PROVIDER_UNAVAILABLE, "No current official rate history available."
+            ) from exc
+        return SeriesData(
+            series_id=seed.series_id(self._config.key),
+            provider=self._config.key,
+            dataset=seed.dataset,
+            key=seed.key,
+            frequency=seed.frequency,
+            title=seed.title,
+            unit=seed.unit,
+            unit_multiplier=0,
+            source_url=url,
+            last_updated=None,
+            fetched_at=now.isoformat(),
+            observations=tuple(observations[d] for d in sorted(observations)),
+            attributes={
+                "fallback": "Danmarks Nationalbank official rates",
+                PARTIAL_HISTORY: "official rate change dates only",
+            },
+        )
 
     def select_series(
         self,

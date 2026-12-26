@@ -179,3 +179,17 @@ def test_a_period_counts_only_when_it_is_over() -> None:
     assert not _only_actual(months(("2026-04", april)), None, "2026-04-30T00")[0]
     year = months(("2025", datetime.date(2025, 12, 31)), ("2026", datetime.date(2026, 12, 31)))
     assert [o.period for o in _only_actual(year, None, "2026-05-15T00")[0]] == ["2025"]
+
+
+def test_bhutan_uses_annual_labour_statistics_and_keeps_exact_outlook(tmp_path: Path) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if "/LS/" in request.url.path:
+            body = "DATAFLOW,COUNTRY,INDICATOR,TYPE_OF_TRANSFORMATION,FREQUENCY,TIME_PERIOD,OBS_VALUE\nLS,BTN,U,PT,A,2024,3.29\n"
+        else:
+            body = "DATAFLOW,COUNTRY,INDICATOR,FREQUENCY,TIME_PERIOD,OBS_VALUE,LATEST_ACTUAL_ANNUAL_DATA\nWEO,BTN,LUR,A,2023,3.5,2023\nWEO,BTN,LUR,A,2025,4.5,2023\n"
+        return httpx.Response(200, text=body)
+
+    svc = _service(tmp_path, handler)
+    (row,) = svc.compare_indicators("unemployment_rate", countries=["BT"]).entries
+    assert (row.series_id, row.latest_value, row.unit) == ("imf:LS:BTN.U.PT.A", 3.29, "PC_ACT")
+    assert svc.get_series("imf:WEO:BTN.LUR.A").latest_period == "2023"

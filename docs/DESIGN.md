@@ -204,6 +204,10 @@ Subcommands: `providers`, `search`, `describe`, `fetch`, `compare`, `sync-catalo
 - **Exit codes**: `0` success, `2` invalid arguments/usage, `1` provider/network/cache error.
 - **Streams**: structured data (`--format json|csv|table`) written strictly to `stdout`; diagnostics/warnings written to `stderr`.
 
+The SDK's `IndicatorComparison.status` and CLI JSON `status` summarize **retrieval**. Each selected member has an `ok` flag. All succeeded means `complete`, some succeeded means `partial`, and none succeeded means `failed`. The CLI exits 0 for complete and partial retrievals and 1 for failed retrievals, retaining every row on stdout. A filter matching no enabled series still raises `not_found`.
+
+Check `not_covered` separately for countries or providers without a matching member. An unavailable date, expired cache, or alternate publication does not itself indicate retrieval failure. Inspect `as_of_value`, `stale`, `freshness`, `history` and `fallback` on each row.
+
 ### 6.2 MCP Server (`centralbank-data-mcp`, FastMCP 4)
 All tools are **R0 read-only** (`readOnlyHint=True`, `destructiveHint=False`, `idempotentHint=True`), targeting MCP `2026-07-28` over stdio and stateless Streamable HTTP. See [docs/PERMISSIONS.md](PERMISSIONS.md) for the HTTP bearer & security boundary.
 
@@ -220,6 +224,8 @@ All tools are **R0 read-only** (`readOnlyHint=True`, `destructiveHint=False`, `i
 5. `cb_status` — provider health, cache freshness, in-memory breaker state (`check=False` default).
 
 *(Phase 2 adds a 6th tool: `cb_compare_indicators` with step/forward-fill alignment, explicit unit/direction metadata, shared deadline, and per-provider partial-failure status, plus 3 Tier 1 bank-level supervisory tools: `cb_search_banks`, `cb_list_bank_metrics`, and `cb_get_bank_facts`, with `cb_status` reporting supervisory manifest-vs-synced state.)*
+
+`cb_compare_indicators` returns structured rows with `status` set to `complete` or `partial`. If all retrievals fail, it returns the standard tool error below. When providers give different cooldowns, the error with the longest wait takes precedence.
 
 **MCP Rules:**
 - Errors return `isError: true` with a closed JSON envelope (`code`, `retryable`, `retry_after_seconds`, `action`, `next_step`), `mask_error_details=True`, and **no `structuredContent`**. `invalid_argument`, `not_found`, and `response_too_large` also carry a bounded `message`, because this package writes it from the caller's own arguments; other codes never expose theirs.

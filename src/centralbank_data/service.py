@@ -150,8 +150,10 @@ def _dataset_hit(ds: DatasetInfo) -> SearchHit:
 
 # Codes in everyday or EU use for countries that ISO 3166 lists under another code.
 _COUNTRY_CODE_ALIASES = {"UK": "GB", "EL": "GR"}
-# (latest, value at as_of, value at compare_to, fetched_at, stale)
-_Points = tuple[Observation | None, Observation | None, Observation | None, str, bool, str | None]
+# (latest, value at as_of, value at compare_to, fetched_at, stale, history, fallback)
+_Points = tuple[
+    Observation | None, Observation | None, Observation | None, str, bool, str | None, str | None
+]
 
 
 def _slice_series(
@@ -575,6 +577,16 @@ class CentralBankService:
     ) -> SeriesData:
         """Stamp and cache a full series; a shortened one only updates what it covers."""
         stamped = self._stamp(fetched)
+        if "fallback" in stamped.attributes:
+            # Alternate publications have different metadata or omit unchanged days.
+            # Keep the primary cache intact and never regress to an older publication.
+            cached = self._cache.get_series(stamped.series_id, last_n=1)
+            latest = cached[0].latest_date if cached else None
+            if latest and stamped.latest_date and latest > stamped.latest_date:
+                raise CentralBankError(
+                    ErrorCode.PROVIDER_UNAVAILABLE, "Alternate publication trails cached data."
+                )
+            return stamped
         partial = PARTIAL_HISTORY in stamped.attributes
         if partial and not stamped.observations:
             raise CentralBankError(
@@ -704,7 +716,13 @@ class CentralBankService:
                 if metrics is not None:
                     metrics.record_cache_miss()
                 # A validator for the batch URL says nothing about the single-series URL.
-                stamped = self._store(item)
+                try:
+                    stamped = self._store(item)
+                except CentralBankError as exc:
+                    if exc.code not in _TRANSIENT_CODES:
+                        raise
+                    out[raw_id] = self._stale_copy(sid, exc, start_dt, end_dt, last_n, refresh)
+                    continue
                 out[raw_id] = _slice_series(stamped, start=start_dt, end=end_dt, last_n=last_n)
             return out
 
@@ -862,7 +880,15 @@ class CentralBankService:
             )
             if cached is not None and not cached[4]:
                 fetched_at, latest, aligned, earlier, _, partial = cached
-                points[member.series_id] = (latest, aligned, earlier, fetched_at, False, partial)
+                points[member.series_id] = (
+                    latest,
+                    aligned,
+                    earlier,
+                    fetched_at,
+                    False,
+                    partial,
+                    None,
+                )
                 metrics = current_metrics()
                 if metrics is not None:
                     metrics.record_cache_hit()
@@ -880,6 +906,7 @@ class CentralBankService:
                     result.fetched_at,
                     result.stale,
                     result.attributes.get(PARTIAL_HISTORY),
+                    result.attributes.get("fallback"),
                 )
 
         entries = [
@@ -925,7 +952,7 @@ class CentralBankService:
         compare_to: datetime.date | None,
     ) -> IndicatorComparisonEntry:
         """Build one row, withholding a value whose series had already ended by the date."""
-        latest, aligned, earlier, fetched_at, stale, partial = found
+        latest, aligned, earlier, fetched_at, stale, partial, fallback = found
         max_age = self._max_age_days.get(member.series_id, default_max_age_days(member.frequency))
         if aligned is not None and not within_carry_limit(aligned, as_of, max_age):
             aligned = None
@@ -966,6 +993,7 @@ class CentralBankService:
             age_days=age,
             freshness=freshness,
             history=partial,
+            fallback=fallback,
         )
 
     def status(self, *, check: bool = False) -> list[ProviderStatus]:

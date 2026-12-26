@@ -45,6 +45,10 @@ def quick_fail(timeout_seconds: float) -> Iterator[None]:
         _quick_fail_timeout.reset(token)
 
 
+class ConnectionTimeout(CentralBankError):
+    """The server could not be reached even before sending the query."""
+
+
 class _TransientError(CentralBankError):
     """Failure that may succeed on an immediate retry; not yet counted by the breaker."""
 
@@ -78,6 +82,7 @@ class StreamDownloadResult:
 class _BreakerState:
     consecutive_failures: int = 0
     open_until: float = 0.0
+    code: ErrorCode = ErrorCode.PROVIDER_UNAVAILABLE
 
 
 class Transport:
@@ -118,17 +123,22 @@ class Transport:
         self._host_intervals: dict[str, float] = {}
         self._breakers: dict[str, _BreakerState] = {}
         self._provider_timeouts: dict[str, float] = {}
+        self._connect_timeouts: dict[str, float] = {}
 
     @property
     def is_patient(self) -> bool:
         """Whether this client serves background work that can wait for slow, complete answers."""
         return self._patience > 1.0
 
-    def set_provider_timeout(self, provider: str, timeout_seconds: float) -> None:
+    def set_provider_timeout(
+        self, provider: str, timeout_seconds: float, *, connect: float | None = None
+    ) -> None:
         """Override the request timeout for a provider whose API is known to respond slowly."""
         if not hasattr(self, "_provider_timeouts"):
             return
         self._provider_timeouts[provider] = max(1.0, timeout_seconds)
+        if connect is not None:
+            self._connect_timeouts[provider] = connect
 
     def _timeout_for(self, provider: str) -> float:
         timeout = self._provider_timeouts.get(provider, self._timeout) * self._patience
@@ -171,14 +181,16 @@ class Transport:
 
     def breaker_status(self, provider: str) -> tuple[bool, int | None]:
         """Return `(is_open, retry_after_seconds)` for a provider's in-memory breaker."""
+        code, retry_after = self._open_breaker(provider)
+        return code is not None, retry_after
+
+    def _open_breaker(self, provider: str) -> tuple[ErrorCode | None, int | None]:
         with self._lock:
             state = self._breakers.get(provider)
-            if state is None:
-                return False, None
             now = self._clock()
-            if state.open_until > now:
-                return True, max(1, int(state.open_until - now))
-            return False, None
+            if state is not None and state.open_until > now:
+                return state.code, max(1, int(state.open_until - now))
+            return None, None
 
     def _validate_url(self, url: str, allowed_hosts: frozenset[str]) -> str:
         parsed = urlparse(url)
@@ -226,6 +238,11 @@ class Transport:
             cooldown = float(retry_after) if retry_after is not None else self._breaker_cooldown
             if retry_after is not None or state.consecutive_failures >= self._breaker_threshold:
                 state.open_until = now + min(cooldown, 600.0)
+                state.code = (
+                    ErrorCode.RATE_LIMITED
+                    if retry_after is not None
+                    else ErrorCode.PROVIDER_UNAVAILABLE
+                )
             return max(1, int(cooldown))
 
     def _send_once(
@@ -243,10 +260,10 @@ class Transport:
         on_redirect_stopped: Callable[[int, str, dict[str, str]], _T] | None = None,
         consume: Callable[[httpx.Response, int, dict[str, str], Callable[[int], None]], _T],
     ) -> _T:
-        is_open, retry_after = self.breaker_status(provider)
-        if is_open:
+        code, retry_after = self._open_breaker(provider)
+        if code is not None:
             raise CentralBankError(
-                ErrorCode.RATE_LIMITED,
+                code,
                 f"Provider {provider!r} circuit breaker is open.",
                 retryable=True,
                 retry_after_seconds=retry_after,
@@ -270,13 +287,15 @@ class Transport:
                 bytes_read = n
 
             try:
+                timeout = self._timeout_for(provider)
+                connect = min(timeout, self._connect_timeouts.get(provider, timeout))
                 with self._client.stream(
                     method,
                     current_url,
                     headers=req_headers,
                     params=current_params,
                     json=json_body,
-                    timeout=self._timeout_for(provider),
+                    timeout=httpx.Timeout(timeout, connect=connect),
                 ) as resp:
                     status = resp.status_code
                     resp_headers = {k.lower(): v for k, v in resp.headers.items()}
@@ -291,9 +310,18 @@ class Transport:
                                 ErrorCode.PROVIDER_UNAVAILABLE,
                                 f"Provider {provider!r} returned redirect without Location.",
                             )
-                        current_url = urljoin(current_url, location)
+                        try:
+                            current_url = urljoin(current_url, location)
+                            self._validate_url(current_url, allowed_hosts)
+                        except (CentralBankError, ValueError) as exc:
+                            # A maintenance redirect is an upstream failure. Never follow
+                            # it or echo the publisher's Location in a public error.
+                            self._record_failure(provider)
+                            raise CentralBankError(
+                                ErrorCode.PROVIDER_UNAVAILABLE,
+                                f"Provider {provider!r} returned a disallowed redirect.",
+                            ) from exc
                         current_params = None
-                        self._validate_url(current_url, allowed_hosts)
                         continue
 
                     if status == 429:
@@ -329,6 +357,13 @@ class Transport:
                 raise _TransientError(
                     ErrorCode.PROVIDER_UNAVAILABLE,
                     f"Network error contacting provider {provider!r}: {type(exc).__name__}",
+                ) from exc
+            except httpx.ConnectTimeout as exc:
+                if not self._gave_up_early(provider, exc):
+                    self._record_failure(provider)
+                raise ConnectionTimeout(
+                    ErrorCode.PROVIDER_UNAVAILABLE,
+                    f"Connection to provider {provider!r} timed out.",
                 ) from exc
             except httpx.HTTPError as exc:
                 if not self._gave_up_early(provider, exc):

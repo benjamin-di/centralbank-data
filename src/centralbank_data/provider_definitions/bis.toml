@@ -8,6 +8,7 @@ protocol = "sdmx-v2"
 base_url = "https://stats.bis.org/api/v2"
 allowed_hosts = ["stats.bis.org"]
 min_interval_seconds = 0.05
+fallback_host = "data.bis.org"
 lazy_catalog = false
 multi_country = true
 supports_conditional_304 = true

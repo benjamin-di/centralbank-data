@@ -291,6 +291,13 @@ _UNEMPLOYMENT = (
         freq="M",
     ),
     *_imf("LS", "U.PT.Q", "unemployment rate (IMF, quarterly)", unit="PC_ACT", freq="Q"),
+    *_imf(
+        "LS",
+        "U.PT.A",
+        "unemployment rate (IMF Labour Force Statistics, annual, ILO)",
+        unit="PC_ACT",
+        freq="A",
+    ),
     *_imf("WEO", "LUR.A", "unemployment rate (IMF, annual average)", unit="PC_ACT", freq="A"),
 )
 
