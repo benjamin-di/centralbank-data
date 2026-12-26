@@ -1,21 +1,31 @@
 # centralbank-data
 
-Search **3,000+ economic series from 17 official providers** by name. Compare countries and check each figure’s source, unit and reporting period in Python, the CLI or an MCP client.
+Search **3,000+ economic series from 17 official providers** by name. Compare countries across sources in Python, the CLI or an MCP client. Check each figure’s unit, reporting period and freshness.
 
 [Quick start](#quick-start) · [Python](#python) · [Coverage](#coverage) · [MCP setup](#mcp-server) · [PyPI](https://pypi.org/project/centralbank-data/)
 
-**Who cut rates faster in 2025?** The ECB and the Bank of England each cut rates by one percentage point. The ECB made its fourth cut on 11 June. The Bank of England made its fourth on 18 December.
+**Who cut rates faster in 2025?** By June, the European Central Bank had cut rates by **100 basis points**, twice the Bank of England’s **50**. By year-end, both had cut by 100 basis points.
 
 [![Cumulative rate cuts in 2025. The ECB deposit rate fell from 3.00% to 2.00% by June and UK Bank Rate fell from 4.75% to 3.75% by December.](https://raw.githubusercontent.com/benjamin-di/centralbank-data/main/examples/policy-rates-2025.png)](https://github.com/benjamin-di/centralbank-data/blob/main/examples/policy-rates-2025.ipynb)
 
-**[Run in Colab](https://colab.research.google.com/github/benjamin-di/centralbank-data/blob/main/examples/policy-rates-2025.ipynb)** · [Read the notebook with saved results](https://github.com/benjamin-di/centralbank-data/blob/main/examples/policy-rates-2025.ipynb) · [Compare rates in the CLI](#compare-countries)
+**[Run in Colab](https://colab.research.google.com/github/benjamin-di/centralbank-data/blob/main/examples/policy-rates-2025.ipynb)** · [Read the notebook with saved results](https://github.com/benjamin-di/centralbank-data/blob/main/examples/policy-rates-2025.ipynb)
 
 ## Quick start
 
-Install with Python 3.11 or later. Search runs locally. No API key is needed for these examples.
+Reproduce the June comparison with Python 3.11 or later. No API key is needed.
 
 ```bash
 pip install centralbank-data
+cbdata compare policy_rate --countries EA,GB --providers ecb,boe --compare-to 2024-12-31 --as-of 2025-06-30
+```
+
+Read `change` in percentage points. The ECB deposit rate fell from 3.00% to 2.00% (`-1`) and UK Bank Rate from 4.75% to 4.25% (`-0.5`). The provider filter selects the two central banks directly, so each rate appears once. [Check the year-end result](#compare-countries).
+
+### Find a series by name
+
+Search the local catalog without contacting a provider.
+
+```bash
 cbdata search "UK unemployment rate" --limit 1
 ```
 
@@ -61,7 +71,7 @@ To find another series, call `cb.search("UK core inflation")` before closing the
 
 ## Compare countries
 
-Check the year-end changes behind the chart. Select the ECB and Bank of England directly so each rate appears once.
+Move the cutoff to 31 December to check whether the gap closed.
 
 ```bash
 cbdata compare policy_rate --countries EA,GB --providers ecb,boe --compare-to 2024-12-31 --as-of 2025-12-31
@@ -99,7 +109,9 @@ Fetch additional series by ID where the [provider supports them](https://github.
 
 <!-- mcp-name: io.github.benjamin-di/centralbank-data -->
 
-Install the optional server in the Python environment your client uses.
+For clients that support MCP Registry runtime arguments, the [server manifest](https://github.com/benjamin-di/centralbank-data/blob/main/server.json) runs `centralbank-data` with the optional `[mcp]` dependencies through [uvx](https://docs.astral.sh/uv/).
+
+For manual setup, install the server in the Python environment your client uses.
 
 ```bash
 pip install "centralbank-data[mcp]"
@@ -118,7 +130,7 @@ For clients using `mcpServers`, add this stdio configuration. Substitute the ful
 }
 ```
 
-If you use [uv](https://docs.astral.sh/uv/), you can skip the separate install. Set `command` to `uvx` and `args` to `["--from", "centralbank-data[mcp]", "centralbank-data-mcp", "--transport", "stdio"]`.
+To skip the separate install or use a client that ignores registry arguments, use `uvx` directly. Set `command` to `uvx` and `args` to `["--from", "centralbank-data[mcp]", "centralbank-data-mcp", "--transport", "stdio"]`.
 
 Try asking *“What is the latest UK core inflation rate? Which items does it exclude? Include the month and link to the source.”*
 

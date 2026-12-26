@@ -57,7 +57,8 @@ dev = [
 
 [project.scripts]
 cbdata = "centralbank_data.cli.main:main"
-centralbank-data-mcp = "centralbank_data.mcp.server:main"
+centralbank-data = "centralbank_data.mcp:main"
+centralbank-data-mcp = "centralbank_data.mcp:main"
 
 [project.urls]
 Homepage = "https://github.com/benjamin-di/centralbank-data"
