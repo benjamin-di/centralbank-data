@@ -2,6 +2,24 @@
 
 All notable changes to `centralbank-data` will be documented in this file.
 
+## [0.14.0] - 2026-12-26
+
+### Added
+
+- Check comparison status and alternate sources in the SDK, CLI JSON and MCP results (231e5d2).
+- During outages, use BIS bulk data for curated policy rates, inflation, housing and credit, and Danmarks Nationalbank's change dates for its two official rates. These sources never overwrite cached daily history. The 37 BIS exchange rates still require SDMX or a cached response (231e5d2).
+
+### Fixed
+
+- A comparison with no successful retrievals now exits 1 in the CLI and returns an MCP tool error. The CLI retains the rows. Partial comparisons still succeed (231e5d2).
+- Report refused maintenance redirects as provider outages and retain cached values with the stale flag (231e5d2).
+- Use annual IMF Labour Force Statistics for Bhutan unemployment. The historical World Economic Outlook series remains accessible by its original ID (231e5d2).
+
+### Upgrade
+
+- Action required: none.
+- Rollback: compatible with 0.13.4.
+
 ## [0.13.4] - 2026-12-26
 
 ### Changed
