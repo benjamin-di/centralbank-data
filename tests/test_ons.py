@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import json
+import shlex
 from pathlib import Path
 from typing import Any
 
 import httpx
 import pytest
 
+from centralbank_data.cli.main import main
 from centralbank_data.errors import CentralBankError, ErrorCode
 from centralbank_data.service import CentralBankService
 from centralbank_data.transport import Transport
@@ -53,6 +55,27 @@ def _service(
         client=httpx.Client(transport=httpx.MockTransport(handler)),
     )
     return CentralBankService(cache_dir=tmp_path, enabled_providers=["ons"], transport=transport)
+
+
+def test_readme_search_and_fetch(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """Run the quick start against an offline ONS response, even without a rolling label."""
+    readme = (Path(__file__).parents[1] / "README.md").read_text(encoding="utf-8")
+    commands = [shlex.split(line)[1:] for line in readme.splitlines() if line.startswith("cbdata ")]
+    search = next(args for args in commands if args[0] == "search")
+    fetch = next(args for args in commands if args[0] == "fetch")
+    assert main(["--cache-dir", str(tmp_path), *search]) == 0
+    first = capsys.readouterr().out.splitlines()[0]
+    assert fetch[1] in first.split()
+
+    svc = _service(tmp_path, {LABOUR: _document("MGSX", "LMS")})
+    try:
+        assert main(fetch, service=svc) == 0
+        result = json.loads(capsys.readouterr().out)
+        assert result["series_id"] == fetch[1]
+        assert result["latest_value"] == 4.6
+        assert result["source_url"] == f"https://www.ons.gov.uk{LABOUR}"
+    finally:
+        svc.close()
 
 
 def test_curated_series_needs_one_request_and_explains_rolling_months(tmp_path: Path) -> None:

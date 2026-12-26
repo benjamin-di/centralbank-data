@@ -21,7 +21,7 @@ from centralbank_data.supervisory.models import BreakdownPreset
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="cbdata",
-        description="Query European & UK central bank data warehouses.",
+        description="Search central bank and official economic data and compare countries.",
     )
     parser.add_argument(
         "--cache-dir",

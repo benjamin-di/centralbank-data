@@ -5,12 +5,18 @@ build-backend = "hatchling.build"
 [project]
 name = "centralbank-data"
 version = "0.13.2"
-description = "Unified Python SDK, CLI, local metadata catalog, and MCP server for central bank and official economic statistics."
+description = "Search official economic data, compare countries and check sources and freshness with Python, the cbdata CLI or MCP."
 readme = "README.md"
 license = { text = "Apache-2.0" }
 requires-python = ">=3.11"
 keywords = [
     "central-bank",
+    "economic-data",
+    "inflation",
+    "interest-rates",
+    "eurostat",
+    "imf",
+    "oecd",
     "ecb",
     "bank-of-england",
     "sdmx",
@@ -56,7 +62,7 @@ centralbank-data-mcp = "centralbank_data.mcp.server:main"
 [project.urls]
 Homepage = "https://github.com/benjamin-di/centralbank-data"
 Repository = "https://github.com/benjamin-di/centralbank-data"
-Documentation = "https://github.com/benjamin-di/centralbank-data/blob/main/docs/DESIGN.md"
+Documentation = "https://github.com/benjamin-di/centralbank-data#quick-start"
 Issues = "https://github.com/benjamin-di/centralbank-data/issues"
 
 [tool.hatch.build.targets.wheel]

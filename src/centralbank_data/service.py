@@ -172,7 +172,7 @@ def _slice_series(
 
 
 class CentralBankService:
-    """Synchronous library-first service for European & UK central bank data."""
+    """Synchronous access to central bank and official economic data."""
 
     def __init__(
         self,

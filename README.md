@@ -1,64 +1,130 @@
 # centralbank-data
 
-Central bank and official economic statistics for Europe and some 190 countries, through one **Python SDK**, **CLI**, and **MCP server**.
+Search **3,000+ official economic series from 17 providers** by name. Compare countries and check each figure's source, unit and reporting period in Python, the CLI or an MCP client. No API key needed for these examples.
 
-Ask for "UK core inflation" or "policy rates across Europe" and get the official series, with its unit, source page, and an honest answer to *how old is this number?* The core needs only `httpx` and `defusedxml`; MCP is an optional extra.
+[PyPI](https://pypi.org/project/centralbank-data/) · [Python](#python) · [Compare countries](#compare-countries) · [Coverage](#coverage) · [MCP setup](#mcp-server)
 
 ## Quick start
 
+With Python 3.11 or later, install the package and search the local catalog.
+
 ```bash
-uv add centralbank-data            # Python SDK and CLI (Python >= 3.11)
-uv add "centralbank-data[mcp]"     # plus the MCP server
+pip install centralbank-data
+cbdata search "UK unemployment rate" --limit 1
 ```
+
+```text
+[series ] ons:LMS:MGSX.M  —  UK unemployment rate (aged 16 and over, three-month average)
+```
+
+Fetch the latest observation from the UK Office for National Statistics (ONS).
+
+```bash
+cbdata fetch ons:LMS:MGSX.M --last-n 1 --format json
+```
+
+**Why check the period?** The [ONS series](https://www.ons.gov.uk/employmentandlabourmarket/peoplenotinwork/unemployment/timeseries/mgsx/lms) labels its **August–October 2026** average `2026-09`. The `period_note` field explains the reporting window.
+
+## Python
+
+Fetch 12 observations and inspect the latest figure.
 
 ```python
 from centralbank_data import CentralBankService
 
 cb = CentralBankService()
-cb.search("Germany unemployment rate")[0].id      # estat:une_rt_m:M.SA.TOTAL.PC_ACT.T.DE
-
-rate = cb.get_series("boe:IADB:IUDBEDR", last_n=5)
-rate.latest_value, rate.latest_period, rate.unit  # newest value, its date, its unit
-rate.freshness, rate.age_days                     # "current", 4
-
-cb.compare_indicators("cpi_yoy", countries=["DE", "FR", "GB"], compare_to="2025-12-31")
+try:
+    data = cb.get_series("ons:LMS:MGSX.M", last_n=12)
+    print(data.latest_period, data.latest_value, data.unit_label, data.freshness)
+    if note := data.attributes.get("period_note"):
+        print(note)
+    print(data.source_url)
+finally:
+    cb.close()
 ```
+
+Sample output from 26 December 2026
+
+```text
+2026-09 4.7 percent of the labour force current
+Three-month averages filed under the middle month: 2026-09 covers 2026 AUG-OCT.
+https://www.ons.gov.uk/employmentandlabourmarket/peoplenotinwork/unemployment/timeseries/mgsx/lms
+```
+
+To find another series, call `cb.search("UK core inflation")` before closing the service. Check each hit's `title` and `not_covered` before choosing an ID. Install pandas separately to use `data.to_pandas()`.
+
+## Compare countries
+
+How have the ECB deposit facility rate and the Bank of England Bank Rate changed since the end of 2025?
 
 ```bash
-cbdata search "UK house prices"
-cbdata fetch ecb:FM:D.U2.EUR.4F.KR.DFR.LEV --last-n 5 --format csv
-cbdata compare policy_rate --countries ALL --compare-to 2025-12-31
-centralbank-data-mcp --transport stdio
+cbdata compare policy_rate --countries EA,GB --providers ecb,boe --compare-to 2025-12-31
 ```
 
-## What it covers
+Changes are in percentage points. Check each row's date and any provider errors before comparing results.
 
-**17 providers:** European Central Bank, Bank of England, Bank for International Settlements, Deutsche Bundesbank, Banco de España, Banco de Portugal, Eurostat, UK Office for National Statistics, OECD, International Monetary Fund, US Federal Reserve Board, US Bureau of Economic Analysis, Danmarks Nationalbank, Norges Bank, National Bank of Belgium, Sveriges Riksbank, and Swiss National Bank. Any exact series ID works; about 3,000 headline series for some 190 countries are curated with a clear title, unit, and expected publishing cycle.
+## Coverage
 
-**9 cross-country indicators:** `policy_rate`, `overnight_rate`, `gov_yield_10y`, `cpi_yoy`, `unemployment_rate`, `gdp_yoy`, `house_prices_yoy`, `core_cpi_yoy`, and `government_debt`.
+**9 cross-country indicators:** availability varies by country.
 
-**Bank-level supervisory data:** EBA Transparency Exercises and Stress Tests, and the ECB SSM Stress Test (`cbdata banks`).
+| Subject | Names for `cbdata compare` |
+| --- | --- |
+| Rates and yields | `policy_rate`, `overnight_rate`, `gov_yield_10y` |
+| Prices | `cpi_yoy`, `core_cpi_yoy`, `house_prices_yoy` |
+| Economy and public finances | `unemployment_rate`, `gdp_yoy`, `government_debt` |
 
-## How it treats data
+<details>
+<summary>All providers</summary>
 
-- **Age is always visible.** `freshness` is `current`, `overdue`, or `inactive`, judged against each series' publishing cycle. A table its publisher abandoned is never presented as today's value. `stale` is separate: it means our cached copy could not be refreshed.
-- **Units travel with values.** Every result carries `unit` and `unit_multiplier`.
-- **One failure stays one failure.** Series are requested in batches, a slow publisher falls back to the cached copy, and other countries still answer.
-- **Search understands plain English**, including synonyms, adjectives, and tenors: "Swiss inflation", "jobless rate in Spain", "UK 10y gilt". A question about one country is never answered with another, and each hit says which parts of the question it does not cover.
-- **Polite by construction.** All traffic passes one module with host allowlists, pacing, a response size cap, and a circuit breaker.
+**17 providers:**
 
-**Limits.** No tick data, forecasts, or historical vintages (revisions replace earlier values). UK unemployment and GDP are not covered: the Office for National Statistics publishes them, and it is not a provider here.
+- **International** — Bank for International Settlements, International Monetary Fund, OECD
+- **Euro area and EU** — European Central Bank, Eurostat, Deutsche Bundesbank, Banco de España, Banco de Portugal, National Bank of Belgium
+- **UK and US** — Bank of England, UK Office for National Statistics, US Federal Reserve Board, US Bureau of Economic Analysis
+- **Nordic countries and Switzerland** — Danmarks Nationalbank, Norges Bank, Sveriges Riksbank, Swiss National Bank
+
+</details>
+
+Fetch additional series by ID where the [provider supports them](https://github.com/benjamin-di/centralbank-data/blob/main/docs/PROVIDERS.md). For bank-level EBA transparency data and EBA or ECB stress tests, use `cbdata banks`.
+
+**Data limits.** `freshness` checks the latest observation against the publication schedule (`current`, `overdue`, `inactive` or `unknown`). `stale` flags a cached copy served after a failed refresh. Revisions replace earlier values, so historical comparisons use today's data. No release vintages, forecasts or tick data.
 
 ## MCP server
 
-9 read-only tools: `cb_search_series`, `cb_get_series`, `cb_compare_indicators`, `cb_describe_dataset`, `cb_list_providers`, `cb_status`, `cb_search_banks`, `cb_list_bank_metrics`, and `cb_get_bank_facts`. Runs over stdio or Streamable HTTP; see [Permissions](docs/PERMISSIONS.md) for the HTTP security boundary.
+Install the optional server.
 
-## Documentation
+```bash
+pip install "centralbank-data[mcp]"
+```
 
-- [Architecture and design](docs/DESIGN.md)
-- [Provider matrix](docs/PROVIDERS.md) and [warehouse reference](docs/CENTRAL_BANKS.md)
-- [Permissions](docs/PERMISSIONS.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md)
+For clients using `mcpServers`, add this stdio configuration. Substitute the full executable path if needed.
 
-## License
+```json
+{
+  "mcpServers": {
+    "centralbank-data": {
+      "command": "centralbank-data-mcp",
+      "args": ["--transport", "stdio"]
+    }
+  }
+}
+```
 
-Apache-2.0. See [LICENSE](LICENSE). Each publisher's own terms apply to its data.
+Try asking *“What is the latest UK core inflation rate? Which items does it exclude? Include the month and link to the source.”*
+
+<details>
+<summary>9 read-only tools</summary>
+
+- **Series** — `cb_search_series`, `cb_get_series`, `cb_compare_indicators`
+- **Discovery** — `cb_list_providers`, `cb_describe_dataset`, `cb_status`
+- **Banks** — `cb_search_banks`, `cb_list_bank_metrics`, `cb_get_bank_facts`
+
+</details>
+
+For Streamable HTTP, see [permissions and authentication](https://github.com/benjamin-di/centralbank-data/blob/main/docs/PERMISSIONS.md).
+
+## Project
+
+[Design](https://github.com/benjamin-di/centralbank-data/blob/main/docs/DESIGN.md) · [Warehouse reference](https://github.com/benjamin-di/centralbank-data/blob/main/docs/CENTRAL_BANKS.md) · [Changelog](https://github.com/benjamin-di/centralbank-data/blob/main/CHANGELOG.md) · [Contributing](https://github.com/benjamin-di/centralbank-data/blob/main/CONTRIBUTING.md) · [Security](https://github.com/benjamin-di/centralbank-data/blob/main/SECURITY.md)
+
+[Apache-2.0](https://github.com/benjamin-di/centralbank-data/blob/main/LICENSE) covers the code. Each publisher's terms apply to its data.

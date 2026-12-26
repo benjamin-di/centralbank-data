@@ -79,7 +79,7 @@ def test_readme_counts_match_the_code() -> None:
     assert f"{len(EXPECTED_TOOLS)} read-only tools" in readme
     for tool in EXPECTED_TOOLS:
         assert f"`{tool}`" in readme, tool
-    assert sum(len(c.seed_series) for c in configs.values()) > 400
+    assert sum(len(c.seed_series) for c in configs.values()) >= 3_000
     matrix = (REPO_ROOT / "docs" / "PROVIDERS.md").read_text(encoding="utf-8")
     for key in configs:
         assert f"| `{key}` |" in matrix, key
