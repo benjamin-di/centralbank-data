@@ -2,6 +2,18 @@
 
 All notable changes to `centralbank-data` will be documented in this file.
 
+## [0.13.3] - 2026-12-26
+
+### Fixed
+
+- Correct UK and US coverage and clarify that country availability depends on the indicator (7292643).
+- Link package documentation to the quick start with working Python, CLI and MCP examples (7292643).
+
+### Upgrade
+
+- Action required: none.
+- Rollback: compatible with 0.13.2.
+
 ## [0.13.2] - 2026-12-26
 
 ### Changed

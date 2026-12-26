@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "centralbank-data"
-version = "0.13.2"
+version = "0.13.3"
 description = "Search official economic data, compare countries and check sources and freshness with Python, the cbdata CLI or MCP."
 readme = "README.md"
 license = { text = "Apache-2.0" }
