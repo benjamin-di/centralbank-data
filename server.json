@@ -3,7 +3,7 @@
   "name": "io.github.benjamin-di/centralbank-data",
   "title": "Central Bank Data",
   "description": "Compare policy rates, inflation and GDP across 17 official sources with dates and units.",
-  "version": "0.15.0",
+  "version": "0.15.1",
   "repository": {
     "url": "https://github.com/benjamin-di/centralbank-data",
     "source": "github"
@@ -12,7 +12,7 @@
     {
       "registryType": "pypi",
       "identifier": "centralbank-data",
-      "version": "0.15.0",
+      "version": "0.15.1",
       "runtimeHint": "uvx",
       "transport": {
         "type": "stdio"

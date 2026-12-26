@@ -2,6 +2,17 @@
 
 All notable changes to `centralbank-data` will be documented in this file.
 
+## [0.15.1] - 2026-12-27
+
+### Fixed
+
+- Keep non-performing loan ratios independent of page size. Each loan group uses only its own performing and non-performing balances, even when the other status falls outside the page. Incomplete or invalid pairs have no ratio.
+
+### Upgrade
+
+- Action required: none.
+- Rollback: Compatible with 0.15.0. Reverting can show incorrect ratios on truncated pages.
+
 ## [0.15.0] - 2026-12-26
 
 ### Changed

@@ -1327,3 +1327,70 @@ def test_supervisory_sync_commits_per_exercise_and_cleans_part_files_on_failure(
     dl_dir = tmp_path / ".downloads"
     leftover_parts = list(dl_dir.glob("*.part")) if dl_dir.exists() else []
     assert leftover_parts == []
+
+
+def test_npl_ratio_uses_complete_portfolio_even_on_partial_pages(tmp_path: Path) -> None:
+    fixtures = _make_tier2_fixtures()
+    files = load_supervisory_manifest().exercises["TE2025"].files
+    url = next(f.url for f in files if f.kind == "tr_cre")
+    header = fixtures[url].splitlines(keepends=True)[0]
+    # Portfolio, country, exposure, status, performance, NACE, rank, amount.
+    rows = [
+        "1,11,201,0,1,0,1,900",
+        "1,11,201,0,2,0,1,100",
+        "2,11,201,0,1,0,1,500",
+        "2,11,201,0,2,0,1,500",
+        "3,11,201,0,1,0,1,0",
+        "3,11,201,0,2,0,1,100",
+        "4,11,201,0,1,0,1,100",
+        "4,11,201,0,2,0,1,0",
+        "5,11,201,0,1,0,1,0",
+        "5,11,201,0,2,0,1,0",
+        "6,11,201,0,1,0,1,100",
+        "6,11,201,0,2,0,1,",
+        "7,11,201,0,1,0,1,-10",
+        "7,11,201,0,2,0,1,100",
+        # Potential counterparts differ in just one dimension.
+        "8,11,201,0,1,0,1,100",
+        "8,11,201,0,2,3,1,200",
+        "8,11,101,0,2,0,1,200",
+        "8,6,201,0,2,0,2,200",
+        "9,11,201,0,1,0,1,100",
+        "9,11,201,0,2,0,1,inf",
+        "10,11,201,0,1,0,1,1e308",
+        "10,11,201,0,2,0,1,1e308",
+    ]
+    fixtures[url] = header + b"".join(
+        f"213800DBQIB6VBNU5C64,GR,202506,2521215,{row}\n".encode() for row in rows
+    )
+    sup = CentralBankService(
+        cache_dir=tmp_path, enabled_providers=["ecb"], transport=_make_mock_transport(fixtures)
+    ).supervisory
+    sup.sync(["TE2025"], verify_sha256=False, include_granular=True)
+    for limit in (1, 3, 4, 100):
+        page = sup.get_facts(
+            "transparency",
+            exercise="TE2025",
+            banks=["Alpha Bank"],
+            breakdown="npe_by_status",
+            counterparty_country="IT",
+            limit=limit,
+        )
+        expected = [0.1, 0.1, 0.5, 0.5, 1.0, 1.0, 0.0, 0.0] + [None] * 13
+        assert page.truncated == (limit < len(expected))
+        assert [r.npl_ratio for r in page.rows] == expected[:limit]
+        assert all((r.npl_ratio_formula is None) == (r.npl_ratio is None) for r in page.rows)
+
+    assert page.rows[-3].value_num is None
+
+    # Older caches can contain non-finite amounts even after ingestion is fixed.
+    import sqlite3
+
+    with sqlite3.connect(sup.db_path) as conn:
+        conn.execute(
+            "UPDATE transparency_credit_facts SET amount = ? WHERE portfolio = 1 AND perf_status = 2",
+            (float("inf"),),
+        )
+    cached = sup.get_facts("transparency", exercise="TE2025", breakdown="npe_by_status", limit=2)
+    assert [r.value_num for r in cached.rows] == [900, None]
+    assert all(r.npl_ratio is None and r.npl_ratio_formula is None for r in cached.rows)

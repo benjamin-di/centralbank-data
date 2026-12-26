@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import sqlite3
 from collections.abc import Callable, Sequence
 from typing import Any
@@ -592,13 +593,12 @@ def query_credit_breakdown(
         clauses.append("f.nace_code = 0")
 
     where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
-    # Preserve Performing + Non-Performing pairing order on npe_by_status so npl_ratio is never broken
     order_sql = (
-        "ORDER BY ABS(f.amount) DESC, f.exercise DESC, f.period DESC, i.name ASC, "
+        "ORDER BY ABS(f.amount) DESC, f.exercise DESC, f.period DESC, bank_name ASC, "
         "f.item_code ASC, f.exposure ASC, f.nace_code ASC"
         if (sort_by == "amount_desc" and breakdown != "npe_by_status")
         else (
-            "ORDER BY f.exercise DESC, f.period DESC, i.name ASC, f.item_code ASC, "
+            "ORDER BY f.exercise DESC, f.period DESC, bank_name ASC, f.item_code ASC, "
             "f.portfolio ASC, f.exposure ASC, f.country_code ASC, "
             "f.status ASC, f.nace_code ASC, f.perf_status ASC"
         )
@@ -620,49 +620,28 @@ def query_credit_breakdown(
         {order_sql}
         LIMIT ?
     """
+    # Limit the page before looking up counterparts. The opposite status may
+    # fall outside the page, so read it by full key in the same SQL snapshot.
+    if breakdown == "npe_by_status":
+        sql = f"""
+            WITH page AS ({sql})
+            SELECT f.*, (
+                SELECT c.amount FROM transparency_credit_facts c
+                WHERE c.exercise = f.exercise AND c.bank_id = f.bank_id
+                  AND c.period = f.period AND c.item_code = f.item_code
+                  AND c.portfolio = f.portfolio AND c.country_code = f.country_code
+                  AND c.exposure = f.exposure AND c.status = f.status
+                  AND c.nace_code = f.nace_code
+                  AND c.perf_status = CASE f.perf_status WHEN 1 THEN 2 ELSE 1 END
+            ) AS other_amount
+            FROM page f
+            {order_sql}
+        """
     raw_rows = conn.execute(sql, [*params, limit + 1]).fetchall()
     truncated = len(raw_rows) > limit
     kept = raw_rows[:limit]
 
-    # Precompute NPL ratio for npe_by_status when both performing (1) & non-performing (2) exist
-    npl_ratio_by_slice: dict[tuple[Any, ...], float] = {}
-    npl_ratio_by_bpi: dict[tuple[Any, ...], float] = {}
     npl_formula = "non_performing / (performing + non_performing)"
-    if breakdown == "npe_by_status":
-        by_slice: dict[tuple[Any, ...], dict[int, float]] = {}
-        by_bpi: dict[tuple[Any, ...], dict[int, float]] = {}
-        for r in kept:
-            if r["amount"] is None:
-                continue
-            ps = int(r["perf_status"])
-            amt = float(r["amount"])
-            s_key = (
-                str(r["exercise"]),
-                int(r["bank_id"]),
-                int(r["period"]),
-                str(r["item_code"]),
-                int(r["portfolio"]),
-                int(r["country_code"]),
-                int(r["exposure"]),
-                int(r["status"]),
-                int(r["nace_code"]),
-            )
-            by_slice.setdefault(s_key, {})[ps] = amt
-            bpi_key = (
-                str(r["exercise"]),
-                int(r["bank_id"]),
-                int(r["period"]),
-                str(r["item_code"]),
-            )
-            by_bpi.setdefault(bpi_key, {})[ps] = by_bpi.get(bpi_key, {}).get(ps, 0.0) + amt
-
-        for s_key, vals in by_slice.items():
-            if 1 in vals and 2 in vals and (vals[1] + vals[2]) > 0:
-                npl_ratio_by_slice[s_key] = vals[2] / (vals[1] + vals[2])
-        for bpi_key, vals in by_bpi.items():
-            if 1 in vals and 2 in vals and (vals[1] + vals[2]) > 0:
-                npl_ratio_by_bpi[bpi_key] = vals[2] / (vals[1] + vals[2])
-
     out_rows: list[BankFactRow] = []
     any_npl_computed = False
     for r in kept:
@@ -700,26 +679,14 @@ def query_credit_breakdown(
 
         row_npl: float | None = None
         row_formula: str | None = None
-        if breakdown == "npe_by_status":
-            s_key = (
-                str(r["exercise"]),
-                int(r["bank_id"]),
-                int(r["period"]),
-                str(r["item_code"]),
-                port_int,
-                cc_int,
-                exp_int,
-                stat_int,
-                nace_int,
-            )
-            bpi_key = (
-                str(r["exercise"]),
-                int(r["bank_id"]),
-                int(r["period"]),
-                str(r["item_code"]),
-            )
-            row_npl = npl_ratio_by_slice.get(s_key, npl_ratio_by_bpi.get(bpi_key))
-            if row_npl is not None:
+        amount = float(r["amount"]) if r["amount"] is not None else None
+        if amount is not None and not math.isfinite(amount):
+            amount = None
+        if breakdown == "npe_by_status" and amount is not None and r["other_amount"] is not None:
+            other = float(r["other_amount"])
+            total = amount + other
+            if amount >= 0 and other >= 0 and math.isfinite(total) and total > 0:
+                row_npl = (other if ps_int == 1 else amount) / total
                 row_formula = npl_formula
                 any_npl_computed = True
 
@@ -736,7 +703,7 @@ def query_credit_breakdown(
                 metric_label=(str(r["metric_label"]) if r["metric_label"] is not None else None),
                 unit=_unit_of(r),
                 domain="cre",
-                value_num=float(r["amount"]) if r["amount"] is not None else None,
+                value_num=amount,
                 dimensions=dims if dims else None,
                 dimension_labels=labels_out if labels_out else None,
                 npl_ratio=row_npl,

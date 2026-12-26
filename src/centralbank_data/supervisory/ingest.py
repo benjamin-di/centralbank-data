@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 import io
 import json
+import math
 import re
 import sqlite3
 from collections.abc import Sequence
@@ -168,7 +169,8 @@ def _parse_optional_float(raw: str | None) -> float | None:
     if not s or s.upper() in _MISSING_NUM_TOKENS:
         return None
     try:
-        return float(s)
+        value = float(s)
+        return value if math.isfinite(value) else None
     except ValueError:
         return None
 
