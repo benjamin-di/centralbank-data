@@ -63,6 +63,7 @@ centralbank-data-mcp = "centralbank_data.mcp.server:main"
 Homepage = "https://github.com/benjamin-di/centralbank-data"
 Repository = "https://github.com/benjamin-di/centralbank-data"
 Documentation = "https://github.com/benjamin-di/centralbank-data#quick-start"
+Examples = "https://github.com/benjamin-di/centralbank-data/blob/main/examples/policy-rates-2025.ipynb"
 Issues = "https://github.com/benjamin-di/centralbank-data/issues"
 
 [tool.hatch.build.targets.wheel]

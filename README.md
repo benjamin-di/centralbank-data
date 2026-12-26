@@ -1,12 +1,18 @@
 # centralbank-data
 
-Search **3,000+ official economic series from 17 providers** by name. Compare countries and check each figure's source, unit and reporting period in Python, the CLI or an MCP client. No API key needed for these examples.
+Search **3,000+ economic series from 17 official providers** by name. Compare countries and check each figure’s source, unit and reporting period in Python, the CLI or an MCP client.
 
-[PyPI](https://pypi.org/project/centralbank-data/) · [Python](#python) · [Compare countries](#compare-countries) · [Coverage](#coverage) · [MCP setup](#mcp-server)
+[Quick start](#quick-start) · [Python](#python) · [Coverage](#coverage) · [MCP setup](#mcp-server) · [PyPI](https://pypi.org/project/centralbank-data/)
+
+**Who cut rates faster in 2025?** The ECB and the Bank of England each cut rates by one percentage point. The ECB made its fourth cut on 11 June. The Bank of England made its fourth on 18 December.
+
+[![Cumulative rate cuts in 2025. The ECB deposit rate fell from 3.00% to 2.00% by June and UK Bank Rate fell from 4.75% to 3.75% by December.](https://raw.githubusercontent.com/benjamin-di/centralbank-data/main/examples/policy-rates-2025.png)](https://github.com/benjamin-di/centralbank-data/blob/main/examples/policy-rates-2025.ipynb)
+
+**[Run in Colab](https://colab.research.google.com/github/benjamin-di/centralbank-data/blob/main/examples/policy-rates-2025.ipynb)** · [Read the notebook with saved results](https://github.com/benjamin-di/centralbank-data/blob/main/examples/policy-rates-2025.ipynb) · [Compare rates in the CLI](#compare-countries)
 
 ## Quick start
 
-With Python 3.11 or later, install the package and search the local catalog.
+Install with Python 3.11 or later. Search runs locally. No API key is needed for these examples.
 
 ```bash
 pip install centralbank-data
@@ -55,13 +61,13 @@ To find another series, call `cb.search("UK core inflation")` before closing the
 
 ## Compare countries
 
-How have the ECB deposit facility rate and the Bank of England Bank Rate changed since the end of 2025?
+Check the year-end changes behind the chart. Select the ECB and Bank of England directly so each rate appears once.
 
 ```bash
-cbdata compare policy_rate --countries EA,GB --providers ecb,boe --compare-to 2025-12-31
+cbdata compare policy_rate --countries EA,GB --providers ecb,boe --compare-to 2024-12-31 --as-of 2025-12-31
 ```
 
-Changes are in percentage points. Check each row's date and any provider errors before comparing results.
+Both rows should show `change=-1` (one percentage point). Read `as_of` for the closing rate in 2025. The `latest` field follows new releases. Check each row for provider errors before using the results.
 
 ## Coverage
 
@@ -91,7 +97,9 @@ Fetch additional series by ID where the [provider supports them](https://github.
 
 ## MCP server
 
-Install the optional server.
+<!-- mcp-name: io.github.benjamin-di/centralbank-data -->
+
+Install the optional server in the Python environment your client uses.
 
 ```bash
 pip install "centralbank-data[mcp]"
@@ -109,6 +117,8 @@ For clients using `mcpServers`, add this stdio configuration. Substitute the ful
   }
 }
 ```
+
+If you use [uv](https://docs.astral.sh/uv/), you can skip the separate install. Set `command` to `uvx` and `args` to `["--from", "centralbank-data[mcp]", "centralbank-data-mcp", "--transport", "stdio"]`.
 
 Try asking *“What is the latest UK core inflation rate? Which items does it exclude? Include the month and link to the source.”*
 
