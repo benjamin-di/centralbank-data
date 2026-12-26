@@ -2,6 +2,21 @@
 
 All notable changes to `centralbank-data` will be documented in this file.
 
+## [0.15.0] - 2026-12-26
+
+### Changed
+
+- Reproduce the ECB and Bank of England comparison in the quick start. The notebook checks for incomplete comparisons before plotting (90ed34e).
+
+### Added
+
+- Launch the optional MCP server by package name in clients that support MCP Registry runtime arguments. The core Python install stays lightweight (90ed34e).
+
+### Upgrade
+
+- Action required: none.
+- Rollback: compatible with 0.14.1. The new registry command requires 0.15.0 or later.
+
 ## [0.14.1] - 2026-12-26
 
 ### Fixed
