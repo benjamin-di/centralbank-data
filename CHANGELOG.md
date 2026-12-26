@@ -2,6 +2,17 @@
 
 All notable changes to `centralbank-data` will be documented in this file.
 
+## [0.14.1] - 2026-12-26
+
+### Fixed
+
+- Read cached comparison points in one SQLite snapshot across countries. Missing and expired series are fetched after the snapshot closes (a27d4bd).
+
+### Upgrade
+
+- Action required: none.
+- Rollback: compatible with 0.14.0.
+
 ## [0.14.0] - 2026-12-26
 
 ### Added

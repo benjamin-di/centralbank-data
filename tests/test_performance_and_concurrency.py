@@ -166,6 +166,83 @@ def test_bde_concurrent_batch_coalesces_table_download(tmp_path: Path) -> None:
     assert downloads == 1
 
 
+def test_comparison_closes_one_cache_snapshot_before_fetching_cold_members(tmp_path: Path) -> None:
+    from dataclasses import replace
+    from unittest.mock import patch
+
+    import pytest
+
+    from centralbank_data.cache import PARTIAL_HISTORY
+    from centralbank_data.indicators import CANONICAL_INDICATORS
+    from centralbank_data.models import Observation, SeriesData
+    from centralbank_data.telemetry import reset_call_metrics, start_call_metrics
+
+    now = datetime.datetime(2026, 10, 1, tzinfo=datetime.UTC)
+    members = [m for m in CANONICAL_INDICATORS["gdp_yoy"].members if m.provider == "estat"][:4]
+    countries = [m.country for m in members]
+    ids = [m.series_id for m in members]
+    svc = CentralBankService(
+        cache_dir=tmp_path,
+        enabled_providers=["estat"],
+        transport=make_ecb_fake_transport(),
+        clock=lambda: now,
+    )
+    series = {
+        sid: SeriesData(
+            series_id=sid,
+            provider="estat",
+            dataset=sid.split(":")[1],
+            key=sid.split(":")[2],
+            title="Output",
+            frequency="Q",
+            unit="%",
+            unit_multiplier=0,
+            source_url="https://example.test",
+            last_updated=None,
+            fetched_at=now.isoformat(),
+            observations=(Observation("2026-Q3", now.date(), float(i)),),
+        )
+        for i, sid in enumerate(ids)
+    }
+    svc._cache.put_series(replace(series[ids[0]], attributes={PARTIAL_HISTORY: "recent"}))
+    svc._cache.put_series(series[ids[1]])
+    svc._cache.put_series(replace(series[ids[2]], fetched_at="2026-08-01T00:00:00+00:00"))
+
+    connections: list[sqlite3.Connection] = []
+    statements: list[str] = []
+    connect = svc._cache._connect
+
+    def trace() -> sqlite3.Connection:
+        conn = connect()
+        connections.append(conn)
+        conn.set_trace_callback(statements.append)
+        return conn
+
+    def fetch(cold: list[str], *, refresh: bool) -> dict[str, SeriesData]:
+        assert cold == (ids if refresh else ids[2:])
+        assert len(connections) == (0 if refresh else 1)
+        for conn in connections:
+            with pytest.raises(sqlite3.ProgrammingError, match="closed"):
+                conn.execute("SELECT 1")
+        return {sid: replace(series[sid], stale=not refresh and sid == ids[2]) for sid in cold}
+
+    with patch.object(svc._cache, "_connect", trace), patch.object(svc, "get_many", fetch):
+        metrics, token = start_call_metrics()
+        try:
+            result = svc.compare_indicators("gdp_yoy", countries=countries)
+            assert metrics.cache_hits == 2
+        finally:
+            reset_call_metrics(token)
+        assert statements.count("BEGIN") == statements.count("COMMIT") == 1
+        assert [e.series_id for e in result.entries] == ids
+        assert [e.as_of_value for e in result.entries] == [0.0, 1.0, 2.0, 3.0]
+        assert result.entries[0].history == "recent"
+        assert result.entries[2].stale
+        connections.clear()
+        refreshed = svc.compare_indicators("gdp_yoy", countries=countries, refresh=True)
+        assert all(not e.stale and e.history is None for e in refreshed.entries)
+
+
 def test_compare_indicators_compare_to_delta_over_mcp(tmp_path: Path) -> None:
     """cb_compare_indicators(compare_to=...) returns prior values and exact change in one call."""
     fake = make_ecb_fake_transport()

@@ -867,17 +867,18 @@ class CentralBankService:
                 f"providers={providers!r}, countries={countries!r}.",
             )
 
-        # Warm members need only three indexed lookups; everything else is fetched together.
+        # Read comparison points together and close the snapshot before fetching cold members.
         points: dict[str, _Points] = {}
         errors: dict[str, CentralBankError] = {}
-        for member in selected:
-            cached = (
-                None
-                if refresh
-                else self._cache.get_series_points(
-                    member.series_id, as_of=as_of_dt, compare_to=compare_to_dt
-                )
+        cached_points = (
+            {}
+            if refresh
+            else self._cache.get_series_points_many(
+                [m.series_id for m in selected], as_of=as_of_dt, compare_to=compare_to_dt
             )
+        )
+        for member in selected:
+            cached = cached_points.get(member.series_id)
             if cached is not None and not cached[4]:
                 fetched_at, latest, aligned, earlier, _, partial = cached
                 points[member.series_id] = (

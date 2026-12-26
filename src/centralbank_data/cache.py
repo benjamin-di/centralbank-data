@@ -7,7 +7,7 @@ import json
 import os
 import re
 import sqlite3
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from centralbank_data.models import DatasetInfo, DimensionInfo, Observation, SeriesData
@@ -81,6 +81,11 @@ def _lifetime(frequency: str, *, partial: bool) -> int:
     """Seconds a copy stays fresh; one that lacks its older history is completed soon."""
     ttl = ttl_for_frequency(frequency)
     return min(ttl, _PARTIAL_TTL_SECONDS) if partial else ttl
+
+
+_CachedPoints = tuple[
+    str, Observation | None, Observation | None, Observation | None, bool, str | None
+]
 
 
 class CacheStore:
@@ -331,23 +336,31 @@ class CacheStore:
         *,
         as_of: datetime.date,
         compare_to: datetime.date | None = None,
-    ) -> (
-        tuple[str, Observation | None, Observation | None, Observation | None, bool, str | None]
-        | None
-    ):
+    ) -> _CachedPoints | None:
         """Look up single points for a comparison without reading the series.
 
         Returns `(fetched_at, latest, as_of, compare_to, is_expired, partial_history)`.
         """
-        conn = self._connect()
-        try:
-            conn.execute("BEGIN")
+        points = self.get_series_points_many([series_id], as_of=as_of, compare_to=compare_to)
+        return points[series_id]
+
+    def get_series_points_many(
+        self,
+        series_ids: Sequence[str],
+        *,
+        as_of: datetime.date,
+        compare_to: datetime.date | None = None,
+    ) -> dict[str, _CachedPoints | None]:
+        """Read comparison points in one snapshot, closed before any provider fetch."""
+        if not series_ids:
+            return {}
+
+        def read(series_id: str) -> _CachedPoints | None:
             meta = conn.execute(
                 "SELECT frequency, fetched_at, attributes_json FROM series_meta WHERE series_id = ?",
                 (series_id,),
             ).fetchone()
             if meta is None:
-                conn.execute("COMMIT")
                 return None
 
             def _point_at(max_date: datetime.date | None) -> Observation | None:
@@ -372,20 +385,26 @@ class CacheStore:
             latest_obs = _point_at(None)
             as_of_obs = _point_at(as_of)
             cmp_obs = _point_at(compare_to) if compare_to is not None else None
+
+            fetched_at = str(meta["fetched_at"])
+            fetched_dt = datetime.datetime.fromisoformat(fetched_at)
+            age = (self._clock() - fetched_dt).total_seconds()
+            partial = json.loads(str(meta["attributes_json"])).get(PARTIAL_HISTORY)
+            is_expired = age > _lifetime(str(meta["frequency"]), partial=partial is not None)
+            return fetched_at, latest_obs, as_of_obs, cmp_obs, is_expired, partial
+
+        conn = self._connect()
+        try:
+            conn.execute("BEGIN")
+            points = {sid: read(sid) for sid in dict.fromkeys(series_ids)}
             conn.execute("COMMIT")
+            return points
         except Exception:
             if conn.in_transaction:
                 conn.execute("ROLLBACK")
             raise
         finally:
             conn.close()
-
-        fetched_at = str(meta["fetched_at"])
-        fetched_dt = datetime.datetime.fromisoformat(fetched_at)
-        age = (self._clock() - fetched_dt).total_seconds()
-        partial = json.loads(str(meta["attributes_json"])).get(PARTIAL_HISTORY)
-        is_expired = age > _lifetime(str(meta["frequency"]), partial=partial is not None)
-        return fetched_at, latest_obs, as_of_obs, cmp_obs, is_expired, partial
 
     def put_series(
         self,
