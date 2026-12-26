@@ -2,6 +2,18 @@
 
 All notable changes to `centralbank-data` will be documented in this file.
 
+## [0.13.4] - 2026-12-26
+
+### Changed
+
+- Reproduce the 2025 ECB and Bank of England rate comparison in a notebook with saved results and a Colab link (fbf0731).
+- Run the optional MCP server with uvx or a local installation (fbf0731).
+
+### Upgrade
+
+- Action required: none.
+- Rollback: compatible with 0.13.3.
+
 ## [0.13.3] - 2026-12-26
 
 ### Fixed

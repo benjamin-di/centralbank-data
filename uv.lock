@@ -181,7 +181,7 @@ wheels = [
 
 [[package]]
 name = "centralbank-data"
-version = "0.13.3"
+version = "0.13.4"
 source = { editable = "." }
 dependencies = [
     { name = "defusedxml" },
